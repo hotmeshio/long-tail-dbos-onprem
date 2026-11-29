@@ -36,17 +36,17 @@ describe('packOrder', () => {
     expect(await packOrder(ORDER_ID, plan)).toEqual({ done: true });
     expect(binGeneration).toHaveBeenCalledWith('bin-7');
     expect(startWorkflow).toHaveBeenCalledWith(rollupBinWorkflow, { workflowID: binWorkflowId('bin-7', 3) });
-    expect(startBin).toHaveBeenCalledWith({ binKey: 'bin-7', destination: 'Portland', max: 12, timeout: '4h' });
+    expect(startBin).toHaveBeenCalledWith({ binKey: 'bin-7', fill: binWorkflowId('bin-7', 3), destination: 'Portland', max: 12, timeout: '4h' });
     expect(startBin.mock.invocationCallOrder[0]).toBeLessThan(waits.mock.invocationCallOrder[0]);
   });
 
-  it('parks the boxed order on the package queue, taking one scan', async () => {
+  it('parks the boxed order on the package queue under its bin fill, taking one scan', async () => {
     await packOrder(ORDER_ID, plan);
     expect(waitConfig(waits, PACKAGE)).toMatchObject({
       role: ROLE.PACKAGE,
       type: ESCALATION_TYPE.ROLLUP,
       subtype: ESCALATION_SUBTYPE.PACKAGE,
-      metadata: { orderId: ORDER_ID, binKey: 'bin-7' },
+      metadata: { orderId: ORDER_ID, binKey: 'bin-7', binFill: binWorkflowId('bin-7', 3) },
       accumulate: { max: 1 },
       timeout: '24h',
     });

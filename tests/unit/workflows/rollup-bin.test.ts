@@ -9,7 +9,7 @@ vi.mock('@dbos-inc/dbos-sdk', () => ({ DBOS: { registerWorkflow: vi.fn((fn: unkn
 vi.mock('@hotmeshio/long-tail-dbos', () => ({ conditional: vi.fn() }));
 
 const waits = conditional as unknown as Mock;
-const input = { binKey: 'bin-7', destination: 'Portland', max: 12, timeout: '4h' };
+const input = { binKey: 'bin-7', fill: 'rollup-bin-7-g2', destination: 'Portland', max: 12, timeout: '4h' };
 const BIN = binWaitKey('bin-7');
 const ITEMS = [{ itemKey: 'A-1042' }, { itemKey: 'A-1043' }];
 
@@ -18,7 +18,7 @@ beforeEach(() => {
 });
 
 describe('rollupBin', () => {
-  it('opens one accumulating row on the bin queue', async () => {
+  it('opens one accumulating row on the bin queue, keyed by its fill', async () => {
     scriptWaits(waits, { [BIN]: false });
     await rollupBin(input);
     expect(waitConfig(waits, BIN)).toMatchObject({
@@ -26,7 +26,7 @@ describe('rollupBin', () => {
       type: ESCALATION_TYPE.ROLLUP,
       subtype: ESCALATION_SUBTYPE.BIN,
       description: 'Boxed orders for Portland. Ships at 12 packages or at the carrier pickup.',
-      metadata: { binKey: 'bin-7', destination: 'Portland' },
+      metadata: { binKey: 'bin-7', binFill: 'rollup-bin-7-g2', destination: 'Portland' },
       accumulate: { max: 12 },
       timeout: '4h',
     });

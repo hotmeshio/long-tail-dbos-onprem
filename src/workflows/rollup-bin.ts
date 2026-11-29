@@ -5,6 +5,8 @@ import { ESCALATION_SUBTYPE, ESCALATION_TYPE, ROLE, SHIP_VIA, TRIGGER, WORKFLOW,
 
 export interface BinInput {
   binKey: string;
+  /** The fill this run holds; its package rows carry the same `binFill`. */
+  fill: string;
   destination: string;
   max: number;
   timeout: string;
@@ -26,13 +28,13 @@ export interface BinResult {
  * when it is full, at the carrier pickup, or when a shift lead ships it early.
  */
 export async function rollupBin(input: BinInput): Promise<BinResult> {
-  const { binKey, destination, max, timeout } = input;
+  const { binKey, fill, destination, max, timeout } = input;
   const bin = await conditional<LTAccumulatorResult<PackageV1, ShipNow>>(binWaitKey(binKey), {
     role: ROLE.BIN,
     type: ESCALATION_TYPE.ROLLUP,
     subtype: ESCALATION_SUBTYPE.BIN,
     description: `Boxed orders for ${destination}. Ships at ${max} packages or at the carrier pickup.`,
-    metadata: { binKey, destination },
+    metadata: { binKey, binFill: fill, destination },
     accumulate: { max },
     timeout,
   });

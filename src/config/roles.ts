@@ -54,7 +54,7 @@ export const BIN_FORM = {
       title: 'Boxed orders for this bin',
       'x-lt-widget': 'roster',
       'x-lt-roster': {
-        expected: { query: { roles: [ROLE.PACKAGE], facets: { binKey: '{{metadata.binKey}}' } } },
+        expected: { query: { roles: [ROLE.PACKAGE], facets: { binKey: '{{metadata.binKey}}', binFill: '{{metadata.binFill}}' } } },
         key: '{{metadata.orderId}}',
         in: ['items'],
         flagged: [{ when: 'resolver.outcome=missing', label: 'Missing' }],
