@@ -110,6 +110,13 @@ describe('roles', () => {
   it('lists the bin roster from the package queue', () => {
     expect(BIN_FORM.properties.packages['x-lt-roster'].expected.query.roles).toEqual([ROLE.PACKAGE]);
   });
+
+  it('scopes the bin roster to the packages of its own fill', () => {
+    expect(BIN_FORM.properties.packages['x-lt-roster'].expected.query.facets).toEqual({
+      binKey: '{{metadata.binKey}}',
+      binFill: '{{metadata.binFill}}',
+    });
+  });
 });
 
 describe('HUMAN_ROLES', () => {

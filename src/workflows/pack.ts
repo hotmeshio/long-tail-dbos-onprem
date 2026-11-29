@@ -19,8 +19,8 @@ export async function packOrder(orderId: string, plan: PackPlan): Promise<StageR
   const { binKey, destination, max, timeout } = plan;
 
   // 1. The destination's bin is open
-  const generation = await binGeneration(binKey);
-  await DBOS.startWorkflow(rollupBinWorkflow, { workflowID: binWorkflowId(binKey, generation) })({ binKey, destination, max, timeout });
+  const fill = binWorkflowId(binKey, await binGeneration(binKey));
+  await DBOS.startWorkflow(rollupBinWorkflow, { workflowID: fill })({ binKey, fill, destination, max, timeout });
 
   // 2. The boxed order waits for its scan into the bin
   const packed = await conditional<LTAccumulatorResult>(packageKey(orderId), {
@@ -28,7 +28,7 @@ export async function packOrder(orderId: string, plan: PackPlan): Promise<StageR
     type: ESCALATION_TYPE.ROLLUP,
     subtype: ESCALATION_SUBTYPE.PACKAGE,
     description: 'A boxed pair of glasses, waiting to be scanned into a bin.',
-    metadata: { orderId, binKey },
+    metadata: { orderId, binKey, binFill: fill },
     accumulate: { max: 1 },
     timeout: plan.packageTimeout,
   });

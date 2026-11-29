@@ -24,7 +24,7 @@ Chapters 1, 2 and 7 (the order, the prescription review, shipping) run in the cl
 3. **Start.** The `makeGlasses` workflow starts with the cloud escalation id as its workflow id, so each order has one run. Every pass also reads the site's own claims and starts any order that has no run yet.
 4. **Print the frame.** The workflow sends the job to the printer through the machine gateway over MQTT. The printer fetches the frame file from the site's asset server. The finished print opens a `print-unload` row; the person who clears the plate records good and scrapped parts.
 5. **Lens line.** The unit moves from the edger to the mounting press to the inspection camera, one handoff per station. The inspected pair opens a `fitter` row for the final fit.
-6. **Pack.** The boxed order opens a `package` row and the destination's `bin` row collects it. A packer scans the package, then the bin.
+6. **Pack.** The boxed order opens a `package` row and the destination's `bin` row collects it. A packer scans the package, then the bin. Each fill of a bin is its own run, and its roster lists the packages of that fill (`binFill`).
 7. **Report.** The workflow resolves the cloud row by signal key (`production-<orderId>`) with a `ProductionOutcome`. While the cloud is out of reach it retries with capped backoff for as long as it takes.
 8. **Clean up.** The order's work directory is removed.
 
