@@ -61,6 +61,8 @@ Each role owns its form and list schema. The workflow bot `dbos-workflows` opens
 
 Scan schemes: `11` badge, `12` package (`12:0:A-1042`), `13` bin (`13:0:bin-7`), `21` printer (`21:1:PRN-001`). Scanning a package holds it and names its bin; scanning that bin places it, under the signed-in person or a scanned badge.
 
+The search bar in the header finds every row of an order by `orderId`, of a printer by `serialNumber` and of a bin by `binKey`, newest first.
+
 The site creates one member per human queue at startup. Set `PEOPLE_PASSWORD` and they can sign in.
 
 ## Run it locally
