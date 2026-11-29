@@ -7,6 +7,7 @@ import { loadLensLine, loadPrintLine } from './config/line';
 import { seedPeople } from './config/people';
 import { roles } from './config/roles';
 import { scanSchemes } from './config/scan-schemes';
+import { search } from './config/search';
 import { WORKER_QUEUES, workers } from './config/workers';
 import { workflowConnection } from './config/workflow-bot';
 import { HttpCloudClient, configureCloud } from './lib/cloud-client';
@@ -45,6 +46,7 @@ async function main(): Promise<void> {
     roles,
     scanSchemes,
     features: { scanCodes: true },
+    search,
     workers,
     machines: { lines: [printLine, lensLine] },
     branding: { themes: [midnightTheme] },

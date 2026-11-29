@@ -1,0 +1,21 @@
+import { describe, expect, it } from 'vitest';
+
+import { scanSchemes } from '../../../src/config/scan-schemes';
+import { search } from '../../../src/config/search';
+import { SCAN_SCHEME } from '../../../src/modules/constants';
+
+describe('search', () => {
+  it('turns on the header search', () => {
+    expect(search.enabled).toBe(true);
+  });
+
+  it('finds an order first, then a printer or a bin', () => {
+    expect(search.facets).toEqual(['orderId', 'serialNumber', 'binKey']);
+  });
+
+  it('finds by every row facet a scan targets', () => {
+    for (const scheme of scanSchemes.filter((s) => s.version !== SCAN_SCHEME.BADGE)) {
+      expect(search.facets).toContain(scheme.target_facet);
+    }
+  });
+});
