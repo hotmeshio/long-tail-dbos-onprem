@@ -1,5 +1,6 @@
 # A factory site on one machine: Long Tail on DBOS, Postgres, NATS for the
-# dashboard's live updates, Mosquitto for the machines, and a mock printer and lens line.
+# dashboard's live updates, Mosquitto for the machines, and mock machines for
+# every fleet: printers, the gantry, gluers and trimmers, and the lens line.
 # The site takes its work from a cloud Long Tail at CLOUD_URL; the default
 # points at the long-tail-temporal-cloud stack on this machine.
 services:
@@ -33,7 +34,11 @@ services:
       ASSET_PORT: 3001
       ASSET_BASE_URL: http://app:3001
       LINE_FILE: lines/print-line.json
+      CELL_FILE: lines/cell.json
+      FINISHING_FILE: lines/finishing.json
       LENS_LINE_FILE: lines/lens-line.json
+      SERVICE_EVERY: ${SERVICE_EVERY:-5}
+      GANTRY_TIMEOUT: ${GANTRY_TIMEOUT:-10m}
       PEOPLE_PASSWORD: ${PEOPLE_PASSWORD:-}
       PRINT_TIMEOUT: ${PRINT_TIMEOUT:-10m}
       MACHINE_TRANSPORT: mqtt
@@ -56,14 +61,15 @@ services:
       nats: { condition: service_healthy }
       mosquitto: { condition: service_healthy }
 
-  printer:
+  machines:
     build: { context: ., target: dev }
     command: ["npx", "tsx", "mock/main.ts"]
     environment:
-      LINE_FILE: lines/print-line.json
-      LENS_LINE_FILE: lines/lens-line.json
+      FLEET_FILES: lines/print-line.json,lines/cell.json,lines/finishing.json,lines/lens-line.json
       MACHINE_MQTT_URL: mqtt://mosquitto:1883
       PRINT_SECONDS: ${PRINT_SECONDS:-5}
+      GANTRY_SECONDS: ${GANTRY_SECONDS:-2}
+      GLUE_SECONDS: ${GLUE_SECONDS:-20}
       STATION_SECONDS: ${STATION_SECONDS:-3}
       STATION_REJECTS: ${STATION_REJECTS:-}
     volumes:

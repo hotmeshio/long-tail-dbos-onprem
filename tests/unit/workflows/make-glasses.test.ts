@@ -7,6 +7,7 @@ import { runLensLine } from '../../../src/workflows/lens-line';
 import { makeGlasses } from '../../../src/workflows/make-glasses';
 import { packOrder } from '../../../src/workflows/pack';
 import { printFrame } from '../../../src/workflows/print';
+import { finishFrame } from '../../../src/workflows/finishing';
 import { reportToCloud } from '../../../src/workflows/report';
 import { makeGlassesInput } from '../../helpers/order-fixtures';
 import { orderPlan } from '../../helpers/order-plan-fixture';
@@ -19,6 +20,7 @@ vi.mock('../../../src/lib/durable', () => ({ proxySteps: vi.fn((activities: unkn
 vi.mock('../../../src/activities/plan', () => ({ planOrder: vi.fn() }));
 vi.mock('../../../src/activities/assets', () => ({ verifyAssets: vi.fn(), cleanWorkDir: vi.fn() }));
 vi.mock('../../../src/workflows/print', () => ({ printFrame: vi.fn() }));
+vi.mock('../../../src/workflows/finishing', () => ({ finishFrame: vi.fn() }));
 vi.mock('../../../src/workflows/lens-line', () => ({ runLensLine: vi.fn() }));
 vi.mock('../../../src/workflows/pack', () => ({ packOrder: vi.fn() }));
 vi.mock('../../../src/workflows/report', () => ({ reportToCloud: vi.fn() }));
@@ -27,6 +29,7 @@ const planOrder = vi.mocked(planActivities.planOrder);
 const verifyAssets = vi.mocked(assetActivities.verifyAssets);
 const cleanWorkDir = vi.mocked(assetActivities.cleanWorkDir);
 const print = vi.mocked(printFrame);
+const finish = vi.mocked(finishFrame);
 const lens = vi.mocked(runLensLine);
 const pack = vi.mocked(packOrder);
 const report = vi.mocked(reportToCloud);
@@ -36,10 +39,12 @@ const plan = orderPlan();
 const MADE = { completed: true, site: 'site-1', binKey: 'bin-7', destination: 'Portland' };
 
 beforeEach(() => {
-  for (const mock of [planOrder, verifyAssets, cleanWorkDir, print, lens, pack, report]) mock.mockReset();
+  for (const mock of [planOrder, verifyAssets, cleanWorkDir, print, finish, lens, pack, report]) mock.mockReset();
   planOrder.mockResolvedValue(plan);
   verifyAssets.mockResolvedValue({ verified: true });
-  for (const stage of [print, lens, pack]) stage.mockResolvedValue({ done: true });
+  for (const stage of [lens, pack]) stage.mockResolvedValue({ done: true });
+  print.mockResolvedValue({ done: true, plateId: 'PL-1' });
+  finish.mockResolvedValue({ done: true, plateId: 'PL-1' });
   report.mockResolvedValue(ORDER_STATUS.REPORTED);
 });
 
@@ -48,9 +53,10 @@ describe('makeGlasses', () => {
     expect(registered).toContainEqual({ name: WORKFLOW.MAKE_GLASSES });
   });
 
-  it('prints, runs the lens line, packs and reports a made order', async () => {
+  it('prints, finishes on the plate, runs the lens line, packs and reports a made order', async () => {
     expect(await makeGlasses(input)).toEqual({ orderId: input.orderId, status: ORDER_STATUS.REPORTED, outcome: MADE });
-    expect(print).toHaveBeenCalledWith(input.orderId, input.frameStyle, plan.print);
+    expect(print).toHaveBeenCalledWith(input.orderId, input.frameStyle, plan.print, plan.cell);
+    expect(finish).toHaveBeenCalledWith(input.orderId, 'PL-1', plan.finishing);
     expect(lens).toHaveBeenCalledWith(input.orderId, plan.lens);
     expect(pack).toHaveBeenCalledWith(input.orderId, plan.pack);
     expect(report).toHaveBeenCalledWith(input, plan, MADE);
@@ -58,7 +64,7 @@ describe('makeGlasses', () => {
 
   it('runs the stages in order', async () => {
     await makeGlasses(input);
-    const order = [planOrder, verifyAssets, print, lens, pack, report, cleanWorkDir].map((mock) => mock.mock.invocationCallOrder[0]);
+    const order = [planOrder, verifyAssets, print, finish, lens, pack, report, cleanWorkDir].map((mock) => mock.mock.invocationCallOrder[0]);
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 

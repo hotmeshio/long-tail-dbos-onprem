@@ -50,8 +50,12 @@ export interface AppConfig {
   intake: { role: string; pollMs: number; claimMinutes: number; batch: number };
   /** Where claimed orders keep their files, and where machines fetch them. */
   assets: { workDir: string; port: number; baseUrl: string };
-  /** The print line: its file, the printer orders print on, and what that printer is. */
+  /** The printers: their fleet file, the printer a print goes to when no printer's twin is idle, the model, how long a print may take. */
   line: { file: string; printer: string; printModel: string; printTimeout: string };
+  /** The cell: the gantry's fleet file, the gantry, how long one move may take, and how many prints a printer runs between services. */
+  cell: { file: string; gantry: string; moveTimeout: string; serviceEvery: number };
+  /** Finishing: the gluers' and trimmers' fleet file and how long one handoff may take. */
+  finishing: { file: string; handoffTimeout: string };
   /** The lens line: its file and how long one handoff may take. */
   lensLine: { file: string; handoffTimeout: string };
   /** The bin boxed orders are placed in. */
@@ -119,6 +123,16 @@ export function loadConfig(env: Env = process.env): AppConfig {
       printer: envStr(env, 'PRINT_MACHINE', 'p1s-01'),
       printModel: envStr(env, 'PRINT_MODEL', 'model-b'),
       printTimeout: envStr(env, 'PRINT_TIMEOUT', '4h'),
+    },
+    cell: {
+      file: envStr(env, 'CELL_FILE', 'lines/cell.json'),
+      gantry: envStr(env, 'GANTRY_MACHINE', 'gantry-01'),
+      moveTimeout: envStr(env, 'GANTRY_TIMEOUT', '10m'),
+      serviceEvery: envPositive(env, 'SERVICE_EVERY', 5),
+    },
+    finishing: {
+      file: envStr(env, 'FINISHING_FILE', 'lines/finishing.json'),
+      handoffTimeout: envStr(env, 'FINISHING_HANDOFF_TIMEOUT', '30m'),
     },
     lensLine: {
       file: envStr(env, 'LENS_LINE_FILE', 'lines/lens-line.json'),

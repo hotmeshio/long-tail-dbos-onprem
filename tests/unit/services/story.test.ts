@@ -37,7 +37,7 @@ afterEach(async () => {
 describe('storyOrders', () => {
   it('parks one order in the queue of each site chapter', () => {
     expect(storyOrders.map((order) => order.orderId)).toEqual(['A-1042', 'A-1043', 'A-1044', 'A-1045']);
-    expect(storyOrders.map((order) => order.parkAt)).toEqual([ROLE.PACKAGE, ROLE.FITTER, ROLE.PRINT_UNLOAD, ROLE.PRINTER_FLEET]);
+    expect(storyOrders.map((order) => order.parkAt)).toEqual([ROLE.PACKAGE, ROLE.FITTER, ROLE.TRIMMER, ROLE.PRINTER_FLEET]);
   });
 });
 
@@ -70,6 +70,8 @@ describe('parkOrder', () => {
     const floor = scriptFloor([
       [row('print', ROLE.PRINTER_FLEET)],
       [row('unload', ROLE.PRINT_UNLOAD)],
+      [row('glue', ROLE.GLUER)],
+      [row('trim', ROLE.TRIMMER)],
       [row('edge', ROLE.EDGE_CELL)],
       [row('fit', ROLE.FITTER)],
       [row('box', ROLE.PACKAGE)],

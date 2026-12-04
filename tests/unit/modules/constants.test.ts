@@ -54,10 +54,10 @@ describe('constant groups', () => {
     expect(new Set(values).size).toBe(values.length);
   });
 
-  it('names the cloud queue, the task queue and the two workflows', () => {
+  it('names the cloud queue, the task queue and the workflows', () => {
     expect(CLOUD_ROLE.PRODUCTION).toBe('production');
     expect(TASK_QUEUE).toBe('production');
-    expect(WORKFLOW).toEqual({ MAKE_GLASSES: 'makeGlasses', ROLLUP_BIN: 'rollupBin' });
+    expect(WORKFLOW).toEqual({ MAKE_GLASSES: 'makeGlasses', ROLLUP_BIN: 'rollupBin', PRINTER_TWIN: 'printerTwin', STATION_TWIN: 'stationTwin' });
   });
 
   it('names the files of an order', () => {

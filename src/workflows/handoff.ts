@@ -21,6 +21,8 @@ export interface Route {
   facets?: Record<string, unknown>;
   /** The file a machine fetches before it starts. */
   artifact?: { url: string; sha256: string };
+  /** The plate the unit rides on, once it has one. */
+  carrierId?: string | null;
 }
 
 /** One move: from a machine (or line entry) to a machine, or to the people of a role. */
@@ -49,7 +51,7 @@ export interface OperatorAnswer {
   note?: string;
 }
 
-const unitsOf = (route: Route) => [{ unitId: route.orderId, carrierId: null }];
+const unitsOf = (route: Route) => [{ unitId: route.orderId, carrierId: route.carrierId ?? null }];
 const receiverName = (route: Route, hop: Hop) => hop.to?.machineId ?? (hop.role && hop.role !== route.line.exitRole ? hop.role : EXIT);
 
 /** A station's job for a route. A retry is a new job. */
@@ -65,7 +67,7 @@ export function hopFacets(route: Route, hop: Hop, attempt: number, senderAttempt
     ...route.facets,
     orderId: route.orderId,
     siteId: route.line.siteId,
-    lineId: route.line.lineId,
+    fleetId: route.line.fleetId,
     units: unitsOf(route),
     jobId: jobIdFor(route.routeKey, receiverName(route, hop), attempt),
     senderJobId: hop.from ? jobIdFor(route.routeKey, hop.from.machineId, senderAttempt) : null,

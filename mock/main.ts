@@ -1,10 +1,11 @@
 import { resolve } from 'node:path';
 
-import { Machines, type LineDef, type MachineDef } from '@hotmeshio/long-tail';
+import { Machines, type FleetDef, type MachineDef } from '@hotmeshio/long-tail';
 
 import { log } from '../src/lib/logger';
 import { LOG_EVENTS } from '../src/modules/constants';
 import { Floor } from './floor';
+import { MockGantry } from './gantry';
 import type { MachineSettings, MockMachine } from './machine';
 import { MockPrinter } from './printer';
 import { MockStation } from './station';
@@ -12,8 +13,12 @@ import { MockStation } from './station';
 try { require('dotenv/config'); } catch { /* env comes from the platform */ }
 
 const MQTT_VERSION = 5;
-const PRINT_PROCESS = 'print';
-const DEFAULTS = { PRINT_LINE: 'lines/print-line.json', LENS_LINE: 'lines/lens-line.json', TOPIC_ROOT: 'line/v1' } as const;
+const PROCESS = { PRINT: 'print', MOVE: 'move', GLUE: 'glue' } as const;
+const DEFAULTS = {
+  FLEETS: ['lines/print-line.json', 'lines/cell.json', 'lines/finishing.json', 'lines/lens-line.json'],
+  TOPIC_ROOT: 'line/v1',
+} as const;
+const SECONDS_ENV: Record<string, string> = { [PROCESS.PRINT]: 'PRINT_SECONDS', [PROCESS.MOVE]: 'GANTRY_SECONDS', [PROCESS.GLUE]: 'GLUE_SECONDS' };
 
 function required(name: string): string {
   const value = process.env[name];
@@ -39,27 +44,55 @@ export function parseRejects(raw: string | undefined): Record<string, string[]> 
   return rejects;
 }
 
-function machinesOf(line: LineDef, url: string, rejects: Record<string, string[]>): MockMachine[] {
+/** The fleet files to play: FLEET_FILES (comma separated), or every fleet the site runs. */
+export function fleetFiles(raw: string | undefined): string[] {
+  const files = (raw ?? '').split(',').map((f) => f.trim()).filter(Boolean);
+  return files.length ? files : [...DEFAULTS.FLEETS];
+}
+
+const argAfter = (argv: string[], flag: string) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
+
+/**
+ * `--machine p1s-04 --address PRN-004` plays one machine the fleet files do not
+ * list, cloned from the first machine of its process (`--process`, print by
+ * default): a printer just wheeled onto the floor and added to its fleet from
+ * the dashboard.
+ */
+export function oneMachine(argv: string[], fleets: FleetDef[]): FleetDef | null {
+  const machineId = argAfter(argv, '--machine');
+  if (!machineId) return null;
+  const process = argAfter(argv, '--process') ?? PROCESS.PRINT;
+  const fleet = fleets.find((f) => f.machines.some((m) => m.process === process));
+  const template = fleet?.machines.find((m) => m.process === process);
+  if (!fleet || !template) throw new Error(`no fleet has a ${process} machine to copy for ${machineId}`);
+  const address = argAfter(argv, '--address');
+  const def: MachineDef = { ...template, machineId, description: `${template.description} (${machineId})`, ...(address ? { address } : {}) };
+  if (!address) delete def.address;
+  return { ...fleet, machines: [def] };
+}
+
+function machinesOf(fleet: FleetDef, url: string, rejects: Record<string, string[]>): MockMachine[] {
   const floor = new Floor();
-  return line.machines.map((def) => {
-    const printer = def.process === PRINT_PROCESS;
+  return fleet.machines.map((def) => {
     const settings: MachineSettings = {
       topicRoot: process.env.MACHINE_TOPIC_ROOT || DEFAULTS.TOPIC_ROOT,
-      cycleMs: seconds(printer ? 'PRINT_SECONDS' : 'STATION_SECONDS', def) * 1000,
+      cycleMs: seconds(SECONDS_ENV[def.process] ?? 'STATION_SECONDS', def) * 1000,
       heartbeats: true,
       failOrders: rejects[def.machineId],
     };
     const link = new Machines.MqttMachineLink({ url, protocolVersion: MQTT_VERSION });
-    return printer ? new MockPrinter(def, line, link, settings) : new MockStation(def, line, link, settings, floor);
+    if (def.process === PROCESS.PRINT) return new MockPrinter(def, fleet, link, settings);
+    if (def.process === PROCESS.MOVE) return new MockGantry(def, fleet, link, settings);
+    return new MockStation(def, fleet, link, settings, floor);
   });
 }
 
 async function main(): Promise<void> {
   const url = required('MACHINE_MQTT_URL');
   const rejects = parseRejects(process.env.STATION_REJECTS);
-  const lines = [process.env.LINE_FILE || DEFAULTS.PRINT_LINE, process.env.LENS_LINE_FILE || DEFAULTS.LENS_LINE]
-    .map((file) => Machines.loadLine(resolve(file)));
-  const machines = lines.flatMap((line) => machinesOf(line, url, rejects));
+  const fleets = fleetFiles(process.env.FLEET_FILES).map((file) => Machines.loadFleet(resolve(file)));
+  const one = oneMachine(process.argv, fleets);
+  const machines = one ? machinesOf(one, url, rejects) : fleets.flatMap((fleet) => machinesOf(fleet, url, rejects));
   for (const machine of machines) await machine.start();
 
   const stop = () => void Promise.all(machines.map((machine) => machine.stop())).finally(() => process.exit(0));

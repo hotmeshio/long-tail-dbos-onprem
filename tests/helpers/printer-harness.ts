@@ -33,7 +33,7 @@ export function dispatchArgs(overrides: Record<string, unknown> = {}): Record<st
 /** A mock printer on an in-memory broker, with an observer that hears the whole line. */
 export function makePrinterHarness(settings: Partial<PrinterSettings> = {}) {
   const broker = new Machines.MemoryBroker();
-  const line = Machines.loadLine(LINE_FILE);
+  const line = Machines.loadFleet(LINE_FILE);
   const link = new Machines.MemoryMachineLink(broker);
   const printer = new MockPrinter(line.machines[0], line, link, { topicRoot: TOPIC_ROOT, cycleMs: 4, heartbeats: false, ...settings });
   const topic = (channel: string) => Machines.machineTopic(TOPIC_ROOT, printer.ident, channel);
@@ -44,7 +44,7 @@ export function makePrinterHarness(settings: Partial<PrinterSettings> = {}) {
   };
   const heard: Heard[] = [];
   broker.connect(OBSERVER);
-  broker.subscribe(OBSERVER, Machines.lineFilter(TOPIC_ROOT, line.siteId, line.lineId), (msg) => {
+  broker.subscribe(OBSERVER, Machines.lineFilter(TOPIC_ROOT, line.siteId, line.fleetId), (msg) => {
     if (msg.topic !== topic(Machines.CHANNEL.CMD)) heard.push(read(msg));
   });
 

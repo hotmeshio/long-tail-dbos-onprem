@@ -78,10 +78,11 @@ export async function cloudResult(cloud: Stack, workflowId: string, timeoutMs = 
   }, timeoutMs);
 }
 
-/** Take the printed frame off its printer. */
-export async function unloadFrame(site: Stack, orderId: string): Promise<void> {
-  const row = await pendingRow(site, ROLE.PRINT_UNLOAD, orderId);
-  await site.floor.resolveRow(row.id, UNLOADED);
+/** The printed frame leaves its printer: the gantry sets its plate on the conveyor, or a person unloads it when the gantry cannot. */
+export async function frameOffPrinter(site: Stack, orderId: string): Promise<void> {
+  const row = await waitFor(`the frame for ${orderId} off its printer`, async () =>
+    (await site.floor.pendingRows({ orderId })).find((r) => r.role !== ROLE.PRINTER_FLEET), 120_000);
+  if (row.role === ROLE.PRINT_UNLOAD) await site.floor.resolveRow(row.id, UNLOADED);
 }
 
 /** Do the final fit, then scan the boxed order into its bin. */

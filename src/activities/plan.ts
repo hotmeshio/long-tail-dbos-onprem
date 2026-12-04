@@ -1,6 +1,6 @@
-import { Machines, type LineDef, type MachineDef } from '@hotmeshio/long-tail';
+import { Machines, type FleetDef, type MachineDef } from '@hotmeshio/long-tail';
 
-import { loadLensLine, loadPrintLine, printerOf, stationRecipe } from '../config/line';
+import { loadCell, loadFinishing, loadLensLine, loadPrinters, stationRecipe } from '../config/line';
 import { loadConfig } from '../modules/config';
 import { ASSET, ROLE, WAIT_TIMEOUT } from '../modules/constants';
 import { assetUrl } from '../services/asset-server';
@@ -15,9 +15,17 @@ export interface StationPlan {
   recipeVersion: string;
 }
 
+/** A machine as rows address it. */
+export interface MachineRef {
+  siteId: string;
+  fleetId: string;
+  machineId: string;
+  role: string;
+}
+
 export interface LinePlan {
   siteId: string;
-  lineId: string;
+  fleetId: string;
   /** People who decide a unit that stopped. */
   operatorRole: string;
   /** People who take a unit off the line. */
@@ -27,11 +35,24 @@ export interface LinePlan {
 }
 
 export interface PrintPlan extends LinePlan {
-  station: StationPlan;
-  serialNumber: string;
+  /** The printer a print goes to when no printer's twin is idle, and its serial number. */
+  fallback: StationPlan;
+  fallbackSerial: string;
   model: string;
   artifactUrl: string;
   artifactSha256: string;
+}
+
+/** The cell between the printers and finishing: the gantry, and how long one move may take. */
+export interface CellPlan {
+  gantry: MachineRef;
+  moveTimeout: string;
+}
+
+/** Finishing: a gluer, then a trimmer, chosen when the frame reaches them. */
+export interface FinishingPlan extends LinePlan {
+  gluers: StationPlan[];
+  trimmers: StationPlan[];
 }
 
 export interface LensPlan extends LinePlan {
@@ -51,12 +72,16 @@ export interface PackPlan {
 export interface OrderPlan {
   site: string;
   print: PrintPlan;
+  cell: CellPlan;
+  finishing: FinishingPlan;
   lens: LensPlan;
   pack: PackPlan;
   report: { baseSeconds: number; capSeconds: number };
 }
 
 const HAND_PROCESS = 'mount';
+const GLUE_PROCESS = 'glue';
+const TRIM_PROCESS = 'trim';
 
 function stationPlan(station: MachineDef): StationPlan {
   const recipe = stationRecipe(station);
@@ -69,10 +94,10 @@ function stationPlan(station: MachineDef): StationPlan {
   };
 }
 
-function linePlan(line: LineDef, timeout: string): LinePlan {
+function linePlan(line: FleetDef, timeout: string): LinePlan {
   return {
     siteId: line.siteId,
-    lineId: line.lineId,
+    fleetId: line.fleetId,
     operatorRole: Machines.operatorRole(line),
     exitRole: Machines.exitRole(line),
     timeout,
@@ -80,7 +105,7 @@ function linePlan(line: LineDef, timeout: string): LinePlan {
 }
 
 /** The stations whose work a person can do by hand, when the line names those people as receivers. */
-function handRoles(line: LineDef): Record<string, string> {
+function handRoles(line: FleetDef): Record<string, string> {
   if (!Machines.receiverRoles(line).includes(ROLE.HAND_MOUNT)) return {};
   const roles: Record<string, string> = {};
   for (const station of line.machines) {
@@ -92,20 +117,32 @@ function handRoles(line: LineDef): Record<string, string> {
 /** Read the site's settings once per order, as a step, so a replay sees the values the order started with. */
 export async function planOrder(input: MakeGlassesInput): Promise<OrderPlan> {
   const config = loadConfig();
-  const printLine = loadPrintLine(config);
+  const printers = loadPrinters(config);
+  const cell = loadCell(config);
+  const finishing = loadFinishing(config);
   const lensLine = loadLensLine(config);
-  const printer = printerOf(printLine, config);
+  const gantry = Machines.machineById(cell, config.cell.gantry);
+  const fallback = Machines.machineById(printers, config.line.printer);
   const frame = input.assets.find((asset) => asset.as === ASSET.FRAME);
   if (!frame) throw new Error(`order ${input.orderId} has no "${ASSET.FRAME}" file to print`);
   return {
-    site: printLine.siteId,
+    site: printers.siteId,
     print: {
-      ...linePlan(printLine, config.line.printTimeout),
-      station: stationPlan(printer),
-      serialNumber: printer.address ?? printer.machineId,
+      ...linePlan(printers, config.line.printTimeout),
+      fallback: stationPlan(fallback),
+      fallbackSerial: fallback.address ?? fallback.machineId,
       model: config.line.printModel,
       artifactUrl: assetUrl(config.assets.baseUrl, input.escalationId, frame.name),
       artifactSha256: frame.sha256,
+    },
+    cell: {
+      gantry: { siteId: cell.siteId, fleetId: cell.fleetId, machineId: gantry.machineId, role: Machines.machineRole(gantry) },
+      moveTimeout: config.cell.moveTimeout,
+    },
+    finishing: {
+      ...linePlan(finishing, config.finishing.handoffTimeout),
+      gluers: finishing.machines.filter((m) => m.process === GLUE_PROCESS).map(stationPlan),
+      trimmers: finishing.machines.filter((m) => m.process === TRIM_PROCESS).map(stationPlan),
     },
     lens: {
       ...linePlan(lensLine, config.lensLine.handoffTimeout),

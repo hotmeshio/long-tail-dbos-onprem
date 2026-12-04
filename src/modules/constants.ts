@@ -7,6 +7,14 @@ export const ROLE = {
   PRINT_UNLOAD: 'print-unload',
   /** People who decide a print that stopped. */
   PRINT_SERVICING: 'print-servicing',
+  /** People who service a printer its twin took out of rotation: no plate on it until they sign it back. */
+  PRINTER_SERVICE: 'printer-service',
+  /** The cell's gantry: plates on and off the printers. */
+  GANTRY: 'gantry',
+  /** The gluers: hinges bonded onto a printed frame, on its plate. */
+  GLUER: 'gluer',
+  /** The trimmers: supports trimmed, edges polished. */
+  TRIMMER: 'trimmer',
   EDGE_CELL: 'edge-cell',
   MOUNT_CELL: 'mount-cell',
   INSPECT_CELL: 'inspect-cell',
@@ -59,7 +67,32 @@ export const BOT = {
   WORKFLOWS: 'dbos-workflows',
 } as const;
 
-export const WORKFLOW = { MAKE_GLASSES: 'makeGlasses', ROLLUP_BIN: 'rollupBin' } as const;
+export const WORKFLOW = { MAKE_GLASSES: 'makeGlasses', ROLLUP_BIN: 'rollupBin', PRINTER_TWIN: 'printerTwin', STATION_TWIN: 'stationTwin' } as const;
+
+/** What the gantry is asked: take a printed frame's plate off a printer onto the conveyor, or set a blank plate on one. */
+export const GANTRY_OP = { UNLOAD_PLATE: 'unload-plate', LOAD_PLATE: 'load-plate' } as const;
+export type GantryOp = typeof GANTRY_OP[keyof typeof GANTRY_OP];
+
+/** The states a printer's twin watches it in. */
+export const PRINTER_STATE = {
+  /** A blank plate on the bed, ready for a frame. */
+  IDLING: 'idling',
+  /** An order took it; its job is on the way. */
+  RESERVED: 'reserved',
+  PRINTING: 'printing',
+  /** The frame is done; its plate waits for the gantry. */
+  UNLOADING: 'unloading',
+  /** No plate: out for service until a person signs it back. */
+  UNPLATED: 'unplated',
+  /** An alarm stopped it. */
+  SERVICING: 'servicing',
+  OFFLINE: 'offline',
+} as const;
+export type PrinterState = typeof PRINTER_STATE[keyof typeof PRINTER_STATE];
+
+/** The states a station's twin watches it in: the gantry, the gluers, the trimmers. */
+export const STATION_STATE = { IDLING: 'idling', WORKING: 'working', SERVICING: 'servicing', OFFLINE: 'offline' } as const;
+export type StationState = typeof STATION_STATE[keyof typeof STATION_STATE];
 export const TASK_QUEUE = 'production';
 
 /** How one attempt to report an outcome to the cloud ended. */
@@ -133,6 +166,13 @@ export const LOG_EVENTS = {
   STATION_JOB_QUEUED: 'station.job.queued',
   STATION_JOB_DONE: 'station.job.done',
   STATION_JOB_FAILED: 'station.job.failed',
+  GANTRY_ONLINE: 'gantry.online',
+  GANTRY_MOVE_STARTED: 'gantry.move.started',
+  GANTRY_MOVE_DONE: 'gantry.move.done',
+  GANTRY_MOVE_FAILED: 'gantry.move.failed',
+  TWINS_STARTED: 'site.twins.started',
+  MACHINE_ADDED: 'site.machine.added',
+  MACHINE_ADD_FAILED: 'site.machine.add_failed',
   STORY_ORDER_STARTED: 'story.order.started',
   STORY_ORDER_PARKED: 'story.order.parked',
   STORY_ORDER_FINISHED: 'story.order.finished',

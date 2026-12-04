@@ -2,8 +2,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import { ROLE, reportClosedKey } from '../../src/modules/constants';
 import {
-  CLOUD_URL, RESOLVED, SITE_URL, cloudResult, cloudRowStatus, fitAndPack, pauseCloud, pendingRow, restartSite, resumeCloud,
-  signIn, startCloudOrder, uniqueOrderId, unloadFrame, type Stack,
+  CLOUD_URL, RESOLVED, SITE_URL, cloudResult, cloudRowStatus, fitAndPack, frameOffPrinter, pauseCloud, pendingRow, restartSite,
+  resumeCloud, signIn, startCloudOrder, uniqueOrderId, type Stack,
 } from '../helpers/handoff-stacks';
 
 const CLOUD_STATUS = { EXPIRED: 'expired' } as const;
@@ -23,7 +23,7 @@ describe('production handoff, cloud to site and back', () => {
     const orderId = uniqueOrderId();
     const { escalationId } = await startCloudOrder(cloud, orderId);
 
-    await unloadFrame(site, orderId);
+    await frameOffPrinter(site, orderId);
     await fitAndPack(site, orderId);
 
     expect(await cloudRowStatus(cloud, escalationId, RESOLVED)).toBe(RESOLVED);
@@ -33,7 +33,7 @@ describe('production handoff, cloud to site and back', () => {
   it('resumes an order after the site restarts at the final fit', async () => {
     const orderId = uniqueOrderId();
     const { escalationId } = await startCloudOrder(cloud, orderId);
-    await unloadFrame(site, orderId);
+    await frameOffPrinter(site, orderId);
     await pendingRow(site, ROLE.FITTER, orderId);
 
     await restartSite();
@@ -46,7 +46,7 @@ describe('production handoff, cloud to site and back', () => {
   it('reports the outcome once the cloud is reachable again', async () => {
     const orderId = uniqueOrderId();
     const { escalationId } = await startCloudOrder(cloud, orderId);
-    await unloadFrame(site, orderId);
+    await frameOffPrinter(site, orderId);
     await pendingRow(site, ROLE.FITTER, orderId);
 
     await pauseCloud();
@@ -63,7 +63,7 @@ describe('production handoff, cloud to site and back', () => {
   it('hands the order to a shift lead when the cloud stopped waiting', async () => {
     const orderId = uniqueOrderId();
     const { workflowId, escalationId } = await startCloudOrder(cloud, orderId, { timeout: '20s' });
-    await unloadFrame(site, orderId);
+    await frameOffPrinter(site, orderId);
     await pendingRow(site, ROLE.FITTER, orderId);
 
     expect((await cloudResult(cloud, workflowId, 90_000)).status).toBe(CLOUD_STATUS.EXPIRED);

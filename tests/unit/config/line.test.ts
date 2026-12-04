@@ -3,63 +3,59 @@ import { resolve } from 'node:path';
 import { Machines, type MachineDef } from '@hotmeshio/long-tail';
 import { describe, expect, it } from 'vitest';
 
-import { loadLensLine, loadPrintLine, printerOf, stationRecipe } from '../../../src/config/line';
+import { gantryCodec, loadCell, loadFinishing, loadLensLine, loadPrinters, siteFleets, stationRecipe } from '../../../src/config/line';
 import { loadConfig } from '../../../src/modules/config';
-import { ROLE } from '../../../src/modules/constants';
+import { GANTRY_OP, ROLE } from '../../../src/modules/constants';
 
-const LINE_FILE = resolve(__dirname, '../../../lines/print-line.json');
-const LENS_LINE_FILE = resolve(__dirname, '../../../lines/lens-line.json');
-const configOf = (env: NodeJS.ProcessEnv = {}) => loadConfig({ ...process.env, LINE_FILE, LENS_LINE_FILE, ...env });
+const LINES = resolve(__dirname, '../../../lines');
+const configOf = (env: NodeJS.ProcessEnv = {}) => loadConfig({
+  ...process.env, LINE_FILE: `${LINES}/print-line.json`, LENS_LINE_FILE: `${LINES}/lens-line.json`,
+  CELL_FILE: `${LINES}/cell.json`, FINISHING_FILE: `${LINES}/finishing.json`, ...env,
+});
 
-describe('loadPrintLine', () => {
-  it('loads the print line the config names', () => {
-    const line = loadPrintLine(configOf());
-    expect([line.siteId, line.lineId]).toEqual(['site-1', 'print-1']);
-    expect(line.machines.map((machine) => machine.machineId)).toEqual(['p1s-01']);
-    expect(Machines.exitRole(line)).toBe(ROLE.PRINT_UNLOAD);
-    expect(Machines.operatorRole(line)).toBe(ROLE.PRINT_SERVICING);
+describe('loadPrinters', () => {
+  it('loads the printers fleet, owned by the registry so printers join at runtime', () => {
+    const fleet = loadPrinters(configOf());
+    expect([fleet.siteId, fleet.fleetId, fleet.reset]).toEqual(['site-1', 'print-1', false]);
+    expect(fleet.machines.map((machine) => machine.machineId)).toEqual(['p1s-01', 'p1s-02', 'p1s-03']);
+    expect(fleet.machines[1].attributes).toMatchObject({ model: 'P1S', bay: 2 });
+    expect(Machines.exitRole(fleet)).toBe(ROLE.PRINT_UNLOAD);
+    expect(Machines.operatorRole(fleet)).toBe(ROLE.PRINT_SERVICING);
   });
 
   it('throws for a file that is not there', () => {
-    expect(() => loadPrintLine(configOf({ LINE_FILE: resolve(__dirname, 'no-such-line.json') }))).toThrow();
+    expect(() => loadPrinters(configOf({ LINE_FILE: resolve(__dirname, 'no-such-fleet.json') }))).toThrow();
   });
 });
 
-describe('loadLensLine', () => {
-  it('loads the lens line the config names', () => {
-    const line = loadLensLine(configOf());
-    expect([line.siteId, line.lineId]).toEqual(['site-1', 'line-1']);
-    expect(line.machines.map((machine) => Machines.machineRole(machine))).toEqual([ROLE.EDGE_CELL, ROLE.MOUNT_CELL, ROLE.INSPECT_CELL]);
-    expect(Machines.exitRole(line)).toBe(ROLE.FITTER);
-    expect(Machines.operatorRole(line)).toBe(ROLE.LINE_OPERATOR);
-    expect(Machines.receiverRoles(line)).toContain(ROLE.HAND_MOUNT);
-  });
-
-  it('throws for a file that is not there', () => {
-    expect(() => loadLensLine(configOf({ LENS_LINE_FILE: resolve(__dirname, 'no-such-line.json') }))).toThrow();
-  });
-});
-
-describe('printerOf', () => {
-  it('returns the machine the config names', () => {
+describe('the other fleets', () => {
+  it('loads the cell, finishing and the lens line', () => {
     const config = configOf();
-    const printer = printerOf(loadPrintLine(config), config);
-    expect(printer.machineId).toBe(config.line.printer);
-    expect(Machines.machineRole(printer)).toBe(ROLE.PRINTER_FLEET);
-    expect(printer.address).toBe('PRN-001');
+    expect(loadCell(config).machines.map((m) => [m.machineId, Machines.machineRole(m)])).toEqual([['gantry-01', ROLE.GANTRY]]);
+    expect(loadFinishing(config).machines.map((m) => [m.machineId, Machines.machineRole(m)])).toEqual([
+      ['glue-01', ROLE.GLUER], ['glue-02', ROLE.GLUER], ['trim-01', ROLE.TRIMMER], ['trim-02', ROLE.TRIMMER],
+    ]);
+    const lens = loadLensLine(config);
+    expect([lens.fleetId, ...lens.machines.map((m) => Machines.machineRole(m))]).toEqual(['line-1', ROLE.EDGE_CELL, ROLE.MOUNT_CELL, ROLE.INSPECT_CELL]);
+    expect(Machines.receiverRoles(lens)).toContain(ROLE.HAND_MOUNT);
   });
 
-  it('throws for a machine the line does not list', () => {
-    const config = configOf({ PRINT_MACHINE: 'p1s-99' });
-    expect(() => printerOf(loadPrintLine(config), config)).toThrow('p1s-99');
+  it('runs every fleet, the gantry with a codec made for its fleet that takes its two moves', () => {
+    const fleets = siteFleets(configOf(), 'line/v1');
+    expect(fleets.map((f) => f.fleetId)).toEqual(['print-1', 'cell-1', 'finish-1', 'line-1']);
+    const make = fleets[1].codec as ReturnType<typeof gantryCodec>;
+    const codec = make(fleets[1]);
+    expect(Machines.declaredRowOps(codec)).toEqual(Object.values(GANTRY_OP));
+    expect(Machines.rowOpArgs(codec)[GANTRY_OP.UNLOAD_PLATE]).toMatchObject({ required: ['printer', 'plateId'] });
   });
 });
 
 describe('stationRecipe', () => {
-  const printer = printerOf(loadPrintLine(configOf()), configOf());
+  const printer = loadPrinters(configOf()).machines[0];
 
   it('returns a recipe each shipped machine declares', () => {
-    for (const machine of [printer, ...loadLensLine(configOf()).machines]) {
+    const config = configOf();
+    for (const machine of [...loadPrinters(config).machines, ...loadCell(config).machines, ...loadFinishing(config).machines, ...loadLensLine(config).machines]) {
       const recipe = stationRecipe(machine);
       expect(machine.recipes[recipe.id]).toContain(recipe.version);
     }
@@ -70,11 +66,8 @@ describe('stationRecipe', () => {
     expect(stationRecipe(many)).toEqual({ id: 'RCP-A', version: '3' });
   });
 
-  it('throws for a machine with no recipe', () => {
+  it('throws for a machine with no recipe, or a recipe with no version', () => {
     expect(() => stationRecipe({ ...printer, recipes: {} })).toThrow(`machine ${printer.machineId} declares no recipe`);
-  });
-
-  it('throws for a recipe with no version', () => {
     expect(() => stationRecipe({ ...printer, recipes: { 'RCP-A': [] } })).toThrow('declares no recipe');
   });
 });

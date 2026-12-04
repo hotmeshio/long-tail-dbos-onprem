@@ -4,8 +4,8 @@ import { WORKER_QUEUES, workers } from '../../../src/config/workers';
 import { TASK_QUEUE, WORKFLOW } from '../../../src/modules/constants';
 
 describe('workers', () => {
-  it('registers the order workflow and the bin workflow on the site task queue', () => {
-    expect(workers.map((worker) => worker.workflow)).toEqual([WORKFLOW.MAKE_GLASSES, WORKFLOW.ROLLUP_BIN]);
+  it('registers the order, bin and twin workflows on the site task queue', () => {
+    expect(workers.map((worker) => worker.workflow)).toEqual([WORKFLOW.MAKE_GLASSES, WORKFLOW.ROLLUP_BIN, WORKFLOW.PRINTER_TWIN, WORKFLOW.STATION_TWIN]);
     for (const worker of workers) expect(worker.taskQueue).toBe(TASK_QUEUE);
   });
 

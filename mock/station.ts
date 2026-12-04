@@ -1,4 +1,4 @@
-import { Machines, type LineDef, type MachineDef, type MachineLink } from '@hotmeshio/long-tail';
+import { Machines, type FleetDef, type MachineDef, type MachineLink } from '@hotmeshio/long-tail';
 
 import { log } from '../src/lib/logger';
 import { LOG_EVENTS } from '../src/modules/constants';
@@ -15,7 +15,7 @@ export type StationSettings = MachineSettings;
  * and holds a good unit until the next station takes it.
  */
 export class MockStation extends MockMachine {
-  constructor(def: MachineDef, line: LineDef, link: MachineLink, settings: StationSettings, private readonly floor: Floor) {
+  constructor(def: MachineDef, line: FleetDef, link: MachineLink, settings: StationSettings, private readonly floor: Floor) {
     super(def, line, link, settings, {
       online: LOG_EVENTS.STATION_ONLINE,
       queued: LOG_EVENTS.STATION_JOB_QUEUED,
