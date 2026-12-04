@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { Machines, type LineDef, type MachineDef, type MachineLink } from '@hotmeshio/long-tail';
+import { Machines, type FleetDef, type MachineDef, type MachineLink } from '@hotmeshio/long-tail';
 
 import { log } from '../src/lib/logger';
 import { LOG_EVENTS } from '../src/modules/constants';
@@ -19,7 +19,7 @@ export type PrinterSettings = MachineSettings;
  * reports each unit arrived when the job is done.
  */
 export class MockPrinter extends MockMachine {
-  constructor(def: MachineDef, line: LineDef, link: MachineLink, settings: PrinterSettings) {
+  constructor(def: MachineDef, line: FleetDef, link: MachineLink, settings: PrinterSettings) {
     super(def, line, link, settings, {
       online: LOG_EVENTS.PRINTER_ONLINE,
       queued: LOG_EVENTS.PRINTER_JOB_QUEUED,

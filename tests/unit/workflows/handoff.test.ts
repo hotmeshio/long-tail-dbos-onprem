@@ -42,7 +42,7 @@ describe('hopFacets', () => {
       orderId: ORDER_ID,
       orderRef: ORDER_ID,
       siteId: 'site-1',
-      lineId: 'line-1',
+      fleetId: 'line-1',
       units: [{ unitId: ORDER_ID, carrierId: null }],
       jobId: `${ROUTE_KEY}-mount-01-a2`,
       senderJobId: `${ROUTE_KEY}-edge-01-a3`,

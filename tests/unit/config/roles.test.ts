@@ -38,7 +38,7 @@ describe('roles', () => {
 
   it('charts the floor as one sequence from the printers to the packages', () => {
     const sequence = [
-      ROLE.PRINTER_FLEET, ROLE.PRINT_UNLOAD, ROLE.EDGE_CELL, ROLE.MOUNT_CELL,
+      ROLE.PRINTER_FLEET, ROLE.GLUER, ROLE.TRIMMER, ROLE.EDGE_CELL, ROLE.MOUNT_CELL,
       ROLE.INSPECT_CELL, ROLE.FITTER, ROLE.PACKAGE,
     ];
     sequence.forEach((name, i) => {

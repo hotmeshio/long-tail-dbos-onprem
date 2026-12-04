@@ -17,13 +17,13 @@ export interface StoryOrder {
 export const storyOrders: StoryOrder[] = [
   { orderId: 'A-1042', parkAt: ROLE.PACKAGE },
   { orderId: 'A-1043', parkAt: ROLE.FITTER },
-  { orderId: 'A-1044', parkAt: ROLE.PRINT_UNLOAD },
+  { orderId: 'A-1044', parkAt: ROLE.TRIMMER },
   { orderId: 'A-1045', parkAt: ROLE.PRINTER_FLEET },
 ];
 
 /** The queues an order passes through, first to last. */
 const ROUTE: string[] = [
-  ROLE.PRINTER_FLEET, ROLE.PRINT_UNLOAD, ROLE.EDGE_CELL, ROLE.MOUNT_CELL, ROLE.INSPECT_CELL, ROLE.FITTER, ROLE.PACKAGE,
+  ROLE.PRINTER_FLEET, ROLE.PRINT_UNLOAD, ROLE.GLUER, ROLE.TRIMMER, ROLE.EDGE_CELL, ROLE.MOUNT_CELL, ROLE.INSPECT_CELL, ROLE.FITTER, ROLE.PACKAGE,
 ];
 
 /** What the person at each station submits. Machines answer their own rows. */

@@ -1,0 +1,30 @@
+{
+  "siteId": "site-1",
+  "fleetId": "cell-1",
+  "roles": {
+    "operator": "print-servicing"
+  },
+  "machines": [
+    {
+      "machineId": "gantry-01",
+      "role": "gantry",
+      "process": "move",
+      "description": "Plate gantry over the printers: unloads a printed plate onto the conveyor, loads a blank one",
+      "carrier": "none",
+      "cycleSec": 2,
+      "changeoverSec": 0,
+      "rejectReason": "MOVE-FAILED",
+      "recipes": {
+        "move-plate": [
+          "1"
+        ]
+      },
+      "materials": [],
+      "measurements": [],
+      "faults": {},
+      "attributes": {
+        "reach": "p1s-01..p1s-04"
+      }
+    }
+  ]
+}

@@ -1,9 +1,9 @@
 import { DBOS } from '@dbos-inc/dbos-sdk';
-import { midnightTheme, start } from '@hotmeshio/long-tail';
+import { Machines, midnightTheme, start } from '@hotmeshio/long-tail';
 import { configureLongTail } from '@hotmeshio/long-tail-dbos';
 import { dbosProvider } from '@hotmeshio/long-tail-dbos/provider';
 
-import { loadLensLine, loadPrintLine } from './config/line';
+import { siteFleets } from './config/line';
 import { seedPeople } from './config/people';
 import { roles } from './config/roles';
 import { scanSchemes } from './config/scan-schemes';
@@ -16,6 +16,7 @@ import { dbosSystemDatabaseUrl, loadConfig } from './modules/config';
 import { LOG_EVENTS } from './modules/constants';
 import { startAssetServer } from './services/asset-server';
 import { dbosRuns, startIntake } from './services/intake';
+import { followFleets, startTwins } from './services/twins';
 import { makeGlassesWorkflow } from './workflows';
 
 try { require('dotenv/config'); } catch { /* env comes from the platform */ }
@@ -23,10 +24,9 @@ try { require('dotenv/config'); } catch { /* env comes from the platform */ }
 const SHUTDOWN_GRACE_MS = 8000;
 
 async function main(): Promise<void> {
-  // 1. Settings and the lines this site runs
+  // 1. Settings and the fleets this site runs: printers, the cell's gantry, finishing, the lens line
   const config = loadConfig();
-  const printLine = loadPrintLine(config);
-  const lensLine = loadLensLine(config);
+  const fleets = siteFleets(config, process.env.MACHINE_TOPIC_ROOT || Machines.DEFAULT_TOPIC_ROOT);
   const systemDatabaseUrl = dbosSystemDatabaseUrl(config);
   const { admin, database, jwtSecret, nats } = config;
 
@@ -34,7 +34,7 @@ async function main(): Promise<void> {
   await DBOS.migrate(systemDatabaseUrl);
   const provider = await dbosProvider({ systemDatabaseUrl });
 
-  // 3. Long Tail: dashboard, queues, and the gateway to the machines on both lines
+  // 3. Long Tail: dashboard, queues, and one gateway per fleet
   const lt = await start({
     database,
     server: { port: config.port },
@@ -48,7 +48,7 @@ async function main(): Promise<void> {
     features: { scanCodes: true },
     search,
     workers,
-    machines: { lines: [printLine, lensLine] },
+    machines: { fleets },
     branding: { themes: [midnightTheme] },
   });
   configureLongTail(await workflowConnection());
@@ -75,6 +75,10 @@ async function main(): Promise<void> {
   for (const queue of WORKER_QUEUES) await DBOS.registerQueue(queue);
   log(LOG_EVENTS.DBOS_LAUNCHED, { executorId: config.dbos.executorId, appVersion: config.dbos.appVersion });
 
+  // 5b. A twin for every machine, and for every machine that joins later
+  await startTwins(config);
+  const unfollow = followFleets(config);
+
   // 6. Staged files, served to the machines on the LAN
   const assets = await startAssetServer(config.assets.workDir, config.assets.port);
   log(LOG_EVENTS.ASSETS_SERVING, { port: assets.port, workDir: config.assets.workDir });
@@ -90,11 +94,12 @@ async function main(): Promise<void> {
     downloadTimeoutMs: config.cloud.downloadTimeoutMs,
     pollMs: config.intake.pollMs,
   });
-  log(LOG_EVENTS.SITE_STARTED, { port: config.port, siteId: printLine.siteId, lines: [printLine.lineId, lensLine.lineId] });
+  log(LOG_EVENTS.SITE_STARTED, { port: config.port, siteId: fleets[0].siteId, fleets: fleets.map((f) => f.fleetId) });
 
   // 8. Stop taking work, then close in reverse order
   const closers: Array<[string, () => Promise<unknown> | unknown]> = [
     ['intake', () => intake.stop()],
+    ['twins', () => unfollow()],
     ['assets', () => assets.close()],
     ['dbos', () => DBOS.shutdown()],
     ['long-tail', () => lt.shutdown()],

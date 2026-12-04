@@ -1,22 +1,50 @@
 import { resolve } from 'node:path';
 
-import { Machines, type LineDef, type MachineDef } from '@hotmeshio/long-tail';
+import { Machines, type FleetDef, type MachineDef } from '@hotmeshio/long-tail';
 
 import type { AppConfig } from '../modules/config';
+import { GANTRY_OP } from '../modules/constants';
 
-/** The print line: the printers frames are printed on. */
-export function loadPrintLine(config: AppConfig): LineDef {
-  return Machines.loadLine(resolve(config.line.file));
+/**
+ * The printers. Code seeds the fleet once and the registry owns it after
+ * (`reset: false`), so a printer joins or leaves the running site from the
+ * dashboard or the API.
+ */
+export function loadPrinters(config: AppConfig): FleetDef {
+  return { ...Machines.loadFleet(resolve(config.line.file)), reset: false };
 }
 
-/** The lens line: the stations a printed frame passes on its way to final fit. */
-export function loadLensLine(config: AppConfig): LineDef {
-  return Machines.loadLine(resolve(config.lensLine.file));
+/** The cell: the gantry that moves plates between the printers and the conveyor. */
+export function loadCell(config: AppConfig): FleetDef {
+  return Machines.loadFleet(resolve(config.cell.file));
 }
 
-/** The machine print jobs go to. A machine id the line does not list throws. */
-export function printerOf(line: LineDef, config: AppConfig): MachineDef {
-  return Machines.machineById(line, config.line.printer);
+/** Finishing: the gluers and trimmers a printed frame passes on the conveyor. */
+export function loadFinishing(config: AppConfig): FleetDef {
+  return Machines.loadFleet(resolve(config.finishing.file));
+}
+
+/** The lens line: the stations a finished frame passes on its way to final fit. */
+export function loadLensLine(config: AppConfig): FleetDef {
+  return Machines.loadFleet(resolve(config.lensLine.file));
+}
+
+const MOVE_ARGS = { type: 'object', required: ['printer', 'plateId'], properties: { printer: { type: 'string' }, plateId: { type: 'string' } } };
+
+/** What the gantry speaks: the line protocol, and its two moves as commands of its own. */
+export function gantryCodec(root: string) {
+  return (fleet: FleetDef): Machines.FleetCodec =>
+    Machines.genericCodec({ root, line: fleet, rowOps: Object.values(GANTRY_OP).map((op) => ({ op, args: MOVE_ARGS })) });
+}
+
+/** Every fleet the site runs, each with what it speaks. */
+export function siteFleets(config: AppConfig, root: string): FleetDef[] {
+  return [
+    loadPrinters(config),
+    { ...loadCell(config), codec: gantryCodec(root) },
+    loadFinishing(config),
+    loadLensLine(config),
+  ];
 }
 
 /** A station's first recipe at its newest version. */

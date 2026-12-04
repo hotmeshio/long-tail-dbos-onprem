@@ -6,6 +6,7 @@ import type { OrderPlan } from '../activities/plan';
 import { proxySteps } from '../lib/durable';
 import { WORKFLOW, type OrderStatus } from '../modules/constants';
 import type { MakeGlassesInput, ProductionOutcome } from '../types/production';
+import { finishFrame } from './finishing';
 import { runLensLine } from './lens-line';
 import { packOrder } from './pack';
 import { printFrame, type StageResult } from './print';
@@ -20,11 +21,13 @@ export interface MakeGlassesResult {
   outcome: ProductionOutcome;
 }
 
-/** Print, lens line and final fit, pack. The first stage that does not finish ends the build. */
+/** Print, finish on the plate, lens line and final fit, pack. The first stage that does not finish ends the build. */
 async function build(input: MakeGlassesInput, plan: OrderPlan): Promise<StageResult> {
   const { orderId } = input;
-  const printed = await printFrame(orderId, input.frameStyle, plan.print);
+  const printed = await printFrame(orderId, input.frameStyle, plan.print, plan.cell);
   if (!printed.done) return printed;
+  const finished = await finishFrame(orderId, printed.plateId ?? null, plan.finishing);
+  if (!finished.done) return finished;
   const fitted = await runLensLine(orderId, plan.lens);
   if (!fitted.done) return fitted;
   return packOrder(orderId, plan.pack);

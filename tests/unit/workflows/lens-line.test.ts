@@ -46,7 +46,7 @@ describe('runLensLine', () => {
     expect(waitConfig(waits, MOUNT)).toMatchObject({ role: ROLE.MOUNT_CELL, subtype: 'mount' });
     expect(waitConfig(waits, INSPECT)).toMatchObject({ role: ROLE.INSPECT_CELL, subtype: 'inspect' });
     expect(waitConfig(waits, FIT)).toMatchObject({ role: ROLE.FITTER, subtype: ESCALATION_SUBTYPE.EXIT });
-    expect(waitConfig(waits, MOUNT).metadata).toMatchObject({ orderId: ORDER_ID, lineId: 'line-1', fromMachine: 'edge-01', toMachine: 'mount-01', recipeId: 'RCP-MOUNT-A' });
+    expect(waitConfig(waits, MOUNT).metadata).toMatchObject({ orderId: ORDER_ID, fleetId: 'line-1', fromMachine: 'edge-01', toMachine: 'mount-01', recipeId: 'RCP-MOUNT-A' });
   });
 
   it('ends the order when the fitter turns it down', async () => {

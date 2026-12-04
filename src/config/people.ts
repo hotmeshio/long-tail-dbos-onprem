@@ -12,7 +12,7 @@ const LENS_LINE = [ROLE.EDGE_CELL, ROLE.MOUNT_CELL, ROLE.INSPECT_CELL, ROLE.FITT
  */
 export const people: Person[] = [
   { externalId: 'uma-unload', displayName: 'Uma (unload)', roles: [ROLE.PRINT_UNLOAD] },
-  { externalId: 'sam-servicing', displayName: 'Sam (servicing)', roles: [ROLE.PRINT_SERVICING] },
+  { externalId: 'sam-servicing', displayName: 'Sam (servicing)', roles: [ROLE.PRINT_SERVICING, ROLE.PRINTER_SERVICE] },
   { externalId: 'olive-operator', displayName: 'Olive (line operator)', roles: [ROLE.LINE_OPERATOR], watches: LENS_LINE },
   { externalId: 'hank-hand-mount', displayName: 'Hank (hand mount)', roles: [ROLE.HAND_MOUNT] },
   { externalId: 'fay-fitter', displayName: 'Fay (fitter)', roles: [ROLE.FITTER] },

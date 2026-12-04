@@ -1,7 +1,10 @@
 {
   "siteId": "site-1",
-  "lineId": "print-1",
-  "roles": { "exit": "print-unload", "operator": "print-servicing" },
+  "fleetId": "print-1",
+  "roles": {
+    "exit": "print-unload",
+    "operator": "print-servicing"
+  },
   "machines": [
     {
       "machineId": "p1s-01",
@@ -13,12 +16,73 @@
       "cycleSec": 5,
       "changeoverSec": 0,
       "rejectReason": "PRINT-FAILED",
-      "recipes": { "print-file": ["1"] },
+      "recipes": {
+        "print-file": [
+          "1"
+        ]
+      },
       "materials": [],
       "measurements": [],
       "faults": {},
       "queueDepth": 1,
-      "requireArtifact": true
+      "requireArtifact": true,
+      "attributes": {
+        "model": "P1S",
+        "nozzle": "0.4",
+        "bay": 1
+      }
+    },
+    {
+      "machineId": "p1s-02",
+      "address": "PRN-002",
+      "role": "printer-fleet",
+      "process": "print",
+      "description": "Bambu printer p1s-02",
+      "carrier": "none",
+      "cycleSec": 5,
+      "changeoverSec": 0,
+      "rejectReason": "PRINT-FAILED",
+      "recipes": {
+        "print-file": [
+          "1"
+        ]
+      },
+      "materials": [],
+      "measurements": [],
+      "faults": {},
+      "queueDepth": 1,
+      "requireArtifact": true,
+      "attributes": {
+        "model": "P1S",
+        "nozzle": "0.4",
+        "bay": 2
+      }
+    },
+    {
+      "machineId": "p1s-03",
+      "address": "PRN-003",
+      "role": "printer-fleet",
+      "process": "print",
+      "description": "Bambu printer p1s-03",
+      "carrier": "none",
+      "cycleSec": 5,
+      "changeoverSec": 0,
+      "rejectReason": "PRINT-FAILED",
+      "recipes": {
+        "print-file": [
+          "1"
+        ]
+      },
+      "materials": [],
+      "measurements": [],
+      "faults": {},
+      "queueDepth": 1,
+      "requireArtifact": true,
+      "attributes": {
+        "model": "P1S",
+        "nozzle": "0.4",
+        "bay": 3
+      }
     }
   ]
 }

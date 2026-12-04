@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { Machines, type LineDef, type MachineDef, type MachineIdent, type MachineLink } from '@hotmeshio/long-tail';
+import { Machines, type FleetDef, type MachineDef, type MachineIdent, type MachineLink } from '@hotmeshio/long-tail';
 
 import { log } from '../src/lib/logger';
 import type { LogEvent } from '../src/modules/constants';
@@ -34,6 +34,8 @@ export interface MachineJob {
 export interface Reply {
   status: string;
   reason: string;
+  /** The machine took the command and will say more under the same command id. */
+  preparing?: boolean;
   /** Runs once the answer is on the wire. */
   after?: () => Promise<void>;
 }
@@ -61,7 +63,7 @@ export abstract class MockMachine {
 
   constructor(
     protected readonly def: MachineDef,
-    line: LineDef,
+    line: FleetDef,
     private readonly link: MachineLink,
     protected readonly settings: MachineSettings,
     protected readonly events: MachineEvents,
@@ -106,6 +108,17 @@ export abstract class MockMachine {
   }
 
   protected abstract dispatch(args: Record<string, any>): Promise<Reply>;
+
+  /** An op of the machine's own, beyond dispatch, cancel and snapshot; null when it has none by that name. */
+  protected command(_op: string, _args: Record<string, any>, _cmdId: string): Promise<Reply> | null {
+    return null;
+  }
+
+  /** A later answer to a command already taken, under the same command id. */
+  protected answerLater(cmdId: string, answer: Reply): Promise<void> {
+    this.replied.set(cmdId, answer);
+    return this.reply(cmdId, answer);
+  }
 
   /** Run one job after the work already queued. */
   protected schedule(job: MachineJob, run: () => Promise<void>): void {
@@ -166,14 +179,16 @@ export abstract class MockMachine {
     if (!cmdId || !op) return;
     const earlier = this.replied.get(cmdId);
     if (earlier) return this.reply(cmdId, { status: earlier.status, reason: `${earlier.reason} (repeat)` });
-    const { after, ...answer } = await this.answer(op, args ?? {});
+    const { after, ...answer } = await this.answer(op, args ?? {}, cmdId);
     this.replied.set(cmdId, answer);
     await this.reply(cmdId, answer);
     await after?.();
   }
 
-  private async answer(op: string, args: Record<string, any>): Promise<Reply> {
+  private async answer(op: string, args: Record<string, any>, cmdId: string): Promise<Reply> {
     if (args.expiresAt && Date.parse(args.expiresAt) < Date.now()) return { status: REPLY_STATUS.REFUSED, reason: `expired at ${args.expiresAt}` };
+    const own = this.command(op, args, cmdId);
+    if (own) return own;
     if (op === OP.DISPATCH) return this.dispatch(args);
     if (op === OP.CANCEL) return this.cancel(args);
     if (op === OP.SNAPSHOT) {
@@ -193,7 +208,7 @@ export abstract class MockMachine {
   }
 
   private reply(cmdId: string, answer: Reply): Promise<void> {
-    return this.publish(CHANNEL.REPLY, { cmdId, status: answer.status, reason: answer.reason });
+    return this.publish(CHANNEL.REPLY, { cmdId, status: answer.status, reason: answer.reason, ...(answer.preparing ? { preparing: true } : {}) });
   }
 
   private async publish(channel: string, body: Record<string, unknown>, retain = false): Promise<void> {

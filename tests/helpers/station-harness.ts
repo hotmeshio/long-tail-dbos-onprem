@@ -29,7 +29,7 @@ export function stationJob(machineId: string, overrides: Record<string, unknown>
 /** The lens line's mock stations on one in-memory broker and one floor, with an observer that hears the line. */
 export function makeStationHarness(settings: Partial<StationSettings> = {}, perMachine: Record<string, Partial<StationSettings>> = {}) {
   const broker = new Machines.MemoryBroker();
-  const line = Machines.loadLine(LINE_FILE);
+  const line = Machines.loadFleet(LINE_FILE);
   const floor = new Floor();
   const stations = new Map(line.machines.map((def) => [def.machineId, new MockStation(def, line, new Machines.MemoryMachineLink(broker), {
     topicRoot: STATION_TOPIC_ROOT, cycleMs: 2, heartbeats: false, ...settings, ...perMachine[def.machineId],
@@ -42,7 +42,7 @@ export function makeStationHarness(settings: Partial<StationSettings> = {}, perM
   const topic = (machine: MockMachine, channel: string) => Machines.machineTopic(STATION_TOPIC_ROOT, machine.ident, channel);
   const heard: StationEvent[] = [];
   broker.connect(OBSERVER);
-  broker.subscribe(OBSERVER, Machines.lineFilter(STATION_TOPIC_ROOT, line.siteId, line.lineId), (msg) => {
+  broker.subscribe(OBSERVER, Machines.lineFilter(STATION_TOPIC_ROOT, line.siteId, line.fleetId), (msg) => {
     const envelope = JSON.parse(msg.payload);
     const prefix = Machines.machineTopic(STATION_TOPIC_ROOT, station(envelope.source.machine).ident, '');
     const channel = msg.topic.slice(prefix.length);

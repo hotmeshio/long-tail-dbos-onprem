@@ -140,8 +140,31 @@ const printRoles: LTRoleConfig[] = [
   },
 ];
 
+/** What a person signs when a printer is serviced and ready for a plate. */
+export const SERVICE_FORM = {
+  type: 'object',
+  required: ['serviced'],
+  properties: {
+    serviced: { type: 'boolean', title: 'Serviced', description: 'The nozzle is clean and the bed is ready for a plate' },
+    note: { type: 'string', title: 'Note', description: 'Anything the next person should know about this printer' },
+  },
+};
+
+const cellRoles: LTRoleConfig[] = [
+  { role: ROLE.GANTRY, title: 'Gantry', form_schema: Machines.HANDOFF_FORM_SCHEMA },
+  {
+    role: ROLE.PRINTER_SERVICE,
+    title: 'Printer service',
+    form_schema: SERVICE_FORM,
+    entity_facet: ENTITY.FACET,
+    entity_state_source: ENTITY.BY_ROLE,
+  },
+  { role: ROLE.GLUER, title: 'Gluers', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: HANDOFF_LIST, ...ORDER, ...step(ROLE.PRINTER_FLEET, 15, 20) },
+  { role: ROLE.TRIMMER, title: 'Trimmers', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: HANDOFF_LIST, ...ORDER, ...step(ROLE.GLUER, 15, 20) },
+];
+
 const lensRoles: LTRoleConfig[] = [
-  { role: ROLE.EDGE_CELL, title: 'Edger', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: HANDOFF_LIST, ...ORDER, ...step(ROLE.PRINT_UNLOAD, 10, 30) },
+  { role: ROLE.EDGE_CELL, title: 'Edger', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: HANDOFF_LIST, ...ORDER, ...step(ROLE.TRIMMER, 10, 30) },
   { role: ROLE.MOUNT_CELL, title: 'Mounting press', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: HANDOFF_LIST, ...ORDER, ...step(ROLE.EDGE_CELL, 10, 30) },
   { role: ROLE.INSPECT_CELL, title: 'Inspection camera', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: HANDOFF_LIST, ...ORDER, ...step(ROLE.MOUNT_CELL, 10, 30) },
   { role: ROLE.HAND_MOUNT, title: 'Hand mount', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: HANDOFF_LIST, ...ORDER },
@@ -193,12 +216,13 @@ const packRoles: LTRoleConfig[] = [
 ];
 
 /** Every queue on the site. Each role owns the form and the list its rows show. */
-export const roles: LTRoleConfig[] = [...printRoles, ...lensRoles, ...packRoles];
+export const roles: LTRoleConfig[] = [...printRoles, ...cellRoles, ...lensRoles, ...packRoles];
 
 /** The roles a person works, one demo member each. */
 export const HUMAN_ROLES: string[] = [
   ROLE.PRINT_UNLOAD,
   ROLE.PRINT_SERVICING,
+  ROLE.PRINTER_SERVICE,
   ROLE.LINE_OPERATOR,
   ROLE.HAND_MOUNT,
   ROLE.FITTER,

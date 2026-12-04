@@ -1,6 +1,12 @@
+import { resolve } from 'node:path';
+
+import { Machines } from '@hotmeshio/long-tail';
 import { describe, expect, it } from 'vitest';
 
-import { parseRejects } from '../../../mock/main';
+import { fleetFiles, oneMachine, parseRejects } from '../../../mock/main';
+
+const LINES = resolve(__dirname, '../../../lines');
+const fleets = ['print-line', 'cell', 'finishing'].map((f) => Machines.loadFleet(`${LINES}/${f}.json`));
 
 describe('parseRejects', () => {
   it('reads nothing from an unset or empty value', () => {
@@ -26,5 +32,28 @@ describe('parseRejects', () => {
 
   it('throws on an entry with no machine', () => {
     expect(() => parseRejects(':A-1042')).toThrow('got ":A-1042"');
+  });
+});
+
+describe('fleetFiles', () => {
+  it('plays every fleet the site runs unless FLEET_FILES names some', () => {
+    expect(fleetFiles(undefined)).toEqual(['lines/print-line.json', 'lines/cell.json', 'lines/finishing.json', 'lines/lens-line.json']);
+    expect(fleetFiles(' a.json, b.json ')).toEqual(['a.json', 'b.json']);
+  });
+});
+
+describe('oneMachine', () => {
+  it('plays one new printer cloned from the fleet\'s first printer', () => {
+    const one = oneMachine(['node', 'main', '--machine', 'p1s-04', '--address', 'PRN-004'], fleets)!;
+    expect(one.fleetId).toBe('print-1');
+    expect(one.machines).toEqual([expect.objectContaining({ machineId: 'p1s-04', address: 'PRN-004', process: 'print' })]);
+  });
+
+  it('plays nothing extra without --machine', () => {
+    expect(oneMachine(['node', 'main'], fleets)).toBeNull();
+  });
+
+  it('throws when no fleet has a machine of that process', () => {
+    expect(() => oneMachine(['node', 'main', '--machine', 'x-1', '--process', 'weld'], fleets)).toThrow('no fleet has a weld machine');
   });
 });
