@@ -11,7 +11,7 @@ import { GANTRY_OP } from '../modules/constants';
  * dashboard or the API.
  */
 export function loadPrinters(config: AppConfig): FleetDef {
-  return { ...Machines.loadFleet(resolve(config.line.file)), reset: false };
+  return { ...Machines.loadFleet(resolve(config.printers.file)), reset: false };
 }
 
 /** The cell: the gantry that moves plates between the printers and the conveyor. */
@@ -31,7 +31,7 @@ export function loadLensLine(config: AppConfig): FleetDef {
 
 const MOVE_ARGS = { type: 'object', required: ['printer', 'plateId'], properties: { printer: { type: 'string' }, plateId: { type: 'string' } } };
 
-/** What the gantry speaks: the line protocol, and its two moves as commands of its own. */
+/** What the gantry speaks: the generic protocol, and its two moves as commands of its own. */
 export function gantryCodec(root: string) {
   return (fleet: FleetDef): Machines.FleetCodec =>
     Machines.genericCodec({ root, line: fleet, rowOps: Object.values(GANTRY_OP).map((op) => ({ op, args: MOVE_ARGS })) });

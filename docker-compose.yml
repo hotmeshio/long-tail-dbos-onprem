@@ -33,10 +33,10 @@ services:
       WORK_DIR: /work
       ASSET_PORT: 3001
       ASSET_BASE_URL: http://app:3001
-      LINE_FILE: lines/print-line.json
-      CELL_FILE: lines/cell.json
-      FINISHING_FILE: lines/finishing.json
-      LENS_LINE_FILE: lines/lens-line.json
+      PRINTERS_FILE: fleets/printers.json
+      CELL_FILE: fleets/cell.json
+      FINISHING_FILE: fleets/finishing.json
+      LENS_LINE_FILE: fleets/lens-line.json
       SERVICE_EVERY: ${SERVICE_EVERY:-5}
       GANTRY_TIMEOUT: ${GANTRY_TIMEOUT:-10m}
       PEOPLE_PASSWORD: ${PEOPLE_PASSWORD:-}
@@ -54,7 +54,7 @@ services:
     volumes:
       - ./src:/app/src
       - ./scripts:/app/scripts
-      - ./lines:/app/lines
+      - ./fleets:/app/fleets
       - workdir:/work
     depends_on:
       postgres: { condition: service_healthy }
@@ -65,7 +65,7 @@ services:
     build: { context: ., target: dev }
     command: ["npx", "tsx", "mock/main.ts"]
     environment:
-      FLEET_FILES: lines/print-line.json,lines/cell.json,lines/finishing.json,lines/lens-line.json
+      FLEET_FILES: fleets/printers.json,fleets/cell.json,fleets/finishing.json,fleets/lens-line.json
       MACHINE_MQTT_URL: mqtt://mosquitto:1883
       PRINT_SECONDS: ${PRINT_SECONDS:-5}
       GANTRY_SECONDS: ${GANTRY_SECONDS:-2}
@@ -75,7 +75,7 @@ services:
     volumes:
       - ./src:/app/src
       - ./mock:/app/mock
-      - ./lines:/app/lines
+      - ./fleets:/app/fleets
     depends_on:
       mosquitto: { condition: service_healthy }
 

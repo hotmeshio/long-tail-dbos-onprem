@@ -7,13 +7,13 @@ import { planOrder } from '../../../src/activities/plan';
 import { ASSET, BIN_DEFAULT, ROLE, WAIT_TIMEOUT } from '../../../src/modules/constants';
 import { FRAME_NAME, makeGlassesInput, sha256Of } from '../../helpers/order-fixtures';
 
-const PRINT_LINE = resolve(__dirname, '../../../lines/print-line.json');
-const LENS_LINE = resolve(__dirname, '../../../lines/lens-line.json');
+const PRINT_LINE = resolve(__dirname, '../../../fleets/printers.json');
+const LENS_LINE = resolve(__dirname, '../../../fleets/lens-line.json');
 const printLine = Machines.loadFleet(PRINT_LINE);
 const lensLine = Machines.loadFleet(LENS_LINE);
 const printer = printLine.machines[0];
 const SET = [
-  'LINE_FILE', 'LENS_LINE_FILE', 'PRINT_MACHINE', 'PRINT_MODEL', 'PRINT_TIMEOUT', 'LENS_HANDOFF_TIMEOUT', 'ASSET_BASE_URL', 'ASSET_PORT',
+  'PRINTERS_FILE', 'LENS_LINE_FILE', 'PRINT_MACHINE', 'PRINT_MODEL', 'PRINT_TIMEOUT', 'LENS_HANDOFF_TIMEOUT', 'ASSET_BASE_URL', 'ASSET_PORT',
   'BIN_KEY', 'BIN_DESTINATION', 'BIN_MAX', 'BIN_TIMEOUT', 'REPORT_RETRY_BASE_SECONDS', 'REPORT_RETRY_CAP_SECONDS',
 ];
 const earlier = Object.fromEntries(SET.map((name) => [name, process.env[name]]));
@@ -21,7 +21,7 @@ const prescription = { as: ASSET.PRESCRIPTION, name: 'prescription.json', sha256
 
 beforeEach(() => {
   for (const name of SET) delete process.env[name];
-  process.env.LINE_FILE = PRINT_LINE;
+  process.env.PRINTERS_FILE = PRINT_LINE;
   process.env.LENS_LINE_FILE = LENS_LINE;
 });
 

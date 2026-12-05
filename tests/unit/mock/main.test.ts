@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest';
 
 import { fleetFiles, oneMachine, parseRejects } from '../../../mock/main';
 
-const LINES = resolve(__dirname, '../../../lines');
-const fleets = ['print-line', 'cell', 'finishing'].map((f) => Machines.loadFleet(`${LINES}/${f}.json`));
+const FLEETS_DIR = resolve(__dirname, '../../../fleets');
+const fleets = ['printers', 'cell', 'finishing'].map((f) => Machines.loadFleet(`${FLEETS_DIR}/${f}.json`));
 
 describe('parseRejects', () => {
   it('reads nothing from an unset or empty value', () => {
@@ -37,7 +37,7 @@ describe('parseRejects', () => {
 
 describe('fleetFiles', () => {
   it('plays every fleet the site runs unless FLEET_FILES names some', () => {
-    expect(fleetFiles(undefined)).toEqual(['lines/print-line.json', 'lines/cell.json', 'lines/finishing.json', 'lines/lens-line.json']);
+    expect(fleetFiles(undefined)).toEqual(['fleets/printers.json', 'fleets/cell.json', 'fleets/finishing.json', 'fleets/lens-line.json']);
     expect(fleetFiles(' a.json, b.json ')).toEqual(['a.json', 'b.json']);
   });
 });

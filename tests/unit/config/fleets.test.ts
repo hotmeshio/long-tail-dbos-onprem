@@ -3,14 +3,14 @@ import { resolve } from 'node:path';
 import { Machines, type MachineDef } from '@hotmeshio/long-tail';
 import { describe, expect, it } from 'vitest';
 
-import { gantryCodec, loadCell, loadFinishing, loadLensLine, loadPrinters, siteFleets, stationRecipe } from '../../../src/config/line';
+import { gantryCodec, loadCell, loadFinishing, loadLensLine, loadPrinters, siteFleets, stationRecipe } from '../../../src/config/fleets';
 import { loadConfig } from '../../../src/modules/config';
 import { GANTRY_OP, ROLE } from '../../../src/modules/constants';
 
-const LINES = resolve(__dirname, '../../../lines');
+const FLEETS_DIR = resolve(__dirname, '../../../fleets');
 const configOf = (env: NodeJS.ProcessEnv = {}) => loadConfig({
-  ...process.env, LINE_FILE: `${LINES}/print-line.json`, LENS_LINE_FILE: `${LINES}/lens-line.json`,
-  CELL_FILE: `${LINES}/cell.json`, FINISHING_FILE: `${LINES}/finishing.json`, ...env,
+  ...process.env, PRINTERS_FILE: `${FLEETS_DIR}/printers.json`, LENS_LINE_FILE: `${FLEETS_DIR}/lens-line.json`,
+  CELL_FILE: `${FLEETS_DIR}/cell.json`, FINISHING_FILE: `${FLEETS_DIR}/finishing.json`, ...env,
 });
 
 describe('loadPrinters', () => {
@@ -24,7 +24,7 @@ describe('loadPrinters', () => {
   });
 
   it('throws for a file that is not there', () => {
-    expect(() => loadPrinters(configOf({ LINE_FILE: resolve(__dirname, 'no-such-fleet.json') }))).toThrow();
+    expect(() => loadPrinters(configOf({ PRINTERS_FILE: resolve(__dirname, 'no-such-fleet.json') }))).toThrow();
   });
 });
 

@@ -8,7 +8,7 @@ import type { MockMachine } from '../../mock/machine';
 import { MockStation, type StationSettings } from '../../mock/station';
 
 export const STATION_TOPIC_ROOT = 'line/v1';
-const LINE_FILE = resolve(__dirname, '../../lines/lens-line.json');
+const LENS_FLEET_FILE = resolve(__dirname, '../../fleets/lens-line.json');
 const OBSERVER = 'test-observer';
 
 export interface StationEvent { machineId: string; channel: string; body: Record<string, any> }
@@ -26,12 +26,12 @@ export function stationJob(machineId: string, overrides: Record<string, unknown>
   };
 }
 
-/** The lens line's mock stations on one in-memory broker and one floor, with an observer that hears the line. */
+/** The lens line's mock stations on one in-memory broker and one floor, with an observer that hears the fleet. */
 export function makeStationHarness(settings: Partial<StationSettings> = {}, perMachine: Record<string, Partial<StationSettings>> = {}) {
   const broker = new Machines.MemoryBroker();
-  const line = Machines.loadFleet(LINE_FILE);
+  const fleet = Machines.loadFleet(LENS_FLEET_FILE);
   const floor = new Floor();
-  const stations = new Map(line.machines.map((def) => [def.machineId, new MockStation(def, line, new Machines.MemoryMachineLink(broker), {
+  const stations = new Map(fleet.machines.map((def) => [def.machineId, new MockStation(def, fleet, new Machines.MemoryMachineLink(broker), {
     topicRoot: STATION_TOPIC_ROOT, cycleMs: 2, heartbeats: false, ...settings, ...perMachine[def.machineId],
   }, floor)]));
   const station = (machineId: string): MockStation => {
@@ -42,7 +42,7 @@ export function makeStationHarness(settings: Partial<StationSettings> = {}, perM
   const topic = (machine: MockMachine, channel: string) => Machines.machineTopic(STATION_TOPIC_ROOT, machine.ident, channel);
   const heard: StationEvent[] = [];
   broker.connect(OBSERVER);
-  broker.subscribe(OBSERVER, Machines.lineFilter(STATION_TOPIC_ROOT, line.siteId, line.fleetId), (msg) => {
+  broker.subscribe(OBSERVER, Machines.lineFilter(STATION_TOPIC_ROOT, fleet.siteId, fleet.fleetId), (msg) => {
     const envelope = JSON.parse(msg.payload);
     const prefix = Machines.machineTopic(STATION_TOPIC_ROOT, station(envelope.source.machine).ident, '');
     const channel = msg.topic.slice(prefix.length);
@@ -50,7 +50,7 @@ export function makeStationHarness(settings: Partial<StationSettings> = {}, perM
   });
 
   return {
-    broker, line, floor, heard, station,
+    broker, fleet, floor, heard, station,
     start: async () => { for (const each of stations.values()) await each.start(); },
     stop: async () => { for (const each of stations.values()) await each.stop(); },
     /** Let the broker deliver, then wait for every station to answer and run. */

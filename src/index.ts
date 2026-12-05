@@ -3,7 +3,7 @@ import { Machines, midnightTheme, start } from '@hotmeshio/long-tail';
 import { configureLongTail } from '@hotmeshio/long-tail-dbos';
 import { dbosProvider } from '@hotmeshio/long-tail-dbos/provider';
 
-import { siteFleets } from './config/line';
+import { siteFleets } from './config/fleets';
 import { seedPeople } from './config/people';
 import { roles } from './config/roles';
 import { scanSchemes } from './config/scan-schemes';

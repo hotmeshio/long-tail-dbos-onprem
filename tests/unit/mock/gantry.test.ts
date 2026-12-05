@@ -12,7 +12,7 @@ const ROOT = 'line/v1';
 async function rig() {
   spyOnLog();
   const broker = new Machines.MemoryBroker();
-  const fleet = Machines.loadFleet(resolve(__dirname, '../../../lines/cell.json'));
+  const fleet = Machines.loadFleet(resolve(__dirname, '../../../fleets/cell.json'));
   const gantry = new MockGantry(fleet.machines[0], fleet, new Machines.MemoryMachineLink(broker), { topicRoot: ROOT, cycleMs: 2, heartbeats: false });
   const heard: Array<{ channel: string; body: Record<string, any> }> = [];
   const topic = (channel: string) => Machines.machineTopic(ROOT, gantry.ident, channel);

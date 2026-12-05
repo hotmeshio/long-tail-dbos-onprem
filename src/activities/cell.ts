@@ -1,9 +1,9 @@
 import { Machines, api, type MachineDef } from '@hotmeshio/long-tail';
 
-import { stationRecipe } from '../config/line';
+import { stationRecipe } from '../config/fleets';
 import { workflowBotId } from '../config/workflow-bot';
 import { PRINTER_STATE } from '../modules/constants';
-import type { LinePlan, MachineRef, PrintPlan, StationPlan } from './plan';
+import type { FleetPlan, MachineRef, PrintPlan, StationPlan } from './plan';
 
 /** The printer an order prints on, and the plate on its bed. */
 export interface PrinterChoice {
@@ -70,8 +70,8 @@ export async function reservePrinter(print: Pick<PrintPlan, 'siteId' | 'fleetId'
 }
 
 /** The station of `process` with the least work in hand, among those in service. */
-export async function leastBusy(line: Pick<LinePlan, 'siteId' | 'fleetId'>, process: string): Promise<StationPlan | null> {
-  const { machines } = await Machines.listMachines({ site: line.siteId, fleet: line.fleetId, process, limit: PAGE });
+export async function leastBusy(fleet: Pick<FleetPlan, 'siteId' | 'fleetId'>, process: string): Promise<StationPlan | null> {
+  const { machines } = await Machines.listMachines({ site: fleet.siteId, fleet: fleet.fleetId, process, limit: PAGE });
   const ready = machines.filter((m) => m.enabled && !m.health.attention);
   ready.sort((a, b) => (a.health.working + a.health.waiting) - (b.health.working + b.health.waiting));
   return ready[0] ? stationOf(ready[0]) : null;

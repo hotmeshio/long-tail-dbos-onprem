@@ -117,7 +117,7 @@ describe('MockPrinter presence and snapshot', () => {
       subscribe: async () => undefined,
       disconnect: async () => undefined,
     };
-    const printer = new MockPrinter(rig.line.machines[0], rig.line, link, { topicRoot: TOPIC_ROOT, cycleMs: 4, heartbeats: false });
+    const printer = new MockPrinter(rig.fleet.machines[0], rig.fleet, link, { topicRoot: TOPIC_ROOT, cycleMs: 4, heartbeats: false });
     await printer.start();
     published.length = 0;
     restore();

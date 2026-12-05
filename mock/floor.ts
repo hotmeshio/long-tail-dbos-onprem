@@ -5,7 +5,7 @@ interface Held { machineId: string; release: (to: string) => Promise<void> }
 interface Expected { from: string; machineId: string; arrive: () => Promise<void> }
 
 /**
- * The floor between the mock stations of one line: a unit moves when the
+ * The floor between the mock stations of one fleet: a unit moves when the
  * station holding it has finished it and the station it comes from is the one
  * the next job names.
  */

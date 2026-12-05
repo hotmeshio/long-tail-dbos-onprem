@@ -51,7 +51,7 @@ export interface AppConfig {
   /** Where claimed orders keep their files, and where machines fetch them. */
   assets: { workDir: string; port: number; baseUrl: string };
   /** The printers: their fleet file, the printer a print goes to when no printer's twin is idle, the model, how long a print may take. */
-  line: { file: string; printer: string; printModel: string; printTimeout: string };
+  printers: { file: string; printer: string; printModel: string; printTimeout: string };
   /** The cell: the gantry's fleet file, the gantry, how long one move may take, and how many prints a printer runs between services. */
   cell: { file: string; gantry: string; moveTimeout: string; serviceEvery: number };
   /** Finishing: the gluers' and trimmers' fleet file and how long one handoff may take. */
@@ -118,24 +118,24 @@ export function loadConfig(env: Env = process.env): AppConfig {
       port: assetPort,
       baseUrl: envStr(env, 'ASSET_BASE_URL', `http://localhost:${assetPort}`).replace(/\/+$/, ''),
     },
-    line: {
-      file: envStr(env, 'LINE_FILE', 'lines/print-line.json'),
+    printers: {
+      file: envStr(env, 'PRINTERS_FILE', 'fleets/printers.json'),
       printer: envStr(env, 'PRINT_MACHINE', 'p1s-01'),
       printModel: envStr(env, 'PRINT_MODEL', 'model-b'),
       printTimeout: envStr(env, 'PRINT_TIMEOUT', '4h'),
     },
     cell: {
-      file: envStr(env, 'CELL_FILE', 'lines/cell.json'),
+      file: envStr(env, 'CELL_FILE', 'fleets/cell.json'),
       gantry: envStr(env, 'GANTRY_MACHINE', 'gantry-01'),
       moveTimeout: envStr(env, 'GANTRY_TIMEOUT', '10m'),
       serviceEvery: envPositive(env, 'SERVICE_EVERY', 5),
     },
     finishing: {
-      file: envStr(env, 'FINISHING_FILE', 'lines/finishing.json'),
+      file: envStr(env, 'FINISHING_FILE', 'fleets/finishing.json'),
       handoffTimeout: envStr(env, 'FINISHING_HANDOFF_TIMEOUT', '30m'),
     },
     lensLine: {
-      file: envStr(env, 'LENS_LINE_FILE', 'lines/lens-line.json'),
+      file: envStr(env, 'LENS_LINE_FILE', 'fleets/lens-line.json'),
       handoffTimeout: envStr(env, 'LENS_HANDOFF_TIMEOUT', '30m'),
     },
     bin: {

@@ -24,7 +24,7 @@ function stoppedAt(hop: Hop, outcome: HopOutcome): StationPlan | null {
  * before final fit.
  */
 export async function runLensLine(orderId: string, plan: LensPlan): Promise<StageResult> {
-  const route: Route = { line: plan, routeKey: routeKey.lens(orderId), orderId };
+  const route: Route = { fleet: plan, routeKey: routeKey.lens(orderId), orderId };
   const stations = plan.stations;
   const fitIndex = stations.length;
   const handIndex = fitIndex + 1;

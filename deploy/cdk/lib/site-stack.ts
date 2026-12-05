@@ -14,7 +14,7 @@ const LAUNCH_TYPE = 'EXTERNAL';
 const SERVICE_NAME = 'app';
 const WORK_VOLUME = 'work';
 const WORK_CONTAINER_PATH = '/work';
-const LINE_FILE = 'lines/print-line.json';
+const PRINTERS_FILE = 'fleets/printers.json';
 
 export interface SiteStackProps extends cdk.StackProps {
   repository: ecr.IRepository;
@@ -88,7 +88,7 @@ export class SiteStack extends cdk.Stack {
         WORK_DIR: WORK_CONTAINER_PATH,
         ASSET_PORT: String(ASSET_PORT),
         ASSET_BASE_URL: config.assetBaseUrl,
-        LINE_FILE,
+        PRINTERS_FILE,
         MACHINE_TRANSPORT: 'mqtt',
         MACHINE_MQTT_URL: config.mqttUrl,
         ...(config.oauthIssuer ? { LT_OAUTH_ISSUER: config.oauthIssuer } : {}),

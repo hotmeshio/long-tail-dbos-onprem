@@ -112,7 +112,7 @@ export const ORDER_STATUS = {
 } as const;
 export type OrderStatus = typeof ORDER_STATUS[keyof typeof ORDER_STATUS];
 
-/** How a unit's trip along a line ended. */
+/** How a unit's trip through a fleet ended. */
 export const ROUTE_STATUS = { COMPLETE: 'complete', SCRAPPED: 'scrapped', REFUSED: 'refused' } as const;
 export type RouteStatus = typeof ROUTE_STATUS[keyof typeof ROUTE_STATUS];
 

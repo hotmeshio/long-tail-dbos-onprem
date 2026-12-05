@@ -105,7 +105,7 @@ A site with no printer yet runs the stand-in from the site image:
 multipass exec site-1 -- sudo /opt/onpremsite/enable-mock-printer.sh
 ```
 
-It answers as every machine in `lines/` on the local broker: the printers, the gantry, the gluers and trimmers, and the lens stations. A print takes `PRINT_SECONDS` (default 5) and a station job `STATION_SECONDS` (default 3), both set in `site.env`; a gantry move and a glue take their machine's `cycleSec` (2 and 4 seconds). To add a printer to a running site, see [Add a printer](../README.md#add-a-printer).
+It answers as every machine in `fleets/` on the local broker: the printers, the gantry, the gluers and trimmers, and the lens stations. A print takes `PRINT_SECONDS` (default 5) and a station job `STATION_SECONDS` (default 3), both set in `site.env`; a gantry move and a glue take their machine's `cycleSec` (2 and 4 seconds). To add a printer to a running site, see [Add a printer](../README.md#add-a-printer).
 
 ## 6. Remote access and MCP sign-in
 

@@ -2,7 +2,7 @@ import { DBOS } from '@dbos-inc/dbos-sdk';
 import { CallbackEventAdapter, Machines, eventRegistry } from '@hotmeshio/long-tail';
 
 import type { MachineRef } from '../activities/plan';
-import { loadCell, loadPrinters } from '../config/line';
+import { loadCell, loadPrinters } from '../config/fleets';
 import { log } from '../lib/logger';
 import type { AppConfig } from '../modules/config';
 import { LOG_EVENTS } from '../modules/constants';
