@@ -110,8 +110,9 @@ export async function printFrame(orderId: string, frameStyle: string, plan: Prin
     if (printed.received) {
       if (plateId && (await unloadPlate(orderId, printer, plateId, cell))) return { done: true, plateId };
       const unloaded = readUnload(orderId, await handOff(route, unloadHop(UNLOAD_HOP, station), 1, attempt));
-      const twin = plateId ? await twinRow(printer) : null;
-      if (twin?.state === PRINTER_STATE.UNLOADING && twin.signalKey) await tellTwin(twin.signalKey, { unloaded: true, plateId, byHand: true });
+      // The printer may have taken a plate after this order chose it, so its twin is told whenever it waits on one
+      const twin = await twinRow(printer);
+      if (twin?.state === PRINTER_STATE.UNLOADING && twin.signalKey) await tellTwin(twin.signalKey, { unloaded: true, plateId: twin.plateId ?? plateId, byHand: true });
       return { ...unloaded, plateId };
     }
     const { decision, note } = await askOperator(route, printHop, attempt, 1, printed);
