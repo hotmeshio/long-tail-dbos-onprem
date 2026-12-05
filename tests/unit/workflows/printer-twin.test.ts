@@ -49,7 +49,7 @@ describe('printerTwin', () => {
     expect(waitConfig(waits, key(0, 'load')).metadata).toMatchObject({ machineId: 'gantry-01', op: GANTRY_OP.LOAD_PLATE, args: { printer: 'p1s-02', plateId: 'PL-p1s-02-0-0' } });
     expect(waitConfig(waits, key(1, 'idling'))).toMatchObject({ type: 'machine-watch', subtype: 'idling', role: ROLE.PRINTER_FLEET });
     expect(waitConfig(waits, key(1, 'idling')).metadata).toMatchObject({ serialNumber: 'PRN-002', plateId: 'PL-p1s-02-0-0', signalKey: key(1, 'idling') });
-    expect(holdPrinter).toHaveBeenCalledWith(printer, 'plate PL-p1s-02-0-0 waits for the gantry', key(2, 'hold'));
+    expect(holdPrinter).toHaveBeenCalledWith(printer, 'plate PL-p1s-02-0-0 is off; no work until a blank plate is set', key(2, 'hold'));
     expect(releaseHold).toHaveBeenCalledWith(key(2, 'hold'));
     expect(result).toEqual({ machineId: 'p1s-02', state: PRINTER_STATE.IDLING, next: twinWorkflowId(printer, 1) });
     expect(dbos.startWorkflow).toHaveBeenCalledWith(expect.anything(), { workflowID: twinWorkflowId(printer, 1) });
