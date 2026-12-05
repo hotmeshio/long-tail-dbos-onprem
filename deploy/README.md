@@ -18,6 +18,7 @@ The site runs on a machine on the factory LAN. The CDK app in `deploy/cdk` creat
 |---|---|---|
 | Services on the machine | Postgres, NATS, Mosquitto, the log shipper, the backup timer | at boot, with or without internet |
 | ECS Anywhere service `app` | the Long Tail app from this repository | by the ECS agent; restarted in place by the agent when it exits |
+| Services profile `mock` (optional) | the mock floor: a stand-in for every machine in `lines/`, from the site image | by `enable-mock-printer.sh`, which pulls the image and starts it |
 
 The app shares the machine's network and reaches Postgres, NATS and Mosquitto on `127.0.0.1`. Files of claimed orders live in `/var/lib/onpremsite/work` on the machine, mounted at `/work`. The app's container logs stay on the machine's disk (50 MB x 5); the log shipper forwards them to CloudWatch when the link is up.
 
@@ -126,6 +127,13 @@ Set these repository variables:
 Pushing a tag such as `v0.1.0` runs `.github/workflows/deploy.yml`: tests, one image built for `linux/arm64` and `linux/amd64` and pushed as `:v0.1.0` and `:latest`, then `cdk deploy --all` with that tag. ECS stops the running task and starts the new image on the machine; a release that fails to start rolls back to the previous one.
 
 A deploy completes when the machine is online. While the machine is offline it keeps running the image it has, and the next deploy brings it up to date.
+
+A deploy updates the `app` service. On a site that runs the mock floor, refresh it after each release so it plays the fleets the new app runs:
+
+```bash
+sudo /opt/onpremsite/enable-mock-printer.sh                     # on the machine
+multipass exec site-1 -- sudo /opt/onpremsite/enable-mock-printer.sh   # a Multipass site, from the host
+```
 
 The deploy role holds `AdministratorAccess`, which CloudFormation needs to create the resources above. In an account shared with other systems, replace it with a policy scoped to these stacks.
 
