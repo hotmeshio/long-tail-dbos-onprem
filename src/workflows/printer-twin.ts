@@ -71,6 +71,9 @@ async function moveGantry(input: PrinterTwinInput, op: GantryOp, plateId: string
   return !!reply && reply.accepted !== false && reply.status === Machines.COMMAND_STATUS.COMPLETED;
 }
 
+/** Why the printer takes no work: true from the plate coming off until a blank one is set. */
+export const holdReason = (plateId: string | null) => `${plateId ? `plate ${plateId} is off` : 'the plate is off'}; no work until a blank plate is set`;
+
 /** A person services the printer, with no plate on it; the machine index shows it unplated meanwhile. */
 async function serviceByHand(input: PrinterTwinInput, why: string, key: string): Promise<void> {
   const { siteId, fleetId, machineId } = input.printer;
@@ -139,7 +142,7 @@ export async function printerTwin(input: PrinterTwinInput): Promise<PrinterTwinR
     if (next.state === PRINTER_STATE.RESERVED) reservedFor = String(payload?.reserved);
     if (next.state === PRINTER_STATE.UNLOADING && state === PRINTER_STATE.PRINTING) {
       hold = keyOf(input, n, 'hold');
-      await holdPrinter(input.printer, `plate ${plateId ?? ''} waits for the gantry`.trim(), hold);
+      await holdPrinter(input.printer, holdReason(plateId), hold);
     }
     if (next.state === PRINTER_STATE.UNPLATED) {
       prints += 1;
