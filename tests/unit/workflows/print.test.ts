@@ -88,6 +88,13 @@ describe('printFrame when no printer comes free', () => {
     expect(waitConfig(waits, PRINT).metadata).toMatchObject({ toMachine: 'p1s-01', serialNumber: 'PRN-001', units: [{ unitId: ORDER_ID, carrierId: null }] });
   });
 
+  it('tells the twin when the printer took a plate after the order chose it', async () => {
+    twinRow.mockResolvedValue({ id: 'w1', state: PRINTER_STATE.UNLOADING, plateId: 'PL-p1s-01-0-0', signalKey: 'twin-p1s-01-key' });
+    scriptWaits(waits, { [PRINT]: { received: true }, [UNLOAD]: { received: true, unitsGood: 1 } });
+    await print();
+    expect(tellTwin).toHaveBeenCalledWith('twin-p1s-01-key', { unloaded: true, plateId: 'PL-p1s-01-0-0', byHand: true });
+  });
+
   it('opens the print on the printer queue with the frame file', async () => {
     scriptWaits(waits, { [PRINT]: { received: true }, [UNLOAD]: {} });
     await print();

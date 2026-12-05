@@ -14,6 +14,7 @@ describe('what the twins watch', () => {
   it('keeps a printer\'s progress while it prints, and waits on others while it unloads', () => {
     expect(PRINTER_WATCH[PRINTING].take?.progress).toMatchObject({ step: 25 });
     expect(PRINTER_WATCH[UNLOADING].until).toEqual({ is: { presence: 'offline' } });
+    expect(PRINTER_WATCH[UNLOADING].take).toBeUndefined();
   });
 });
 

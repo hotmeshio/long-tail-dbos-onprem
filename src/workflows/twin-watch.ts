@@ -42,7 +42,6 @@ export const PRINTER_WATCH: Record<Exclude<PrinterState, 'unplated'>, WatchSpec>
     until: { any: [{ on: PRINT_DONE }, { is: { lastEvent: PRINT_DONE } }, ALARM, OFFLINE] },
   },
   [PRINTER_STATE.UNLOADING]: {
-    take: { presence: PRESENCE_ITEM },
     until: OFFLINE,
   },
   [PRINTER_STATE.SERVICING]: {
