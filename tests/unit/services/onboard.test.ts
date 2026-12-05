@@ -8,7 +8,7 @@ vi.mock('../../../src/lib/api-request', () => ({ requestApi: h.requestApi }));
 
 import { addMachine, machineLike } from '../../../src/services/onboard';
 
-const p1s01 = Machines.loadFleet(resolve(__dirname, '../../../lines/print-line.json')).machines[0];
+const p1s01 = Machines.loadFleet(resolve(__dirname, '../../../fleets/printers.json')).machines[0];
 const target = { siteId: 'site-1', fleetId: 'print-1', machineId: 'p1s-04', address: 'PRN-004', attributes: { bay: 4 } };
 
 beforeEach(() => {

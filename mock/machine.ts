@@ -63,12 +63,12 @@ export abstract class MockMachine {
 
   constructor(
     protected readonly def: MachineDef,
-    line: FleetDef,
+    fleet: FleetDef,
     private readonly link: MachineLink,
     protected readonly settings: MachineSettings,
     protected readonly events: MachineEvents,
   ) {
-    this.ident = Machines.identOf(line, def.machineId);
+    this.ident = Machines.identOf(fleet, def.machineId);
   }
 
   get machineId(): string {

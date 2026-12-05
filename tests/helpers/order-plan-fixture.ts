@@ -53,7 +53,7 @@ export function packPlan(overrides: Partial<PackPlan> = {}): PackPlan {
   return { binKey: 'bin-7', destination: 'Portland', max: 12, timeout: '4h', packageTimeout: '24h', ...overrides };
 }
 
-/** The plan of one order on the example lines. */
+/** The plan of one order on the example fleets. */
 export function orderPlan(overrides: Partial<OrderPlan> = {}): OrderPlan {
   return {
     site: 'site-1',

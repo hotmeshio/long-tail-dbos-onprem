@@ -15,7 +15,7 @@ try { require('dotenv/config'); } catch { /* env comes from the platform */ }
 const MQTT_VERSION = 5;
 const PROCESS = { PRINT: 'print', MOVE: 'move', GLUE: 'glue' } as const;
 const DEFAULTS = {
-  FLEETS: ['lines/print-line.json', 'lines/cell.json', 'lines/finishing.json', 'lines/lens-line.json'],
+  FLEETS: ['fleets/printers.json', 'fleets/cell.json', 'fleets/finishing.json', 'fleets/lens-line.json'],
   TOPIC_ROOT: 'line/v1',
 } as const;
 const SECONDS_ENV: Record<string, string> = { [PROCESS.PRINT]: 'PRINT_SECONDS', [PROCESS.MOVE]: 'GANTRY_SECONDS', [PROCESS.GLUE]: 'GLUE_SECONDS' };

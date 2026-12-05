@@ -83,7 +83,7 @@ export async function printFrame(orderId: string, frameStyle: string, plan: Prin
   const { station, serialNumber, plateId } = await choosePrinter(orderId, plan);
   const printer: MachineRef = { siteId: plan.siteId, fleetId: plan.fleetId, machineId: station.machineId, role: station.role };
   const route: Route = {
-    line: plan,
+    fleet: plan,
     routeKey: routeKey.print(orderId),
     orderId,
     carrierId: plateId,

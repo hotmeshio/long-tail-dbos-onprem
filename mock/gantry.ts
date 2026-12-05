@@ -16,8 +16,8 @@ const OPS: readonly string[] = Object.values(GANTRY_OP);
  * plate is down.
  */
 export class MockGantry extends MockMachine {
-  constructor(def: MachineDef, line: FleetDef, link: MachineLink, settings: MachineSettings) {
-    super(def, line, link, settings, {
+  constructor(def: MachineDef, fleet: FleetDef, link: MachineLink, settings: MachineSettings) {
+    super(def, fleet, link, settings, {
       online: LOG_EVENTS.GANTRY_ONLINE,
       queued: LOG_EVENTS.GANTRY_MOVE_STARTED,
       done: LOG_EVENTS.GANTRY_MOVE_DONE,

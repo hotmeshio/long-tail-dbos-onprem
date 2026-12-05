@@ -14,7 +14,7 @@ const { DECISION, HANDOFF_ERROR, ROW_TYPE, signalKeys } = Machines;
 const waits = conditional as unknown as Mock;
 
 const ROUTE_KEY = `${ORDER_ID}-lens`;
-const route: Route = { line: lensPlan(), routeKey: ROUTE_KEY, orderId: ORDER_ID };
+const route: Route = { fleet: lensPlan(), routeKey: ROUTE_KEY, orderId: ORDER_ID };
 const toPress: Hop = { index: 1, from: EDGER, to: PRESS };
 const toFitter: Hop = { index: 3, from: PRESS, to: null };
 const HANDOFF = signalKeys.handoff(ROUTE_KEY, 1, 1);

@@ -1,4 +1,4 @@
-import { loadPrinters } from '../src/config/line';
+import { loadPrinters } from '../src/config/fleets';
 import { signIn } from '../src/lib/floor-client';
 import { log } from '../src/lib/logger';
 import { envStr, loadConfig } from '../src/modules/config';

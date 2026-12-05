@@ -9,7 +9,7 @@ import { stubFetch } from './fetch-stub';
 
 export const TOPIC_ROOT = 'line/v1';
 export const ARTIFACT_URL = 'http://assets.invalid/esc-1/round-48.gcode.3mf';
-const LINE_FILE = resolve(__dirname, '../../lines/print-line.json');
+const PRINTERS_FILE = resolve(__dirname, '../../fleets/printers.json');
 const OBSERVER = 'test-observer';
 
 export interface Heard { channel: string; body: Record<string, any>; source: Record<string, any> }
@@ -30,12 +30,12 @@ export function dispatchArgs(overrides: Record<string, unknown> = {}): Record<st
   };
 }
 
-/** A mock printer on an in-memory broker, with an observer that hears the whole line. */
+/** A mock printer on an in-memory broker, with an observer that hears the whole fleet. */
 export function makePrinterHarness(settings: Partial<PrinterSettings> = {}) {
   const broker = new Machines.MemoryBroker();
-  const line = Machines.loadFleet(LINE_FILE);
+  const fleet = Machines.loadFleet(PRINTERS_FILE);
   const link = new Machines.MemoryMachineLink(broker);
-  const printer = new MockPrinter(line.machines[0], line, link, { topicRoot: TOPIC_ROOT, cycleMs: 4, heartbeats: false, ...settings });
+  const printer = new MockPrinter(fleet.machines[0], fleet, link, { topicRoot: TOPIC_ROOT, cycleMs: 4, heartbeats: false, ...settings });
   const topic = (channel: string) => Machines.machineTopic(TOPIC_ROOT, printer.ident, channel);
   const channels = new Map(Object.values(Machines.CHANNEL).map((channel) => [topic(channel), channel]));
   const read = (msg: { topic: string; payload: string }): Heard => {
@@ -44,7 +44,7 @@ export function makePrinterHarness(settings: Partial<PrinterSettings> = {}) {
   };
   const heard: Heard[] = [];
   broker.connect(OBSERVER);
-  broker.subscribe(OBSERVER, Machines.lineFilter(TOPIC_ROOT, line.siteId, line.fleetId), (msg) => {
+  broker.subscribe(OBSERVER, Machines.lineFilter(TOPIC_ROOT, fleet.siteId, fleet.fleetId), (msg) => {
     if (msg.topic !== topic(Machines.CHANNEL.CMD)) heard.push(read(msg));
   });
 
@@ -58,7 +58,7 @@ export function makePrinterHarness(settings: Partial<PrinterSettings> = {}) {
     broker.publish(topic(Machines.CHANNEL.CMD), JSON.stringify(Machines.buildEnvelope(printer.ident, body)));
 
   return {
-    broker, line, link, printer, heard, settle, publishCommand, topic,
+    broker, fleet, link, printer, heard, settle, publishCommand, topic,
     /** Publish one command; returns its cmdId. */
     send(op: string, args: Record<string, unknown> = {}, cmdId: string = randomUUID()): string {
       publishCommand({ cmdId, op, args });

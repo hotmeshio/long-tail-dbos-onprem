@@ -30,7 +30,7 @@ async function stationFor(plan: FinishingPlan, process: string, declared: Statio
  * line operator: run it again, or scrap.
  */
 export async function finishFrame(orderId: string, plateId: string | null, plan: FinishingPlan): Promise<StageResult> {
-  const route: Route = { line: plan, routeKey: finishKey(orderId), orderId, carrierId: plateId, facets: plateId ? { plateId } : {} };
+  const route: Route = { fleet: plan, routeKey: finishKey(orderId), orderId, carrierId: plateId, facets: plateId ? { plateId } : {} };
   const gluer = await stationFor(plan, GLUE.process, plan.gluers);
   const trimmer = await stationFor(plan, TRIM.process, plan.trimmers);
   const hops: Hop[] = [

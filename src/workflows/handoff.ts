@@ -1,7 +1,7 @@
 import { Machines } from '@hotmeshio/long-tail';
 import { conditional, type LTAccumulatorResult } from '@hotmeshio/long-tail-dbos';
 
-import type { LinePlan, StationPlan } from '../activities/plan';
+import type { FleetPlan, StationPlan } from '../activities/plan';
 import { ESCALATION_SUBTYPE, TRIGGER, WAIT_TIMEOUT } from '../modules/constants';
 
 const { DECISION, HANDOFF_ERROR, ROW_TYPE, handoffDecisions, signalKeys } = Machines;
@@ -11,10 +11,10 @@ const OPERATOR_PRIORITY = 1;
 const EXIT = 'exit';
 const LINE_ENTRY = 'line entry';
 
-/** One order's trip along one line. */
+/** One order's trip through one fleet. */
 export interface Route {
-  line: LinePlan;
-  /** Names the order on this line; part of every job id and signal key. */
+  fleet: FleetPlan;
+  /** Names the order in this fleet; part of every job id and signal key. */
   routeKey: string;
   orderId: string;
   /** Facets every row of the route carries besides the handoff's own. */
@@ -30,7 +30,7 @@ export interface Hop {
   index: number;
   from: StationPlan | null;
   to: StationPlan | null;
-  /** The people who receive when no machine does; the line's exit role by default. */
+  /** The people who receive when no machine does; the fleet's exit role by default. */
   role?: string;
   subtype?: string;
   description?: string;
@@ -52,7 +52,7 @@ export interface OperatorAnswer {
 }
 
 const unitsOf = (route: Route) => [{ unitId: route.orderId, carrierId: route.carrierId ?? null }];
-const receiverName = (route: Route, hop: Hop) => hop.to?.machineId ?? (hop.role && hop.role !== route.line.exitRole ? hop.role : EXIT);
+const receiverName = (route: Route, hop: Hop) => hop.to?.machineId ?? (hop.role && hop.role !== route.fleet.exitRole ? hop.role : EXIT);
 
 /** A station's job for a route. A retry is a new job. */
 export function jobIdFor(routeKey: string, station: string, attempt = 1): string {
@@ -66,8 +66,8 @@ export function hopFacets(route: Route, hop: Hop, attempt: number, senderAttempt
   return {
     ...route.facets,
     orderId: route.orderId,
-    siteId: route.line.siteId,
-    fleetId: route.line.fleetId,
+    siteId: route.fleet.siteId,
+    fleetId: route.fleet.fleetId,
     units: unitsOf(route),
     jobId: jobIdFor(route.routeKey, receiverName(route, hop), attempt),
     senderJobId: hop.from ? jobIdFor(route.routeKey, hop.from.machineId, senderAttempt) : null,
@@ -100,31 +100,31 @@ function readReceipt(receipt: Receipt | null | false): HopOutcome {
 }
 
 /**
- * Park a handoff row on the receiver's role. The line gateway resolves a
+ * Park a handoff row on the receiver's role. The fleet's gateway resolves a
  * machine's row from what the machine reports; a person resolves theirs.
  */
 export async function handOff(route: Route, hop: Hop, attempt: number, senderAttempt = 1): Promise<HopOutcome> {
   const receipt = await conditional<Receipt>(signalKeys.handoff(route.routeKey, hop.index, attempt), {
-    role: hop.to?.role ?? hop.role ?? route.line.exitRole,
+    role: hop.to?.role ?? hop.role ?? route.fleet.exitRole,
     type: ROW_TYPE.HANDOFF,
     subtype: hop.subtype ?? hop.to?.process ?? ESCALATION_SUBTYPE.EXIT,
     description: describeHop(route, hop),
     priority: HANDOFF_PRIORITY,
     metadata: hopFacets(route, hop, attempt, senderAttempt),
     accumulate: {},
-    timeout: route.line.timeout,
+    timeout: route.fleet.timeout,
   });
   return readReceipt(receipt);
 }
 
-/** Ask the line's operator until the answer is one of the decisions this failure allows. */
+/** Ask the fleet's operator until the answer is one of the decisions this failure allows. */
 export async function askOperator(route: Route, hop: Hop, attempt: number, senderAttempt: number, outcome: HopOutcome): Promise<OperatorAnswer> {
   const where = hop.from?.machineId ?? LINE_ENTRY;
   const decisions: string[] = handoffDecisions(outcome.errorCode as Parameters<typeof handoffDecisions>[0]);
   let refused = '';
   for (let round = 1; ; round++) {
     const answer = await conditional<OperatorAnswer>(signalKeys.handoffError(route.routeKey, hop.index, attempt, round), {
-      role: route.line.operatorRole,
+      role: route.fleet.operatorRole,
       type: ROW_TYPE.HANDOFF_ERROR,
       subtype: outcome.errorCode,
       description: `${refused}${route.orderId} stopped at ${where}: ${outcome.errorCode}. ${outcome.detail ?? ''} Choose ${decisions.join(', ')}.`.replace(/\s+/g, ' ').trim(),

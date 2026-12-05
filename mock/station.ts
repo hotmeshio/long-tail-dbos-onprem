@@ -10,13 +10,13 @@ const { JOB_EVENT, JOB_RESULT, REPLY_STATUS } = Machines;
 export type StationSettings = MachineSettings;
 
 /**
- * A line station that speaks the machine protocol and works on nothing: it
+ * A station that speaks the machine protocol and works on nothing: it
  * takes a dispatched job, runs it when the unit arrives, reports the result,
  * and holds a good unit until the next station takes it.
  */
 export class MockStation extends MockMachine {
-  constructor(def: MachineDef, line: FleetDef, link: MachineLink, settings: StationSettings, private readonly floor: Floor) {
-    super(def, line, link, settings, {
+  constructor(def: MachineDef, fleet: FleetDef, link: MachineLink, settings: StationSettings, private readonly floor: Floor) {
+    super(def, fleet, link, settings, {
       online: LOG_EVENTS.STATION_ONLINE,
       queued: LOG_EVENTS.STATION_JOB_QUEUED,
       done: LOG_EVENTS.STATION_JOB_DONE,

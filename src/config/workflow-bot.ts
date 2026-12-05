@@ -3,7 +3,7 @@ import type { LongTailConnection } from '@hotmeshio/long-tail-dbos';
 
 import { BOT, ROLE_TYPE } from '../modules/constants';
 
-// Superadmin: the workflows open waits on the station roles the line files declare as well as the people roles.
+// Superadmin: the workflows open waits on the station roles the fleet files declare as well as the people roles.
 const BOT_ROLES = [{ role: ROLE_TYPE.SUPERADMIN, type: ROLE_TYPE.SUPERADMIN }];
 
 interface Bot { id: string; external_id: string }

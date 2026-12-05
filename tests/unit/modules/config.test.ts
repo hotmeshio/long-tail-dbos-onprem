@@ -54,8 +54,8 @@ describe('loadConfig defaults', () => {
   it('defaults intake, assets, the lines, the bin and the report backoff', () => {
     expect(config.intake).toEqual({ role: CLOUD_ROLE.PRODUCTION, pollMs: 15_000, claimMinutes: 10_080, batch: 5 });
     expect(config.assets).toEqual({ workDir: './work', port: 3001, baseUrl: 'http://localhost:3001' });
-    expect(config.line).toEqual({ file: 'lines/print-line.json', printer: 'p1s-01', printModel: 'model-b', printTimeout: '4h' });
-    expect(config.lensLine).toEqual({ file: 'lines/lens-line.json', handoffTimeout: '30m' });
+    expect(config.printers).toEqual({ file: 'fleets/printers.json', printer: 'p1s-01', printModel: 'model-b', printTimeout: '4h' });
+    expect(config.lensLine).toEqual({ file: 'fleets/lens-line.json', handoffTimeout: '30m' });
     expect(config.bin).toEqual({ key: BIN_DEFAULT.KEY, destination: BIN_DEFAULT.DESTINATION, max: BIN_DEFAULT.MAX, timeout: BIN_DEFAULT.TIMEOUT });
     expect(config.people).toEqual({ password: undefined });
     expect(config.report).toEqual({ baseSeconds: 5, capSeconds: 300 });
@@ -70,8 +70,8 @@ describe('loadConfig overrides', () => {
   it('reads every tunable from the environment', () => {
     const config = load({
       PORT: '8080', POSTGRES_HOST: 'db', POSTGRES_PORT: '5433', DBOS__VMID: 'site-2', CLOUD_TIMEOUT_MS: '2000', CLOUD_MAX_RETRIES: '0',
-      INTAKE_ROLE: 'assembly', INTAKE_POLL_MS: '1000', INTAKE_BATCH: '1', WORK_DIR: '/data/work', LINE_FILE: 'lines/other.json',
-      PRINT_MACHINE: 'p1s-02', PRINT_MODEL: 'model-c', PRINT_TIMEOUT: '30m', LENS_LINE_FILE: 'lines/lens-2.json', LENS_HANDOFF_TIMEOUT: '10m',
+      INTAKE_ROLE: 'assembly', INTAKE_POLL_MS: '1000', INTAKE_BATCH: '1', WORK_DIR: '/data/work', PRINTERS_FILE: 'fleets/other.json',
+      PRINT_MACHINE: 'p1s-02', PRINT_MODEL: 'model-c', PRINT_TIMEOUT: '30m', LENS_LINE_FILE: 'fleets/lens-2.json', LENS_HANDOFF_TIMEOUT: '10m',
       BIN_KEY: 'bin-9', BIN_DESTINATION: 'Austin', BIN_MAX: '4', BIN_TIMEOUT: '1h', PEOPLE_PASSWORD: 'shown-to-nobody', REPORT_RETRY_BASE_SECONDS: '1', REPORT_RETRY_CAP_SECONDS: '8',
     });
     expect(config.port).toBe(8080);
@@ -80,8 +80,8 @@ describe('loadConfig overrides', () => {
     expect(config.cloud).toMatchObject({ timeoutMs: 2000, retry: { retries: 0 } });
     expect(config.intake).toMatchObject({ role: 'assembly', pollMs: 1000, batch: 1 });
     expect(config.assets.workDir).toBe('/data/work');
-    expect(config.line).toEqual({ file: 'lines/other.json', printer: 'p1s-02', printModel: 'model-c', printTimeout: '30m' });
-    expect(config.lensLine).toEqual({ file: 'lines/lens-2.json', handoffTimeout: '10m' });
+    expect(config.printers).toEqual({ file: 'fleets/other.json', printer: 'p1s-02', printModel: 'model-c', printTimeout: '30m' });
+    expect(config.lensLine).toEqual({ file: 'fleets/lens-2.json', handoffTimeout: '10m' });
     expect(config.bin).toEqual({ key: 'bin-9', destination: 'Austin', max: 4, timeout: '1h' });
     expect(config.people.password).toBe('shown-to-nobody');
     expect(config.report).toEqual({ baseSeconds: 1, capSeconds: 8 });

@@ -19,8 +19,8 @@ export type PrinterSettings = MachineSettings;
  * reports each unit arrived when the job is done.
  */
 export class MockPrinter extends MockMachine {
-  constructor(def: MachineDef, line: FleetDef, link: MachineLink, settings: PrinterSettings) {
-    super(def, line, link, settings, {
+  constructor(def: MachineDef, fleet: FleetDef, link: MachineLink, settings: PrinterSettings) {
+    super(def, fleet, link, settings, {
       online: LOG_EVENTS.PRINTER_ONLINE,
       queued: LOG_EVENTS.PRINTER_JOB_QUEUED,
       done: LOG_EVENTS.PRINTER_JOB_DONE,

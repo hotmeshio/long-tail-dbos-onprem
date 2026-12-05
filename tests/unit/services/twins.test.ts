@@ -23,8 +23,8 @@ import { printerTwin } from '../../../src/workflows/printer-twin';
 import { stationTwin } from '../../../src/workflows/station-twin';
 import { spyOnLog } from '../../helpers/log-spy';
 
-const LINES = resolve(__dirname, '../../../lines');
-const config = loadConfig({ ...process.env, LINE_FILE: `${LINES}/print-line.json`, CELL_FILE: `${LINES}/cell.json`, SERVICE_EVERY: '3' });
+const FLEETS_DIR = resolve(__dirname, '../../../fleets');
+const config = loadConfig({ ...process.env, PRINTERS_FILE: `${FLEETS_DIR}/printers.json`, CELL_FILE: `${FLEETS_DIR}/cell.json`, SERVICE_EVERY: '3' });
 const row = (fleetId: string, machineId: string, role: string, patch: Record<string, unknown> = {}) => ({ siteId: 'site-1', fleetId, machineId, role, address: null, enabled: true, ...patch });
 
 beforeEach(() => {

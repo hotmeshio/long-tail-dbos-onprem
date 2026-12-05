@@ -1,12 +1,12 @@
 import { Machines, type FleetDef, type MachineDef } from '@hotmeshio/long-tail';
 
-import { loadCell, loadFinishing, loadLensLine, loadPrinters, stationRecipe } from '../config/line';
+import { loadCell, loadFinishing, loadLensLine, loadPrinters, stationRecipe } from '../config/fleets';
 import { loadConfig } from '../modules/config';
 import { ASSET, ROLE, WAIT_TIMEOUT } from '../modules/constants';
 import { assetUrl } from '../services/asset-server';
 import type { MakeGlassesInput } from '../types/production';
 
-/** One machine on a line as an order's route sees it. */
+/** One machine in a fleet as an order's route sees it. */
 export interface StationPlan {
   machineId: string;
   role: string;
@@ -23,7 +23,7 @@ export interface MachineRef {
   role: string;
 }
 
-export interface LinePlan {
+export interface FleetPlan {
   siteId: string;
   fleetId: string;
   /** People who decide a unit that stopped. */
@@ -34,7 +34,7 @@ export interface LinePlan {
   timeout: string;
 }
 
-export interface PrintPlan extends LinePlan {
+export interface PrintPlan extends FleetPlan {
   /** The printer a print goes to when no printer's twin is idle, and its serial number. */
   fallback: StationPlan;
   fallbackSerial: string;
@@ -50,12 +50,12 @@ export interface CellPlan {
 }
 
 /** Finishing: a gluer, then a trimmer, chosen when the frame reaches them. */
-export interface FinishingPlan extends LinePlan {
+export interface FinishingPlan extends FleetPlan {
   gluers: StationPlan[];
   trimmers: StationPlan[];
 }
 
-export interface LensPlan extends LinePlan {
+export interface LensPlan extends FleetPlan {
   stations: StationPlan[];
   /** Per machine id, the people who do that station's work by hand. */
   handRoles: Record<string, string>;
@@ -94,21 +94,21 @@ function stationPlan(station: MachineDef): StationPlan {
   };
 }
 
-function linePlan(line: FleetDef, timeout: string): LinePlan {
+function fleetPlan(fleet: FleetDef, timeout: string): FleetPlan {
   return {
-    siteId: line.siteId,
-    fleetId: line.fleetId,
-    operatorRole: Machines.operatorRole(line),
-    exitRole: Machines.exitRole(line),
+    siteId: fleet.siteId,
+    fleetId: fleet.fleetId,
+    operatorRole: Machines.operatorRole(fleet),
+    exitRole: Machines.exitRole(fleet),
     timeout,
   };
 }
 
-/** The stations whose work a person can do by hand, when the line names those people as receivers. */
-function handRoles(line: FleetDef): Record<string, string> {
-  if (!Machines.receiverRoles(line).includes(ROLE.HAND_MOUNT)) return {};
+/** The stations whose work a person can do by hand, when the fleet names those people as receivers. */
+function handRoles(fleet: FleetDef): Record<string, string> {
+  if (!Machines.receiverRoles(fleet).includes(ROLE.HAND_MOUNT)) return {};
   const roles: Record<string, string> = {};
-  for (const station of line.machines) {
+  for (const station of fleet.machines) {
     if (station.process === HAND_PROCESS) roles[station.machineId] = ROLE.HAND_MOUNT;
   }
   return roles;
@@ -122,16 +122,16 @@ export async function planOrder(input: MakeGlassesInput): Promise<OrderPlan> {
   const finishing = loadFinishing(config);
   const lensLine = loadLensLine(config);
   const gantry = Machines.machineById(cell, config.cell.gantry);
-  const fallback = Machines.machineById(printers, config.line.printer);
+  const fallback = Machines.machineById(printers, config.printers.printer);
   const frame = input.assets.find((asset) => asset.as === ASSET.FRAME);
   if (!frame) throw new Error(`order ${input.orderId} has no "${ASSET.FRAME}" file to print`);
   return {
     site: printers.siteId,
     print: {
-      ...linePlan(printers, config.line.printTimeout),
+      ...fleetPlan(printers, config.printers.printTimeout),
       fallback: stationPlan(fallback),
       fallbackSerial: fallback.address ?? fallback.machineId,
-      model: config.line.printModel,
+      model: config.printers.printModel,
       artifactUrl: assetUrl(config.assets.baseUrl, input.escalationId, frame.name),
       artifactSha256: frame.sha256,
     },
@@ -140,12 +140,12 @@ export async function planOrder(input: MakeGlassesInput): Promise<OrderPlan> {
       moveTimeout: config.cell.moveTimeout,
     },
     finishing: {
-      ...linePlan(finishing, config.finishing.handoffTimeout),
+      ...fleetPlan(finishing, config.finishing.handoffTimeout),
       gluers: finishing.machines.filter((m) => m.process === GLUE_PROCESS).map(stationPlan),
       trimmers: finishing.machines.filter((m) => m.process === TRIM_PROCESS).map(stationPlan),
     },
     lens: {
-      ...linePlan(lensLine, config.lensLine.handoffTimeout),
+      ...fleetPlan(lensLine, config.lensLine.handoffTimeout),
       stations: lensLine.machines.map(stationPlan),
       handRoles: handRoles(lensLine),
     },
