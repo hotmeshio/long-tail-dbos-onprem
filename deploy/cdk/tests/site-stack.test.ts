@@ -120,8 +120,12 @@ describe('SiteStack', () => {
   });
 
   it('runs the app alone unless the mock floor is asked for', () => {
-    expect(taskDefinition.Properties.ContainerDefinitions).toHaveLength(1);
-    expect(environment).not.toHaveProperty('SITE_FLOOR');
+    const { site } = defineStacks(createApp({ mockFloor: false }), TEST_ENV);
+    const [definition] = Object.values(templateOf(site).findResources('AWS::ECS::TaskDefinition'));
+    const containers = definition.Properties.ContainerDefinitions;
+    expect(containers).toHaveLength(1);
+    const names = (containers[0].Environment as Pair[]).map((pair) => pair.Name);
+    expect(names).not.toContain('SITE_FLOOR');
     expect(environment).toMatchObject({ SITE_ID: 'site-1' });
   });
 
