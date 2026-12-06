@@ -14,7 +14,7 @@ export function floorMachines(floor: FloorName): MachineRequest[] {
   return machines;
 }
 
-/** Provision each machine, one at a time, and name them in order. A machine already on the floor keeps its twin. */
+/** Provision each machine, one at a time, and name them in order. A machine whose twin is running keeps it. */
 export async function provisionFloor(machines: MachineRequest[], run: ProvisionRun): Promise<string[]> {
   const provisioned: string[] = [];
   for (const machine of machines) provisioned.push((await run(machine)).machineId);

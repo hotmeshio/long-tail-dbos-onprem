@@ -120,4 +120,6 @@ A fourth printer with the serial number `PRN-004`:
 
 The twin posts a need in `plating`, the gantry sets a plate, and the printer joins the printers on offer.
 
+Provisioning is safe to repeat. A machine whose twin is running keeps that twin, and a machine whose twin has ended gets a new one, so provisioning a stopped machine again puts it back on the floor.
+
 `--process edging` plays a station the same way, copied from the first station of that process.

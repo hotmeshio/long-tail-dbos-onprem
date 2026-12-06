@@ -101,7 +101,7 @@ A fleet is declared when its first machine is provisioned, and its gateway is th
 | `harvesting` | The gantry or a person lifts the plate off |
 | `print-servicing` | A person signs the machine back |
 
-The **Machines** page reads these escalations: each machine's state, what it is working on, and its history, newest first. At start the site retires every fleet and floor role that its code no longer declares, so the Machines page and the Pace Board list the current floor.
+The **Machines** page reads these escalations: each machine's state, what it is working on, and its history, newest first. At start the site retires every fleet, floor role and machine account that its code no longer declares, and seats each person on the queues declared for them, so the Machines page, the Pace Board and the user list show the current floor.
 
 [Machines on the wire](docs/machines.md) lists the MQTT topics and the full message stream of each machine's lifecycle.
 

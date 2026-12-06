@@ -4,7 +4,8 @@ import { configureLongTail } from '@hotmeshio/long-tail-dbos';
 import { dbosProvider } from '@hotmeshio/long-tail-dbos/provider';
 
 import { brokers, configureIntake } from './brokers';
-import { seedPeople } from './config/people';
+import { accountRegistry } from './config/account-registry';
+import { people, seedPeople } from './config/people';
 import { roleRegistry } from './config/role-registry';
 import { roles } from './config/roles';
 import { scanSchemes } from './config/scan-schemes';
@@ -17,7 +18,7 @@ import { dbosSystemDatabaseUrl, loadConfig } from './modules/config';
 import { fleetRegistry } from './activities/fleet';
 import { FLEET, LOG_EVENTS, PLATFORM_ROLES } from './modules/constants';
 import { floorMachines, provisionFloor } from './services/provision-floor';
-import { retireStaleFleets, retireStaleRoles } from './services/retire-stale';
+import { retireStaleAccounts, retireStaleFleets, retireStaleRoles } from './services/retire-stale';
 import { startAssetServer } from './services/asset-server';
 import { gantryCodec } from './fleets/gantry-codec';
 import { stationCodec } from './fleets/station-codec';
@@ -62,7 +63,7 @@ async function main(): Promise<void> {
     branding: { themes: [midnightTheme] },
   });
   configureLongTail(await workflowConnection());
-  log(LOG_EVENTS.PEOPLE_SEEDED, { people: await seedPeople(config.people.password) });
+  log(LOG_EVENTS.PEOPLE_SEEDED, { ...await seedPeople(config.people.password) });
 
   // 4. The cloud this site takes work from
   const cloud = new HttpCloudClient({
@@ -92,7 +93,10 @@ async function main(): Promise<void> {
   // 7. The floor's machines, each with its twin, before any order moves
   if (config.floor) {
     log(LOG_EVENTS.FLEETS_RETIRED, { fleets: await retireStaleFleets(Object.values(FLEET), fleetRegistry()) });
-    log(LOG_EVENTS.ROLES_RETIRED, { ...await retireStaleRoles([...PLATFORM_ROLES, ...roles.map((entry) => entry.role)], roleRegistry) });
+    const declaredRoles = [...PLATFORM_ROLES, ...roles.map((entry) => entry.role)];
+    const declared = { siteId: config.siteId, fleets: Object.values(FLEET), roles: declaredRoles, people: people.map((person) => person.externalId) };
+    log(LOG_EVENTS.ACCOUNTS_RETIRED, { ...await retireStaleAccounts(declared, accountRegistry) });
+    log(LOG_EVENTS.ROLES_RETIRED, { ...await retireStaleRoles(declaredRoles, roleRegistry) });
     const machines = await provisionFloor(floorMachines(config.floor), provisionMachineWorkflow);
     log(LOG_EVENTS.FLOOR_PROVISIONED, { floor: config.floor, machines });
   }
