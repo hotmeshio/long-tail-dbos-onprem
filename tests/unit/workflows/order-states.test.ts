@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { ORDER_STEP, OUTCOME, PRINT_ATTEMPTS } from '../../../src/modules/constants';
-import { firstOrderState, isFinal, nextOrderState, type OrderState } from '../../../src/workflows/order-states';
+import { firstOrderState, isAtStation, isFinal, nextOrderState, type OrderState } from '../../../src/workflows/order-states';
 
 const { PRINTING, EDGING, MOUNTING, INSPECTING, REVIEWING, PACK, SCRAP } = ORDER_STEP;
 const PLATE = { plateSerial: 'PLT-7', serialNumber: 'PRN-001' };
@@ -18,6 +18,11 @@ describe('the first state and the final steps', () => {
   it('ends at the pack bench or the scrap bin', () => {
     expect([PACK, SCRAP].map(isFinal)).toEqual([true, true]);
     expect([PRINTING, EDGING, MOUNTING, INSPECTING, REVIEWING].map(isFinal)).toEqual([false, false, false, false, false]);
+  });
+
+  it('names the steps a station works', () => {
+    expect([EDGING, MOUNTING, INSPECTING].map(isAtStation)).toEqual([true, true, true]);
+    expect([PRINTING, REVIEWING, PACK, SCRAP].map(isAtStation)).toEqual([false, false, false, false]);
   });
 });
 

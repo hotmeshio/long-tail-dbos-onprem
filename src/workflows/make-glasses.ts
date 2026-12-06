@@ -3,16 +3,18 @@ import { conditional } from '@hotmeshio/long-tail-dbos';
 
 import * as assetActivities from '../activities/assets';
 import * as planActivities from '../activities/plan';
+import * as plateActivities from '../activities/plates';
 import type { OrderPlan } from '../activities/plan';
 import { proxySteps } from '../lib/durable';
 import { ORDER_STEP, ROLE, ROW_TYPE, WAIT_TIMEOUT, WORKFLOW, type OrderStatus } from '../modules/constants';
 import type { MakeGlassesInput, ProductionOutcome } from '../types/production';
-import { firstOrderState, isFinal, nextOrderState, type NeedResolution, type OrderState, type StageResult } from './order-states';
+import { firstOrderState, isAtStation, isFinal, nextOrderState, type NeedResolution, type OrderState, type StageResult } from './order-states';
 import { packOrder } from './pack';
 import { reportToCloud } from './report';
 
 const { planOrder } = proxySteps(planActivities);
 const { verifyAssets, cleanWorkDir } = proxySteps(assetActivities);
+const { callPlate } = proxySteps(plateActivities);
 
 /** Needs one order may post before it stops: every station, each print attempt, and reviews. */
 const MAX_NEEDS = 40;
@@ -66,7 +68,10 @@ function postReview(key: string, orderId: string, state: OrderState) {
   });
 }
 
-/** Post one need at a time until the order reaches the pack bench or is scrapped. */
+/**
+ * Post one need at a time until the order reaches the pack bench or is
+ * scrapped. A review that sends the order to a station calls its plate there.
+ */
 async function runFloor(orderId: string, plan: OrderPlan): Promise<OrderState> {
   let state = firstOrderState();
   for (let n = 1; n <= MAX_NEEDS && !isFinal(state.step); n++) {
@@ -74,7 +79,9 @@ async function runFloor(orderId: string, plan: OrderPlan): Promise<OrderState> {
     const resolution = state.step === ORDER_STEP.REVIEWING
       ? await postReview(key, orderId, state)
       : await postNeed(key, orderId, state, plan);
+    const reviewed = state.step === ORDER_STEP.REVIEWING;
     state = nextOrderState(state, resolution);
+    if (reviewed && isAtStation(state.step) && state.plateSerial) await callPlate(`${key}-call`, state.step, state.plateSerial, orderId);
   }
   return state;
 }

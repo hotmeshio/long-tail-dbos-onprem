@@ -268,8 +268,9 @@ export const HARVEST_CANCELLED_CODE = 'harvest-cancelled';
 /** How often a running station's watch closes with its report. */
 export const STATION_REPORT_EVERY = '1h';
 
-/** What a station says on its report channel, and the command it takes. */
+/** What a station says on its report channel, and the commands it takes. */
 export const STATION_MESSAGE = {
+  ENTRY_CALL: 'product_entry_call',
   ENTRY_SCAN: 'product_entry_scan',
   JOB_CREATE: 'process_job_create',
   JOB_CREATE_ACK: 'process_job_create_ack',

@@ -27,6 +27,7 @@ interface Visit { ref: string; carrierId: string }
  * arrives and reports the scan; the answer to that report names the job. An
  * accepted plate is processed and passed on; a rejected one leaves the
  * conveyor. A plate whose job failed or faulted stays, and is scanned again.
+ * A plate the site calls for is set down at the station's entry.
  */
 export class MockStation extends MockMachine {
   private readonly visits = new Map<string, Visit>();
@@ -47,12 +48,21 @@ export class MockStation extends MockMachine {
   }
 
   protected command(op: string, args: Record<string, any>, _cmdId: string, respondingTo?: string): Promise<Reply> | null {
+    if (op === STATION_MESSAGE.ENTRY_CALL) return Promise.resolve(this.call(args));
     if (op !== STATION_MESSAGE.JOB_CREATE) return null;
     const visit = this.visits.get(respondingTo ?? '') ?? [...this.visits.values()].find((each) => each.carrierId === args.carrier_id);
     if (!visit) return Promise.resolve({ status: REPLY_STATUS.REFUSED, reason: 'no plate waits for that answer', silent: true });
     this.visits.delete(visit.ref);
     const after = async () => this.queue(() => this.run(visit, args));
     return Promise.resolve({ status: REPLY_STATUS.ACCEPTED, reason: `job for ${visit.carrierId}`, silent: true, after });
+  }
+
+  /** Take a named plate at the entry; it is scanned like any plate that arrives. */
+  private call(args: Record<string, any>): Reply {
+    const carrierId = typeof args.carrier_id === 'string' ? args.carrier_id : '';
+    if (!carrierId) return { status: REPLY_STATUS.REFUSED, reason: 'the call names no plate' };
+    const after = async () => this.floor.place(carrierId, this.def.process);
+    return { status: REPLY_STATUS.ACCEPTED, reason: `plate ${carrierId} called`, after };
   }
 
   private queue(step: () => Promise<void>): void {

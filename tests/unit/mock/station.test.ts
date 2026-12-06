@@ -7,7 +7,7 @@ import { spyOnLog } from '../../helpers/log-spy';
 import { jobAnswer, makeStationHarness, type StationHarness } from '../../helpers/station-harness';
 
 const { CHANNEL, LEVEL, OP, REPLY_STATUS } = Machines;
-const { ENTRY_SCAN, JOB_CREATE, JOB_CREATE_ACK, PROCESS_START, PROCESS_END, PRODUCT_EXIT } = STATION_MESSAGE;
+const { ENTRY_CALL, ENTRY_SCAN, JOB_CREATE, JOB_CREATE_ACK, PROCESS_START, PROCESS_END, PRODUCT_EXIT } = STATION_MESSAGE;
 const EDGE = 'edge-01';
 const MOUNT = 'mount-01';
 const INSPECT = 'inspect-01';
@@ -102,6 +102,24 @@ describe('MockStation', () => {
     expect(rig.reported(EDGE)).toEqual([ENTRY_SCAN, JOB_CREATE_ACK, PROCESS_START, ENTRY_SCAN]);
     await rig.answer(EDGE);
     expect(rig.reported(EDGE).slice(-3)).toEqual([PROCESS_START, PROCESS_END, PRODUCT_EXIT]);
+  });
+
+  it('takes a plate it is called to take, scans it, and works it down the line', async () => {
+    await open();
+    rig.send(MOUNT, ENTRY_CALL, { carrier_id: 'PL-9' });
+    await rig.settle();
+    expect(rig.replies(MOUNT)[0]).toMatchObject({ status: REPLY_STATUS.ACCEPTED });
+    expect(rig.reports(MOUNT, ENTRY_SCAN)).toEqual([{ ref: expect.any(String), carrier_id: 'PL-9', scan_status: STATION_STATUS.READ }]);
+    await rig.answer(MOUNT);
+    expect(rig.reports(INSPECT, ENTRY_SCAN)).toEqual([expect.objectContaining({ carrier_id: 'PL-9' })]);
+  });
+
+  it('refuses a call that names no plate', async () => {
+    await open();
+    rig.send(MOUNT, ENTRY_CALL, {});
+    await rig.settle();
+    expect(rig.replies(MOUNT)[0]).toMatchObject({ status: REPLY_STATUS.REFUSED });
+    expect(rig.reports(MOUNT, ENTRY_SCAN)).toEqual([]);
   });
 
   it('refuses a dispatch', async () => {

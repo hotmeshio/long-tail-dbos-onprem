@@ -116,6 +116,8 @@ A harvest is an unload followed by a load at the same printer. A printer with a 
 | 5 | `report/process_end` | `outcome: PASS` or `FAIL` with a reason code | `plateOut` resolves the need as the station; the order posts its next need |
 | 6 | `report/product_exit` | The plate and the order | The plate rides on to the next station |
 
+An order the reviewer sends to a station starts one step earlier. The site sends the station `op: product_entry_call` with the plate serial as `carrier_id`; the station replies `ACCEPTED`, brings the plate in, and the visit runs from step 1. The call is an escalation on the `stations` queue carrying the order id, so it shows in a search for the order.
+
 `STATION_FAILS=inspect-01:A-1044` fails one order at one station, `STATION_PAUSES=mount-01:A-1043` holds one, and `STATION_FAULTS=edge-01:A-1045` faults the station while it holds the plate.
 
 ## Add a printer

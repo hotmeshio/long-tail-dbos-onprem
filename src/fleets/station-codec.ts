@@ -25,11 +25,12 @@ export function routeReport(inspection: Inspection): Inspection {
 
 /**
  * The stations' codec: the generic wire, where a plate's entry scan is a
- * request the site answers with a job and a process end is a notice.
+ * request the site answers with a job, a process end is a notice, and an
+ * entry call brings a named plate to the station.
  */
 export function stationCodec(root: string): (fleet: FleetDef) => LineCodec {
   return (fleet) => {
-    const base = Machines.genericCodec({ root, line: fleet, rowOps: [{ op: STATION_MESSAGE.JOB_CREATE }] });
+    const base = Machines.genericCodec({ root, line: fleet, rowOps: [{ op: STATION_MESSAGE.JOB_CREATE }, { op: STATION_MESSAGE.ENTRY_CALL }] });
     const codec: LineCodec = Object.create(base);
     codec.decode = (topic, payload, retained) => base.decode(topic, payload, retained).map(routeReport);
     return codec;

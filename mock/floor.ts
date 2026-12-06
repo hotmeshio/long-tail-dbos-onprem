@@ -9,7 +9,7 @@ type Arrival = (carrierId: string) => void;
 /**
  * The conveyor the mock stations share. A plate enters where the gantry sets
  * it down and meets the stations in order; the last station passes it off the
- * line.
+ * line. A plate a station calls for is set down at that station.
  */
 export class Floor {
   private readonly stations = new Map<string, Arrival>();
@@ -22,6 +22,11 @@ export class Floor {
   /** A plate comes onto the conveyor. */
   enter(carrierId: string): void {
     this.move(carrierId, null, CONVEYOR[0]);
+  }
+
+  /** A plate is set down at one station. */
+  place(carrierId: string, at: string): void {
+    this.move(carrierId, null, at);
   }
 
   /** A station lets a plate go to the next one. */

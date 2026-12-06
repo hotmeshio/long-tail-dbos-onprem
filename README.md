@@ -44,7 +44,7 @@ The **Brokers** page on the dashboard lists each broker with its last pass and i
 |---|---|
 | A print fails | The order posts its need again as a reprint, ahead of first prints; after three prints a person reviews it |
 | A station fails the plate | The order goes to `reviewing`, where the reviewer chooses the next step: reprint, a station, or scrap |
-| The reviewer cancels an order's need | The order's workflow wakes and posts the order in `reviewing`; the step the reviewer chooses gets a new need, and the machine there works it |
+| The reviewer cancels an order's need | The order's workflow wakes and posts the order in `reviewing`; the station of the step the reviewer chooses is sent the plate, and the order carries on from there |
 | The reviewer cancels a printer's `harvesting` need | The order on the plate goes to `reviewing` and the printer to `print-servicing` with `code: harvest-cancelled` |
 | A station faults while holding a plate | Its twin ends the need as lost and the order prints again |
 | A printer raises an alarm or runs out of filament | Its twin moves to `print-servicing` with the alarm code; a person signs the machine back |
@@ -84,7 +84,7 @@ Olive is the reviewer. She works `reviewing` and holds a seat on every queue a m
 1. She scans the plate (`22:0:<plateSerial>`) and chooses **Send to reviewing**, or cancels the order's need from its queue.
 2. The order's workflow wakes and posts the order in `reviewing`.
 3. She opens it there and chooses the next step: print again, edging, mounting, inspecting, packing, or scrap.
-4. The workflow posts a need at that step, and the machine there works it as it does any other.
+4. The workflow calls the plate to the station of that step (`product_entry_call`) and posts a need there. The station brings the plate in, scans it, and works it as it does any other.
 
 Scan schemes: `11` badge, `12` package (`12:0:A-1042`), `13` bin (`13:0:bin-7`), `21` printer (`21:1:PRN-001`), `22` plate. Scanning a package holds it and names its bin; scanning that bin places it. Scanning a printer opens what it waits on a person for. Scanning a plate shows the order riding it and offers the reviewer **Send to reviewing**.
 
