@@ -1,3 +1,4 @@
+import { PLATE_IN_INPUT_SCHEMA, PLATE_OUT_INPUT_SCHEMA } from '../../../src/config/plate-forms';
 import { PROVISION_MACHINE_INPUT_SCHEMA } from '../../../src/config/provision-form';
 import { describe, expect, it } from 'vitest';
 
@@ -22,10 +23,15 @@ describe('workers', () => {
     expect(WORKER_QUEUES).toEqual([TASK_QUEUE]);
   });
 
-  it('gives Provision Machine its form', () => {
-    const provision = workers.find((worker) => worker.workflow === WORKFLOW.PROVISION_MACHINE);
-    expect(provision?.config).toMatchObject({ inputSchema: PROVISION_MACHINE_INPUT_SCHEMA, envelopeSchema: { data: {}, metadata: {} } });
-    const withForms = workers.filter((worker) => worker.config?.inputSchema).map((worker) => worker.workflow);
-    expect(withForms).toEqual([WORKFLOW.PROVISION_MACHINE]);
+  it('gives each invocable workflow its form', () => {
+    const forms = Object.fromEntries(workers.filter((worker) => worker.config?.inputSchema).map((worker) => [worker.workflow, worker.config?.inputSchema]));
+    expect(forms).toEqual({
+      [WORKFLOW.PROVISION_MACHINE]: PROVISION_MACHINE_INPUT_SCHEMA,
+      [WORKFLOW.PLATE_IN]: PLATE_IN_INPUT_SCHEMA,
+      [WORKFLOW.PLATE_OUT]: PLATE_OUT_INPUT_SCHEMA,
+    });
+    for (const worker of workers.filter((each) => each.config?.inputSchema)) {
+      expect(worker.config?.envelopeSchema).toEqual({ data: {}, metadata: {} });
+    }
   });
 });

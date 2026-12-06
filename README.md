@@ -142,6 +142,10 @@ Each order starts as a `makeGlasses` run with the workflow id `story-<orderId>`,
 4. On **Scan**, scan the package (`12:0:A-1042`), then the bin it names. The package escalation closes and the bin escalation counts one order.
 5. The site reports to the cloud. The cloud's `production` escalation resolves and a `carrier-pickup` escalation opens there.
 
+## Stand in for a station
+
+A person can speak for a station. On the dashboard, open Invoke and choose Plate In or Plate Out. Plate In asks for the station and the plate serial, and admits the plate when the order on it has a need at that station. Plate Out asks for the same two fields and an outcome: Passed resolves the need and moves the order on, Failed resolves it as failed with the reason given, and Refused gives the need back to its queue. `src/floor/plate-request.ts` turns the form into the message a station sends.
+
 ## Add a machine
 
 Machines join a running site. On the dashboard, open Invoke and choose Provision Machine. The form asks for the fleet and the machine id, then the fields that fleet uses: a printer's position, model and filament, or a station's process and recipe. `src/floor/machine-request.ts` fills in the rest of the definition for each kind. The fleet's gateway takes the machine on at once and its twin starts. A new printer posts a need in `plating`, the gantry sets its plate, and it joins the printers on offer.
