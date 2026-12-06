@@ -7,7 +7,7 @@ const { PLATING, IDLING, PRINTING, HARVESTING, SERVICING } = PRINTER_STATE;
 const PLATE = 'PLT-7';
 const JOB: PrintJob = { needId: 'need-1', orderId: 'A-1042', gcodeUrl: 'http://assets.invalid/esc-1/frame.3mf', sha256: 'abc', attempt: 1 };
 const twin = (state: PrinterTwinState['state'], overrides: Partial<PrinterTwinState> = {}): PrinterTwinState =>
-  ({ state, plateSerial: PLATE, job: null, ...overrides });
+  ({ state, plateSerial: PLATE, job: null, orderId: null, code: null, ...overrides });
 
 describe('nextPrinterState', () => {
   it('ends the twin on a stop', () => {
@@ -35,16 +35,24 @@ describe('nextPrinterState', () => {
   });
 
   it('waits for the harvest after a good print and keeps its plate', () => {
-    expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'printed', ok: true })).toEqual(twin(HARVESTING));
+    expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'printed', ok: true })).toEqual(twin(HARVESTING, { orderId: 'A-1042' }));
   });
 
   it('goes to servicing after a failed print', () => {
-    expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'printed', ok: false })).toEqual(twin(SERVICING));
+    expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'printed', ok: false, code: 'filament-out' }))
+      .toEqual(twin(SERVICING, { orderId: 'A-1042', code: 'filament-out' }));
   });
 
   it('goes to servicing on trouble and drops its job', () => {
-    expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'trouble' })).toEqual(twin(SERVICING));
-    expect(nextPrinterState(twin(IDLING), { kind: 'trouble' })).toEqual(twin(SERVICING));
+    expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'trouble' })).toEqual(twin(SERVICING, { orderId: 'A-1042' }));
+    expect(nextPrinterState(twin(IDLING), { kind: 'trouble', code: 'door-open' })).toEqual(twin(SERVICING, { code: 'door-open' }));
+  });
+
+  it('forgets the order and the trouble once it holds a blank plate', () => {
+    const harvesting = twin(HARVESTING, { orderId: 'A-1042' });
+    expect(nextPrinterState(harvesting, { kind: 'plated', plateSerial: 'PLT-8' })).toEqual(twin(IDLING, { plateSerial: 'PLT-8' }));
+    const servicing = twin(SERVICING, { orderId: 'A-1042', code: 'filament-out' });
+    expect(nextPrinterState(servicing, { kind: 'serviced', plateSerial: PLATE })).toEqual(twin(IDLING));
   });
 
   it('returns from servicing idle with a plate, or waiting for one', () => {

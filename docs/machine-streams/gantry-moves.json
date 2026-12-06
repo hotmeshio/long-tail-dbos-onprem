@@ -1,0 +1,236 @@
+[
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/gantry-01/presence",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "gantry",
+        "machine": "gantry-01"
+      },
+      "body": {
+        "online": true,
+        "software": "1.0.0",
+        "sessionId": "<uuid>"
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/gantry-01/snapshot",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "gantry",
+        "machine": "gantry-01"
+      },
+      "body": {
+        "bootId": "<uuid>",
+        "software": "1.0.0",
+        "mode": "idle",
+        "enabled": true,
+        "recipe": null,
+        "jobs": [],
+        "alarms": [],
+        "cycles": 0
+      }
+    }
+  },
+  {
+    "direction": "to machine",
+    "topic": "line/v1/site-1/gantry/gantry-01/cmd",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "gantry",
+        "machine": "gantry-01"
+      },
+      "body": {
+        "cmdId": "cmd-unload",
+        "op": "unload-plate",
+        "args": {
+          "printer": "p1s-01",
+          "plateSerial": "PL-0001"
+        }
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/gantry-01/cmd/reply",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "gantry",
+        "machine": "gantry-01"
+      },
+      "body": {
+        "cmdId": "cmd-unload",
+        "status": "accepted",
+        "reason": "unload-plate at p1s-01",
+        "preparing": true
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/gantry-01/snapshot",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "gantry",
+        "machine": "gantry-01"
+      },
+      "body": {
+        "bootId": "<uuid>",
+        "software": "1.0.0",
+        "mode": "idle",
+        "enabled": true,
+        "recipe": null,
+        "jobs": [],
+        "alarms": [],
+        "cycles": 1
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/gantry-01/cmd/reply",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "gantry",
+        "machine": "gantry-01"
+      },
+      "body": {
+        "cmdId": "cmd-unload",
+        "status": "completed",
+        "reason": "unload-plate PL-0001 at p1s-01 done"
+      }
+    }
+  },
+  {
+    "direction": "to machine",
+    "topic": "line/v1/site-1/gantry/gantry-01/cmd",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "gantry",
+        "machine": "gantry-01"
+      },
+      "body": {
+        "cmdId": "cmd-load",
+        "op": "load-plate",
+        "args": {
+          "printer": "p1s-01"
+        }
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/gantry-01/cmd/reply",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "gantry",
+        "machine": "gantry-01"
+      },
+      "body": {
+        "cmdId": "cmd-load",
+        "status": "accepted",
+        "reason": "load-plate at p1s-01",
+        "preparing": true
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/gantry-01/snapshot",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "gantry",
+        "machine": "gantry-01"
+      },
+      "body": {
+        "bootId": "<uuid>",
+        "software": "1.0.0",
+        "mode": "idle",
+        "enabled": true,
+        "recipe": null,
+        "jobs": [],
+        "alarms": [],
+        "cycles": 2
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/gantry-01/cmd/reply",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "gantry",
+        "machine": "gantry-01"
+      },
+      "body": {
+        "cmdId": "cmd-load",
+        "status": "completed",
+        "reason": "load-plate PL-0002 at p1s-01 done",
+        "data": {
+          "plateSerial": "PL-0002"
+        }
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/gantry-01/presence",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "gantry",
+        "machine": "gantry-01"
+      },
+      "body": {
+        "online": false,
+        "sessionId": "<uuid>",
+        "reason": "graceful"
+      }
+    }
+  }
+]

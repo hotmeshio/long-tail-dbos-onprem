@@ -193,6 +193,8 @@ export const LOG_EVENTS = {
   GANTRY_MOVE_DONE: 'gantry.move.done',
   GANTRY_MOVE_FAILED: 'gantry.move.failed',
   MACHINE_PROVISIONED: 'site.machine.provisioned',
+  FLEETS_RETIRED: 'site.fleets.retired',
+  ROLES_RETIRED: 'site.roles.retired',
   CONVEYOR_MOVED: 'floor.conveyor.moved',
   TWINS_STARTED: 'site.twins.started',
   MACHINE_ADDED: 'site.machine.added',
@@ -206,6 +208,9 @@ export const LOG_EVENTS = {
 export type LogEvent = typeof LOG_EVENTS[keyof typeof LOG_EVENTS];
 
 export const FLEET = { PRINTERS: 'printers', GANTRY: 'gantry', STATIONS: 'stations' } as const;
+/** Roles the platform declares for itself. */
+export const PLATFORM_ROLES = ['admin', 'superadmin', 'system', 'engineer', 'reviewer'] as const;
+
 export type FleetId = typeof FLEET[keyof typeof FLEET];
 
 /** What a machine does, as its definition says it. A station's process is the role its work waits in. */

@@ -10,12 +10,18 @@ const { JOB_EVENT, LEVEL, REPLY_STATUS, TRANSFER_FAILURE } = Machines;
 
 const ARTIFACT_TIMEOUT_MS = 5_000;
 const PROGRESS_STEPS = 4;
+export const FILAMENT_OUT = 'filament-out';
+const RUNOUT_PERCENT = 50;
 
 /** The alarm a printer raises partway through its first job. */
 export interface PrinterAlarm { code: string; percent: number }
 
 export interface PrinterSettings extends MachineSettings {
   alarm?: PrinterAlarm;
+  /** Prints one spool lasts. The print after the last one runs out partway, then the spool is reloaded. Unset, the spool never ends. */
+  spoolPrints?: number;
+  /** Prints left on the spool the printer starts with. Defaults to a full spool. */
+  spoolLeft?: number;
 }
 
 /**
@@ -23,9 +29,11 @@ export interface PrinterSettings extends MachineSettings {
  * dispatched job, checks the file it was pointed at, reports progress, and
  * reports each unit arrived when the job is done. Set to alarm, it stops its
  * first job partway, gives the job up, and clears the alarm a cycle later.
+ * Given a spool, it runs out of filament the same way each time the spool ends.
  */
 export class MockPrinter extends MockMachine {
   private alarmed = false;
+  private spoolLeft: number | undefined;
 
   constructor(def: MachineDef, fleet: FleetDef, link: MachineLink, protected readonly settings: PrinterSettings) {
     super(def, fleet, link, settings, {
@@ -34,6 +42,7 @@ export class MockPrinter extends MockMachine {
       done: LOG_EVENTS.PRINTER_JOB_DONE,
       failed: LOG_EVENTS.PRINTER_JOB_FAILED,
     });
+    this.spoolLeft = settings.spoolLeft ?? settings.spoolPrints;
   }
 
   protected async dispatch(args: Record<string, any>): Promise<Reply> {
@@ -79,7 +88,8 @@ export class MockPrinter extends MockMachine {
       if (!this.jobs.has(job.jobId)) return;
       const percent = Math.round((step / PROGRESS_STEPS) * 100);
       if (step < PROGRESS_STEPS) await this.publishUnits(job, JOB_EVENT.PROGRESS, { percent });
-      if (this.stops(percent)) return this.giveUp(job);
+      const code = this.stoppedBy(percent);
+      if (code) return this.giveUp(job, code);
     }
     job.status = JOB_STATUS.DONE;
     if (this.faults(job)) {
@@ -89,26 +99,30 @@ export class MockPrinter extends MockMachine {
       return;
     }
     this.cycles += job.units.length;
+    if (this.spoolLeft !== undefined) this.spoolLeft--;
     await this.publishUnits(job, JOB_EVENT.ARRIVED, { peer: job.from });
     await this.publishSnapshot();
     log(LOG_EVENTS.PRINTER_JOB_DONE, { jobId: job.jobId, units: job.units.length });
   }
 
-  private stops(percent: number): boolean {
+  /** The alarm that stops the print at this percent, or null. */
+  private stoppedBy(percent: number): string | null {
     const { alarm } = this.settings;
-    if (!alarm || this.alarmed || percent < alarm.percent) return false;
-    this.alarmed = true;
-    return true;
+    if (alarm && !this.alarmed && percent >= alarm.percent) {
+      this.alarmed = true;
+      return alarm.code;
+    }
+    return this.spoolLeft === 0 && percent >= RUNOUT_PERCENT ? FILAMENT_OUT : null;
   }
 
-  private async giveUp(job: MachineJob): Promise<void> {
-    const { code } = this.settings.alarm as PrinterAlarm;
+  private async giveUp(job: MachineJob, code: string): Promise<void> {
     this.jobs.delete(job.jobId);
     await this.raiseAlarm(code, code, LEVEL.CRITICAL, `${code} during ${job.jobId}`);
     await this.publishUnits(job, JOB_EVENT.WITHDRAWN, { reason: code });
     await this.publishSnapshot();
     log(LOG_EVENTS.PRINTER_JOB_FAILED, { jobId: job.jobId, reason: code });
     await sleep(this.settings.cycleMs);
+    if (code === FILAMENT_OUT) this.spoolLeft = this.settings.spoolPrints;
     await this.clearAlarm(code);
   }
 }

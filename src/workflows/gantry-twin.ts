@@ -55,14 +55,22 @@ async function awaitStop(key: string, input: GantryTwinInput, twin: GantryTwinSt
   if (!needId || !serialNumber || !machineId || position === undefined || !stopKind) return { kind: 'again' };
   return {
     kind: 'bound',
-    stop: { needId, serialNumber, machineId, position, kind: stopKind, reload: Boolean(wake.reload), plateSerial: wake.plateSerial ?? null },
+    stop: {
+      needId, serialNumber, machineId, position,
+      kind: stopKind,
+      reload: Boolean(wake.reload),
+      plateSerial: wake.plateSerial ?? null,
+      orderId: wake.orderId ?? null,
+    },
   };
 }
 
 /** One command to the gantry. The reply is null when the move did not complete. */
-async function move(key: string, input: GantryTwinInput, op: string, args: Record<string, unknown>): Promise<Machines.CommandResolution | null> {
+async function move(key: string, input: GantryTwinInput, op: string, args: Record<string, unknown>, orderId: string | null): Promise<Machines.CommandResolution | null> {
+  const row = Machines.commandRow(targetOf(input), op, args);
   const reply = await conditional<Machines.CommandResolution>(key, {
-    ...Machines.commandRow(targetOf(input), op, args),
+    ...row,
+    metadata: { ...row.metadata, ...(orderId ? { orderId } : {}) },
     priority: 2,
     signalKey: key,
     timeout: input.moveTimeout,
@@ -81,18 +89,18 @@ async function awaitMoves(key: string, input: GantryTwinInput, twin: GantryTwinS
   let loaded: string | null = null;
 
   if (stop.kind === STOP_KIND.HARVEST) {
-    const unloaded = await move(`${key}-unload`, input, GANTRY_OP.UNLOAD_PLATE, { printer, position: stop.position, plateSerial: stop.plateSerial });
+    const unloaded = await move(`${key}-unload`, input, GANTRY_OP.UNLOAD_PLATE, { printer, position: stop.position, plateSerial: stop.plateSerial }, stop.orderId);
     if (unloaded) moved++; else failed = true;
   }
   if (!failed && (stop.reload || stop.kind === STOP_KIND.PLATE)) {
-    const reloaded = await move(`${key}-load`, input, GANTRY_OP.LOAD_PLATE, { printer, position: stop.position });
+    const reloaded = await move(`${key}-load`, input, GANTRY_OP.LOAD_PLATE, { printer, position: stop.position }, null);
     const plateSerial = (reloaded?.data as { plateSerial?: string } | undefined)?.plateSerial;
     if (reloaded && plateSerial) { moved++; loaded = plateSerial; } else failed = true;
   }
 
   await resolveNeedAs(input.botExternalId, stop.needId, moved > 0
-    ? { outcome: OUTCOME.DONE, plateSerial: loaded, serialNumber: input.serialNumber }
-    : { outcome: OUTCOME.FAILED, code: 'gantry-move-failed', serialNumber: input.serialNumber });
+    ? { outcome: OUTCOME.DONE, plateSerial: loaded, gantry: input.serialNumber }
+    : { outcome: OUTCOME.FAILED, code: 'gantry-move-failed', gantry: input.serialNumber });
   return { kind: 'moved', ok: !failed };
 }
 

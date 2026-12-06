@@ -187,7 +187,7 @@ const machineRoles: LTRoleConfig[] = [
 /** What an order needs, one queue per step. */
 const orderRoles: LTRoleConfig[] = [
   { role: ROLE.PRINTING, title: 'Printing', ...NEED, ops_home_default: true, ...step(null, 45, 4, 3) },
-  { role: ROLE.EDGING, title: 'Edging', ...NEED, ...step(ROLE.PRINTING, 10, 30) },
+  { role: ROLE.EDGING, title: 'Edging', ...NEED, ...step(ROLE.HARVESTING, 10, 30) },
   { role: ROLE.MOUNTING, title: 'Mounting', ...NEED, ...step(ROLE.EDGING, 10, 30) },
   { role: ROLE.INSPECTING, title: 'Inspecting', ...NEED, ...step(ROLE.MOUNTING, 10, 30) },
   {
@@ -213,7 +213,7 @@ const orderRoles: LTRoleConfig[] = [
 /** What a printer or the gantry needs. */
 const cellRoles: LTRoleConfig[] = [
   { role: ROLE.PLATING, title: 'Plating', form_schema: STOP_FORM, list_schema: STOP_LIST, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
-  { role: ROLE.HARVESTING, title: 'Harvesting', form_schema: STOP_FORM, list_schema: STOP_LIST, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
+  { role: ROLE.HARVESTING, title: 'Harvesting', form_schema: STOP_FORM, list_schema: STOP_LIST, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE, ...step(ROLE.PRINTING, 10, 12) },
   { role: ROLE.PRINT_SERVICING, title: 'Print servicing', form_schema: SERVICE_FORM, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
   { role: ROLE.GANTRY_SERVICING, title: 'Gantry servicing', form_schema: SERVICE_FORM, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
 ];
@@ -226,7 +226,7 @@ const packRoles: LTRoleConfig[] = [
     list_schema: BIN_LIST,
     properties: { badge_grant: { ttl_seconds: 600, max_uses: 0 } },
   },
-  { role: ROLE.PACKAGE, title: 'Packages', ...ORDER, ...step(ROLE.INSPECTING, 30, 20) },
+  { role: ROLE.PACKAGE, title: 'Packaging', ...ORDER, ...step(ROLE.INSPECTING, 30, 20) },
   { role: ROLE.SHIFT_LEAD, title: 'Shift leads' },
 ];
 

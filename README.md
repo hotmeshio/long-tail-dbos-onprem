@@ -45,7 +45,7 @@ The **Brokers** page on the dashboard lists each broker with its last pass and i
 | A print fails | The order posts its need again as a reprint, ahead of first prints; after three prints a person reviews it |
 | A station fails the plate | The order goes to `reviewing`, where a person chooses the next step: reprint, a station, or scrap |
 | A station faults while holding a plate | Its twin ends the need as lost and the order prints again |
-| A printer raises an alarm | Its twin moves to `print-servicing`; a person signs the machine back |
+| A printer raises an alarm or runs out of filament | Its twin moves to `print-servicing` with the alarm code; a person signs the machine back |
 | The gantry cannot move | Its twin moves to `gantry-servicing`; a person works the `harvesting` and `plating` needs meanwhile |
 | A plate reaches a station ahead of its order's need | `plateIn` asks again for twenty seconds, then answers the station |
 | The order is scrapped | The cloud hears `completed: false` with the reason |
@@ -66,7 +66,7 @@ Each role owns its form and list schema. The workflow bot `dbos-workflows` opens
 | `printing` | An order that needs its frame printed | The printer that printed it |
 | `edging`, `mounting`, `inspecting` | An order whose plate waits for that station | The station that worked the plate |
 | `reviewing` | An order that stopped | Olive or Lee, with the next step |
-| `harvesting` | A printer whose printed plate waits to be lifted off | The gantry, or Uma |
+| `harvesting` | A printer whose printed plate waits to be lifted off, with the order it printed | The gantry, or Uma |
 | `plating` | A printer that needs a blank plate | The gantry, or Uma |
 | `print-servicing`, `gantry-servicing` | A machine a person looks at | Sam, signing the machine back |
 | `package` | One boxed order waiting for its bin | Pat, with a scan into the bin |
@@ -77,7 +77,9 @@ The site creates one member per human queue at startup: Uma (plates), Sam (servi
 
 Scan schemes: `11` badge, `12` package (`12:0:A-1042`), `13` bin (`13:0:bin-7`), `21` printer (`21:1:PRN-001`), `22` plate. Scanning a package holds it and names its bin; scanning that bin places it. Scanning a printer opens what it waits on a person for. Scanning a plate shows the order riding it.
 
-The search bar in the header finds every escalation of an order by `orderId`, of a machine by `serialNumber`, of a plate by `plateSerial` and of a bin by `binKey`, newest first.
+The Pace Board follows an order through Printing, Harvesting, Edging, Mounting, Inspecting and Packaging.
+
+The search bar in the header finds every escalation of an order by `orderId`, including each printer, gantry and station escalation that worked it, of a machine by `serialNumber`, of a plate by `plateSerial` and of a bin by `binKey`, newest first.
 
 ## The machines and their twins
 
@@ -99,7 +101,9 @@ A fleet is declared when its first machine is provisioned, and its gateway is th
 | `harvesting` | The gantry or a person lifts the plate off |
 | `print-servicing` | A person signs the machine back |
 
-The **Machines** page reads these escalations: each machine's state, what it is working on, and its history, newest first.
+The **Machines** page reads these escalations: each machine's state, what it is working on, and its history, newest first. At start the site retires every fleet and floor role that its code no longer declares, so the Machines page and the Pace Board list the current floor.
+
+[Machines on the wire](docs/machines.md) lists the MQTT topics and the full message stream of each machine's lifecycle.
 
 ## Run it locally
 
@@ -119,7 +123,7 @@ With `SITE_FLOOR=tutorial`, the compose default, the site provisions the tutoria
 | NATS | localhost:4822 | `NATS_HOST_PORT` |
 | MQTT | localhost:1893 | `MQTT_HOST_PORT` |
 
-The compose file includes a mock floor that plays every machine over MQTT: a printer finishes a job in `PRINT_SECONDS`, the gantry a move in `GANTRY_SECONDS` and a station a job in `STATION_SECONDS`. Each of these raises trouble once: `PRINTER_ALARMS=p1s-02:filament-out@40`, `GANTRY_REFUSES=1`, `STATION_FAILS=inspect-01:A-1044`, `STATION_PAUSES=mount-01:A-1043`, `STATION_FAULTS=edge-01:A-1045`.
+The compose file includes a mock floor that plays every machine over MQTT: a printer finishes a job in `PRINT_SECONDS`, the gantry a move in `GANTRY_SECONDS` and a station a job in `STATION_SECONDS`. Each printer's spool lasts `SPOOL_PRINTS` prints (8), then the printer raises `filament-out` and waits in `print-servicing`. Each of these raises trouble once: `PRINTER_ALARMS=p1s-02:nozzle-clog@40`, `GANTRY_REFUSES=1`, `STATION_FAILS=inspect-01:A-1044`, `STATION_PAUSES=mount-01:A-1043`, `STATION_FAULTS=edge-01:A-1045`.
 
 To take orders from a cloud, start the cloud stack (`docker compose up -d --build` in `long-tail-temporal-cloud`), run `npm run site-key` there, and set `CLOUD_API_KEY` and `CLOUD_BOT_ID` in `.env` from its output. The site reaches the cloud at `http://host.docker.internal:3600`. With the cloud away the intake broker logs each pass and the floor runs seeded orders.
 
@@ -149,7 +153,7 @@ A person can speak for a station. On the dashboard, open Invoke and choose Plate
 
 Machines join a running site. On the dashboard, open Invoke and choose Provision Machine. The form asks for the fleet and the machine id, then the fields that fleet uses: a printer's position, model and filament, or a station's process and recipe. `src/floor/machine-request.ts` fills in the rest of the definition for each kind. The fleet's gateway takes the machine on at once and its twin starts. A new printer posts a need in `plating`, the gantry sets its plate, and it joins the printers on offer.
 
-Play a new printer on the mock floor:
+Play a new printer on the mock floor, under the serial number given at provisioning:
 
 ```bash
 docker compose run -d --no-deps machines npx tsx mock/main.ts --machine p1s-04 --address PRN-004

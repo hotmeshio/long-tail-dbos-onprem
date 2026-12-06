@@ -20,6 +20,7 @@ const MOCK_FLOOR = {
   MEMORY_MIB: 128,
   FLOOR: 'tutorial',
   PRINT_SECONDS: '5',
+  SPOOL_PRINTS: '8',
   STATION_SECONDS: '3',
 } as const;
 
@@ -129,6 +130,7 @@ export class SiteStack extends cdk.Stack {
           SITE_ID: config.siteId,
           MACHINE_MQTT_URL: config.mqttUrl,
           PRINT_SECONDS: MOCK_FLOOR.PRINT_SECONDS,
+          SPOOL_PRINTS: MOCK_FLOOR.SPOOL_PRINTS,
           STATION_SECONDS: MOCK_FLOOR.STATION_SECONDS,
         },
         logging: ecs.LogDrivers.jsonFile({ maxSize: '10m', maxFile: 3 }),

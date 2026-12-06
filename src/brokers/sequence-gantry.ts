@@ -50,6 +50,7 @@ export async function sequenceGantry({ lt, signal }: BrokerContext): Promise<Bro
         kind: facets.kind,
         reload: facets.reload === true,
         plateSerial: facets.plateSerial ?? null,
+        orderId: facets.orderId ?? null,
       },
     },
     assignee: String(gantry.metadata?.botExternalId ?? ''),
