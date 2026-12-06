@@ -43,7 +43,9 @@ The **Brokers** page on the dashboard lists each broker with its last pass and i
 | Situation | What the site does |
 |---|---|
 | A print fails | The order posts its need again as a reprint, ahead of first prints; after three prints a person reviews it |
-| A station fails the plate | The order goes to `reviewing`, where a person chooses the next step: reprint, a station, or scrap |
+| A station fails the plate | The order goes to `reviewing`, where the reviewer chooses the next step: reprint, a station, or scrap |
+| The reviewer cancels an order's need | The order's workflow wakes and posts the order in `reviewing`; the step the reviewer chooses gets a new need, and the machine there works it |
+| The reviewer cancels a printer's `harvesting` need | The order on the plate goes to `reviewing` and the printer to `print-servicing` with `code: harvest-cancelled` |
 | A station faults while holding a plate | Its twin ends the need as lost and the order prints again |
 | A printer raises an alarm or runs out of filament | Its twin moves to `print-servicing` with the alarm code; a person signs the machine back |
 | The gantry cannot move | Its twin moves to `gantry-servicing`; a person works the `harvesting` and `plating` needs meanwhile |
@@ -67,17 +69,24 @@ Each role owns its form and list schema. The workflow bot `dbos-workflows` opens
 | `stations` | A station's current state: `running`, `servicing` or `offline` | The station over MQTT |
 | `printing` | An order that needs its frame printed | The printer that printed it |
 | `edging`, `mounting`, `inspecting` | An order whose plate waits for that station | The station that worked the plate |
-| `reviewing` | An order that stopped | Olive or Lee, with the next step |
-| `harvesting` | A printer whose printed plate waits to be lifted off, with the order it printed | The gantry, or Uma |
+| `reviewing` | An order that stopped, or that the reviewer sent here | Olive or Lee, with the next step |
+| `harvesting` | A printer whose printed plate waits to be lifted off, with the order it printed | The gantry, Uma or Olive |
 | `plating` | A printer that needs a blank plate | The gantry, or Uma |
 | `print-servicing`, `gantry-servicing` | A machine a person looks at | Sam, signing the machine back |
 | `package` | One boxed order waiting for its bin | Pat, with a scan into the bin |
 | `bin` | One open bin per destination | Filling up, or Ship via |
 | `shift-lead` | An order the cloud stopped waiting for | Lee, with an acknowledgement |
 
-The site creates one member per human queue at startup: Uma (plates), Sam (servicing), Olive (operator), Pat (packer) and Lee (shift lead). Set `PEOPLE_PASSWORD` and they can sign in.
+The site creates one member per human queue at startup: Uma (plates), Sam (servicing), Olive (reviewer), Pat (packer) and Lee (shift lead). Set `PEOPLE_PASSWORD` and they can sign in.
 
-Scan schemes: `11` badge, `12` package (`12:0:A-1042`), `13` bin (`13:0:bin-7`), `21` printer (`21:1:PRN-001`), `22` plate. Scanning a package holds it and names its bin; scanning that bin places it. Scanning a printer opens what it waits on a person for. Scanning a plate shows the order riding it.
+Olive is the reviewer. She works `reviewing` and holds a seat on every queue a machine works (`printing`, `plating`, `harvesting`, `edging`, `mounting`, `inspecting`), so she can step in on any order at any step. Cancel is her way to bring an order to `reviewing`:
+
+1. She scans the plate (`22:0:<plateSerial>`) and chooses **Send to reviewing**, or cancels the order's need from its queue.
+2. The order's workflow wakes and posts the order in `reviewing`.
+3. She opens it there and chooses the next step: print again, edging, mounting, inspecting, packing, or scrap.
+4. The workflow posts a need at that step, and the machine there works it as it does any other.
+
+Scan schemes: `11` badge, `12` package (`12:0:A-1042`), `13` bin (`13:0:bin-7`), `21` printer (`21:1:PRN-001`), `22` plate. Scanning a package holds it and names its bin; scanning that bin places it. Scanning a printer opens what it waits on a person for. Scanning a plate shows the order riding it and offers the reviewer **Send to reviewing**.
 
 The Pace Board follows an order through Printing, Harvesting, Edging, Mounting, Inspecting and Packaging.
 

@@ -2,56 +2,56 @@ import { api } from '@hotmeshio/long-tail';
 
 import { ROLE, ROLE_SCOPE, ROLE_TYPE } from '../modules/constants';
 
-export interface Person { externalId: string; displayName: string; roles: string[]; watches?: string[] }
+export interface Person { externalId: string; displayName: string; roles: string[] }
 
-const ORDER_STEPS = [ROLE.PRINTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING];
+/** Every queue a machine works. The reviewer holds each one, to step in on any order or printer. */
+const MACHINE_QUEUES = [ROLE.PRINTING, ROLE.PLATING, ROLE.HARVESTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING];
 
-/**
- * A member for every queue a person works, so each queue has someone to sign in as.
- * `watches` are queues the person reads and leaves to others to work.
- */
+/** A member for every queue a person works, so each queue has someone to sign in as. */
 export const people: Person[] = [
   { externalId: 'uma-unload', displayName: 'Uma (plates)', roles: [ROLE.HARVESTING, ROLE.PLATING] },
   { externalId: 'sam-servicing', displayName: 'Sam (servicing)', roles: [ROLE.PRINT_SERVICING, ROLE.GANTRY_SERVICING] },
-  { externalId: 'olive-operator', displayName: 'Olive (operator)', roles: [ROLE.REVIEWING], watches: ORDER_STEPS },
+  { externalId: 'olive-operator', displayName: 'Olive (reviewer)', roles: [ROLE.REVIEWING, ...MACHINE_QUEUES] },
   { externalId: 'pat-packer', displayName: 'Pat (packer)', roles: [ROLE.PACKAGE, ROLE.BIN] },
   { externalId: 'lee-shift-lead', displayName: 'Lee (shift lead)', roles: [ROLE.SHIFT_LEAD, ROLE.REVIEWING] },
 ];
 
 const CONFLICT = 409;
 
-interface Seat { role: string; type: string; read_scope?: string; write_scope?: string }
+interface Seat { role: string; type: string }
 
-interface Held { id: string; roles: string[] }
+interface Held { id: string; displayName?: string; seats: Array<{ role: string; write_scope?: string }> }
 
-const seatsOf = (person: Person): Seat[] => [
-  ...person.roles.map((role) => ({ role, type: ROLE_TYPE.MEMBER })),
-  ...(person.watches ?? []).map((role) => ({
-    role,
-    type: ROLE_TYPE.MEMBER,
-    read_scope: ROLE_SCOPE.ALL,
-    write_scope: ROLE_SCOPE.NONE,
-  })),
-];
+const seatsOf = (person: Person): Seat[] => person.roles.map((role) => ({ role, type: ROLE_TYPE.MEMBER }));
 
 async function findPerson(externalId: string): Promise<Held | null> {
   const listed = await api.users.listUsers({ search: externalId, limit: 50 });
   if (listed.status >= 400) throw new Error(`list users: ${listed.error ?? listed.status}`);
-  type Row = { id: string; external_id?: string; roles?: Array<{ role: string }> };
+  type Row = { id: string; external_id?: string; display_name?: string; roles?: Held['seats'] };
   const users = (listed.data as { users?: Row[] } | undefined)?.users ?? [];
   const found = users.find((user) => user.external_id === externalId);
-  return found ? { id: found.id, roles: (found.roles ?? []).map((entry) => entry.role) } : null;
+  return found ? { id: found.id, displayName: found.display_name, seats: found.roles ?? [] } : null;
 }
 
-/** Seat the person on each of their queues they have yet to join. True when a seat was added. */
+const works = (held: Held, role: string): boolean =>
+  held.seats.some((seat) => seat.role === role && seat.write_scope !== ROLE_SCOPE.NONE);
+
+/** Seat the person on each of their queues they have yet to work. True when a seat was added. */
 async function seatPerson(person: Person, held: Held): Promise<boolean> {
-  const missing = seatsOf(person).filter((seat) => !held.roles.includes(seat.role));
+  const missing = seatsOf(person).filter((seat) => !works(held, seat.role));
   for (const seat of missing) {
     const result = await api.users.addUserRole({ id: held.id, ...seat });
     if (result.status === CONFLICT) continue;
     if (result.status >= 400) throw new Error(`seat ${person.externalId} on ${seat.role}: ${result.error ?? result.status}`);
   }
   return missing.length > 0;
+}
+
+/** Give the person the name they are declared with. */
+async function namePerson(person: Person, held: Held): Promise<void> {
+  if (held.displayName === undefined || held.displayName === person.displayName) return;
+  const result = await api.users.updateUser({ id: held.id, display_name: person.displayName });
+  if (result.status >= 400) throw new Error(`name ${person.externalId}: ${result.error ?? result.status}`);
 }
 
 export interface SeededPeople {
@@ -61,8 +61,8 @@ export interface SeededPeople {
 }
 
 /**
- * Create the people who are missing, and seat the others on every queue they
- * are declared on. A person signs in with `password`; with none set the
+ * Create the people who are missing, and give the others their declared name
+ * and a working seat on every queue they are declared on. A person signs in with `password`; with none set the
  * account exists as a member of its queue.
  */
 export async function seedPeople(password?: string): Promise<SeededPeople> {
@@ -70,6 +70,7 @@ export async function seedPeople(password?: string): Promise<SeededPeople> {
   for (const person of people) {
     const held = await findPerson(person.externalId);
     if (held) {
+      await namePerson(person, held);
       if (await seatPerson(person, held)) seeded.seated.push(person.externalId);
       continue;
     }

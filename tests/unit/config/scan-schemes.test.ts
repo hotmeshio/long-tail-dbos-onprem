@@ -71,10 +71,11 @@ describe('scanSchemes', () => {
     expect(present.choices?.map((choice) => choice.verb)).toEqual(['show-detail', 'cancel']);
   });
 
-  it('lets a shift lead pull the order on a scanned plate', () => {
+  it('lets a reviewer send the order on a scanned plate to reviewing', () => {
     const [present] = stepsOf(SCAN_SCHEME.PLATE);
     const pull = present.choices?.find((choice) => choice.verb === 'cancel');
-    expect(pull?.roles).toEqual([ROLE.SHIFT_LEAD]);
+    expect(pull?.label).toBe('Send to reviewing');
+    expect(pull?.roles).toEqual([ROLE.REVIEWING]);
     expect(pull?.requireActingIdentity).toBe(true);
   });
 });

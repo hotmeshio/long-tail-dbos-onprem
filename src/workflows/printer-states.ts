@@ -51,7 +51,7 @@ export function nextPrinterState(twin: PrinterTwinState, wake: PrinterWake): Pri
     case 'online':
       return twin.state === PRINTER_STATE.OFFLINE ? { ...twin, state: PRINTER_STATE.IDLING } : twin;
     case 'trouble':
-      return { ...twin, state: PRINTER_STATE.SERVICING, job: null, orderId: twin.job?.orderId ?? null, code: wake.code ?? null };
+      return { ...twin, state: PRINTER_STATE.SERVICING, job: null, orderId: twin.job?.orderId ?? twin.orderId, code: wake.code ?? null };
     case 'plated':
     case 'serviced':
       return blank(wake.plateSerial);

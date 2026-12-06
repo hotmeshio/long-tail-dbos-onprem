@@ -119,7 +119,7 @@ const printer: LTScanSchemeConfig = {
 
 const ORDER_ROLES = [ROLE.PRINTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.REVIEWING];
 
-/** Scanning a plate shows the order riding it, and lets a lead pull that order from its queue. */
+/** Scanning a plate shows the order riding it, and lets a reviewer send that order to reviewing. */
 const plate: LTScanSchemeConfig = {
   version: SCAN_SCHEME.PLATE,
   name: 'Plate',
@@ -141,12 +141,12 @@ const plate: LTScanSchemeConfig = {
           choices: [
             { label: 'View details', verb: 'show-detail' },
             {
-              label: 'Pull this order',
+              label: 'Send to reviewing',
               verb: 'cancel',
-              roles: [ROLE.SHIFT_LEAD],
+              roles: [ROLE.REVIEWING],
               requireActingIdentity: true,
-              refuse: "A shift lead's badge is needed to pull an order.",
-              confirm: { prompt: 'Pull this order from its queue? A person decides its next step.' },
+              refuse: 'A reviewer sends an order to reviewing.',
+              confirm: { prompt: 'Send this order to reviewing? A reviewer decides its next step.' },
             },
           ],
         },

@@ -263,6 +263,8 @@ export const GANTRY_HOLD_MINUTES = 30;
 export const MACHINE_OFFLINE_GRACE = '1h';
 /** Why a machine that stayed offline went to servicing. */
 export const OFFLINE_CODE = 'offline';
+/** Why a printer goes to servicing when a person cancels its harvest with an order aboard. */
+export const HARVEST_CANCELLED_CODE = 'harvest-cancelled';
 /** How often a running station's watch closes with its report. */
 export const STATION_REPORT_EVERY = '1h';
 
