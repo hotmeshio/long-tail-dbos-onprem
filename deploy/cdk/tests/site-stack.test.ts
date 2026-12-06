@@ -118,4 +118,29 @@ describe('SiteStack', () => {
     expect(app.Environment).toContainEqual({ Name: 'LT_OAUTH_ISSUER', Value: 'http://192.168.1.50:3000' });
     expect(environment).not.toHaveProperty('LT_OAUTH_ISSUER');
   });
+
+  it('runs the app alone unless the mock floor is asked for', () => {
+    expect(taskDefinition.Properties.ContainerDefinitions).toHaveLength(1);
+    expect(environment).not.toHaveProperty('SITE_FLOOR');
+    expect(environment).toMatchObject({ SITE_ID: 'site-1' });
+  });
+
+  it('runs the mock floor beside the app from the same image and provisions its machines', () => {
+    const { site } = defineStacks(createApp({ mockFloor: true, imageTag: 'v1.2.3' }), TEST_ENV);
+    const [definition] = Object.values(templateOf(site).findResources('AWS::ECS::TaskDefinition'));
+    const [app, mock] = definition.Properties.ContainerDefinitions;
+    expect(app.Environment).toContainEqual({ Name: 'SITE_FLOOR', Value: 'tutorial' });
+    expect(mock).toMatchObject({
+      Name: 'mock-floor',
+      Essential: false,
+      Command: ['node', 'build/mock/main.js'],
+      RestartPolicy: { Enabled: true },
+    });
+    expect(mock.Image).toEqual(app.Image);
+    expect(mock.Environment).toEqual(expect.arrayContaining([
+      { Name: 'SITE_ID', Value: 'site-1' },
+      { Name: 'MACHINE_MQTT_URL', Value: 'mqtt://127.0.0.1:1883' },
+    ]));
+    expect(mock).not.toHaveProperty('Secrets');
+  });
 });

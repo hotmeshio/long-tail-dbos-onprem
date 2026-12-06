@@ -142,7 +142,11 @@ export const SCAN_SCHEME = {
 } as const;
 
 /** Where boxed orders go unless the environment names another bin. */
-export const BIN_DEFAULT = { KEY: 'bin-7', DESTINATION: 'Portland', MAX: 12, TIMEOUT: '4h' } as const;
+/** The floors a site can bring up at start. */
+export const FLOOR = { TUTORIAL: 'tutorial' } as const;
+export type FloorName = (typeof FLOOR)[keyof typeof FLOOR];
+
+export const BIN_DEFAULT = { KEY: 'bin-7', DESTINATION: 'Portland', MAX: 3, TIMEOUT: '4h' } as const;
 
 export const WAIT_TIMEOUT = { OPERATOR: '7d', PACKAGE: '24h' } as const;
 
@@ -163,6 +167,7 @@ export const LOG_EVENTS = {
   SITE_STARTED: 'site.started',
   SITE_STOPPED: 'site.stopped',
   DBOS_LAUNCHED: 'site.dbos.launched',
+  FLOOR_PROVISIONED: 'site.floor.provisioned',
   ASSETS_SERVING: 'site.assets.serving',
   PEOPLE_SEEDED: 'site.people.seeded',
   INTAKE_STARTED: 'site.intake.started',

@@ -49,6 +49,9 @@ export function loadConfig(app: cdk.App) {
   /** Turns on OAuth sign-in for MCP clients at /mcp: the address the dashboard is reached at. */
   const oauthIssuer: string | undefined = app.node.tryGetContext('oauthIssuer') || process.env.SITE_OAUTH_ISSUER || undefined;
 
+  /** Runs the mock floor beside the app and provisions its machines at start, for a site with no real machines. */
+  const mockFloor = flag('mockFloor', app.node.tryGetContext('mockFloor') ?? process.env.SITE_MOCK_FLOOR);
+
   /** Directory on the machine that holds the files of claimed orders. */
   const workHostPath: string = app.node.tryGetContext('workHostPath') || `/var/lib/${projectSlug}/work`;
 
@@ -84,6 +87,7 @@ export function loadConfig(app: cdk.App) {
     dbosAppVersion,
     assetBaseUrl: assetBaseUrl.replace(/\/+$/, ''),
     oauthIssuer: oauthIssuer?.replace(/\/+$/, ''),
+    mockFloor,
     workHostPath,
     adminUser,
     dbName,
@@ -116,6 +120,12 @@ function required(app: cdk.App, contextKey: string, envKey: string): string {
   const value = app.node.tryGetContext(contextKey) || process.env[envKey];
   if (!value) throw new Error(`Missing ${contextKey}: pass -c ${contextKey}=... or set ${envKey}`);
   return value;
+}
+
+function flag(name: string, raw: unknown): boolean {
+  if (raw === undefined || raw === '' || raw === false || raw === 'false') return false;
+  if (raw === true || raw === 'true') return true;
+  throw new Error(`${name} must be true or false, got "${raw}"`);
 }
 
 function wholeNumber(name: string, raw: unknown, min: number, max: number): number {

@@ -1,7 +1,7 @@
 import { loadConfig } from '../lib/config';
 import { createApp, TEST_CLOUD_URL } from './synth';
 
-const ENV_NAMES = ['CLOUD_URL', 'SITE_IMAGE_TAG', 'SITE_DESIRED_COUNT', 'SITE_ASSET_BASE_URL', 'SITE_OAUTH_ISSUER', 'SITE_ALARM_EMAIL'];
+const ENV_NAMES = ['CLOUD_URL', 'SITE_IMAGE_TAG', 'SITE_DESIRED_COUNT', 'SITE_ASSET_BASE_URL', 'SITE_OAUTH_ISSUER', 'SITE_ALARM_EMAIL', 'SITE_MOCK_FLOOR'];
 
 describe('loadConfig', () => {
   beforeEach(() => {
@@ -81,5 +81,17 @@ describe('loadConfig', () => {
 
   it('throws when backups would expire before they move to Glacier', () => {
     expect(() => loadConfig(createApp({ backupTransitionDays: 90, backupExpirationDays: 60 }))).toThrow(/backupExpirationDays/);
+  });
+
+  it('runs the mock floor when context or the environment asks for it', () => {
+    expect(loadConfig(createApp()).mockFloor).toBe(false);
+    expect(loadConfig(createApp({ mockFloor: 'true' })).mockFloor).toBe(true);
+    expect(loadConfig(createApp({ mockFloor: 'false' })).mockFloor).toBe(false);
+    vi.stubEnv('SITE_MOCK_FLOOR', 'true');
+    expect(loadConfig(createApp()).mockFloor).toBe(true);
+  });
+
+  it('throws for a mock floor setting that is not true or false', () => {
+    expect(() => loadConfig(createApp({ mockFloor: 'yes' }))).toThrow('mockFloor must be true or false, got "yes"');
   });
 });

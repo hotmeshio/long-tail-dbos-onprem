@@ -1,4 +1,4 @@
-import { BIN_DEFAULT, CLOUD_ROLE } from './constants';
+import { BIN_DEFAULT, CLOUD_ROLE, FLOOR, type FloorName } from './constants';
 
 type Env = NodeJS.ProcessEnv;
 
@@ -24,6 +24,14 @@ function envPositive(env: Env, name: string, fallback: number): number {
   const value = envInt(env, name, fallback);
   if (value <= 0) throw new Error(`${name} must be greater than 0, got "${value}"`);
   return value;
+}
+
+function envFloor(env: Env): FloorName | undefined {
+  const raw = env.SITE_FLOOR;
+  if (!raw) return undefined;
+  const floors: string[] = Object.values(FLOOR);
+  if (!floors.includes(raw)) throw new Error(`SITE_FLOOR must be one of ${floors.join(', ')}, got "${raw}"`);
+  return raw as FloorName;
 }
 
 export interface CloudConfig {
@@ -52,6 +60,8 @@ export interface AppConfig {
   assets: { workDir: string; port: number; baseUrl: string };
   /** The site every machine and fleet is declared under. */
   siteId: string;
+  /** The floor whose machines the site provisions at start. Unset, machines are provisioned on request. */
+  floor?: FloorName;
   /** What a print asks of a printer, and how long a print may take. */
   print: { model: string; filament: string; timeout: string };
   /** How long one gantry move may take. */
@@ -116,6 +126,7 @@ export function loadConfig(env: Env = process.env): AppConfig {
       baseUrl: envStr(env, 'ASSET_BASE_URL', `http://localhost:${assetPort}`).replace(/\/+$/, ''),
     },
     siteId: envStr(env, 'SITE_ID', 'site-1'),
+    floor: envFloor(env),
     print: {
       model: envStr(env, 'PRINT_MODEL', 'P1S'),
       filament: envStr(env, 'PRINT_FILAMENT', 'PLA'),

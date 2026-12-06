@@ -33,6 +33,7 @@ services:
       ASSET_PORT: 3001
       ASSET_BASE_URL: http://app:3001
       SITE_ID: ${SITE_ID:-site-1}
+      SITE_FLOOR: ${SITE_FLOOR:-tutorial}
       PRINT_MODEL: ${PRINT_MODEL:-P1S}
       PRINT_FILAMENT: ${PRINT_FILAMENT:-PLA}
       SERVICE_EVERY: ${SERVICE_EVERY:-5}

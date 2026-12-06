@@ -99,13 +99,7 @@ aws secretsmanager get-secret-value --secret-id OnPremSite/AdminPassword \
 
 A site with a real printer points it at the machine's MQTT broker. Set `MQTT_BIND=0.0.0.0` in `/etc/onpremsite/site.env` and restart `onpremsite-services` to open port 1883 to the LAN.
 
-A site with no printer yet runs the stand-in from the site image:
-
-```bash
-multipass exec site-1 -- sudo /opt/onpremsite/enable-mock-printer.sh
-```
-
-It answers as every machine in `fleets/` on the local broker: the printers, the gantry, the gluers and trimmers, and the lens stations. A print takes `PRINT_SECONDS` (default 5) and a station job `STATION_SECONDS` (default 3), both set in `site.env`; a gantry move and a glue take their machine's `cycleSec` (2 and 4 seconds). To add a printer to a running site, see [Add a printer](../README.md#add-a-printer).
+A site with no printer yet runs the mock floor: set the repository variable `SITE_MOCK_FLOOR` to `true` and release. The mock floor runs beside the app from the same image and answers as every machine of the tutorial floor on the local broker: the printers, the gantry and the lens stations. The app provisions those machines at start. A print takes 5 seconds and a station job 3; a gantry move takes its machine's `cycleSec`. To add a printer to a running site, see [Add a printer](../README.md#add-a-printer).
 
 ## 6. Remote access and MCP sign-in
 
