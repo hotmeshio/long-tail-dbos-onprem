@@ -1,0 +1,541 @@
+[
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/presence",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "online": true,
+        "software": "1.0.0",
+        "sessionId": "<uuid>"
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/snapshot",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "bootId": "<uuid>",
+        "software": "1.0.0",
+        "mode": "idle",
+        "enabled": true,
+        "recipe": null,
+        "jobs": [],
+        "alarms": [],
+        "cycles": 0
+      }
+    }
+  },
+  {
+    "direction": "to machine",
+    "topic": "line/v1/site-1/printers/PRN-001/cmd",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "cmdId": "cmd-A-1042-print",
+        "op": "dispatch",
+        "args": {
+          "jobId": "A-1042-print",
+          "orderRef": "A-1042",
+          "recipe": {
+            "id": "print-file",
+            "version": "1"
+          },
+          "units": [
+            {
+              "unitId": "A-1042-1",
+              "carrierId": null
+            },
+            {
+              "unitId": "A-1042-2",
+              "carrierId": null
+            }
+          ],
+          "artifact": {
+            "url": "http://assets.invalid/esc-1/round-48.gcode.3mf",
+            "sha256": "<sha256>"
+          }
+        }
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/job",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "event": "queued",
+        "jobId": "A-1042-print",
+        "unitId": "A-1042-1",
+        "orderRef": "A-1042",
+        "recipe": {
+          "id": "print-file",
+          "version": "1"
+        },
+        "carrierId": null
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/job",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "event": "queued",
+        "jobId": "A-1042-print",
+        "unitId": "A-1042-2",
+        "orderRef": "A-1042",
+        "recipe": {
+          "id": "print-file",
+          "version": "1"
+        },
+        "carrierId": null
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/snapshot",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "bootId": "<uuid>",
+        "software": "1.0.0",
+        "mode": "idle",
+        "enabled": true,
+        "recipe": null,
+        "jobs": [
+          {
+            "jobId": "A-1042-print",
+            "units": [
+              "A-1042-1",
+              "A-1042-2"
+            ],
+            "status": "queued"
+          }
+        ],
+        "alarms": [],
+        "cycles": 0
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/job",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "event": "started",
+        "jobId": "A-1042-print",
+        "unitId": "A-1042-1",
+        "orderRef": "A-1042",
+        "recipe": {
+          "id": "print-file",
+          "version": "1"
+        },
+        "carrierId": null
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/cmd/reply",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "cmdId": "cmd-A-1042-print",
+        "status": "accepted",
+        "reason": "queued A-1042-print"
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/job",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "event": "started",
+        "jobId": "A-1042-print",
+        "unitId": "A-1042-2",
+        "orderRef": "A-1042",
+        "recipe": {
+          "id": "print-file",
+          "version": "1"
+        },
+        "carrierId": null
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/snapshot",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "bootId": "<uuid>",
+        "software": "1.0.0",
+        "mode": "running",
+        "enabled": true,
+        "recipe": null,
+        "jobs": [
+          {
+            "jobId": "A-1042-print",
+            "units": [
+              "A-1042-1",
+              "A-1042-2"
+            ],
+            "status": "running"
+          }
+        ],
+        "alarms": [],
+        "cycles": 0
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/job",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "event": "progress",
+        "jobId": "A-1042-print",
+        "unitId": "A-1042-1",
+        "orderRef": "A-1042",
+        "recipe": {
+          "id": "print-file",
+          "version": "1"
+        },
+        "carrierId": null,
+        "percent": 25
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/job",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "event": "progress",
+        "jobId": "A-1042-print",
+        "unitId": "A-1042-2",
+        "orderRef": "A-1042",
+        "recipe": {
+          "id": "print-file",
+          "version": "1"
+        },
+        "carrierId": null,
+        "percent": 25
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/job",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "event": "progress",
+        "jobId": "A-1042-print",
+        "unitId": "A-1042-1",
+        "orderRef": "A-1042",
+        "recipe": {
+          "id": "print-file",
+          "version": "1"
+        },
+        "carrierId": null,
+        "percent": 50
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/job",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "event": "progress",
+        "jobId": "A-1042-print",
+        "unitId": "A-1042-2",
+        "orderRef": "A-1042",
+        "recipe": {
+          "id": "print-file",
+          "version": "1"
+        },
+        "carrierId": null,
+        "percent": 50
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/job",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "event": "progress",
+        "jobId": "A-1042-print",
+        "unitId": "A-1042-1",
+        "orderRef": "A-1042",
+        "recipe": {
+          "id": "print-file",
+          "version": "1"
+        },
+        "carrierId": null,
+        "percent": 75
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/job",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "event": "progress",
+        "jobId": "A-1042-print",
+        "unitId": "A-1042-2",
+        "orderRef": "A-1042",
+        "recipe": {
+          "id": "print-file",
+          "version": "1"
+        },
+        "carrierId": null,
+        "percent": 75
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/job",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "event": "arrived",
+        "jobId": "A-1042-print",
+        "unitId": "A-1042-1",
+        "orderRef": "A-1042",
+        "recipe": {
+          "id": "print-file",
+          "version": "1"
+        },
+        "carrierId": null,
+        "peer": null
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/job",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "event": "arrived",
+        "jobId": "A-1042-print",
+        "unitId": "A-1042-2",
+        "orderRef": "A-1042",
+        "recipe": {
+          "id": "print-file",
+          "version": "1"
+        },
+        "carrierId": null,
+        "peer": null
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/snapshot",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "bootId": "<uuid>",
+        "software": "1.0.0",
+        "mode": "idle",
+        "enabled": true,
+        "recipe": null,
+        "jobs": [],
+        "alarms": [],
+        "cycles": 2
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/presence",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "online": false,
+        "sessionId": "<uuid>",
+        "reason": "graceful"
+      }
+    }
+  }
+]

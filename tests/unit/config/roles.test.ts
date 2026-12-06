@@ -42,7 +42,7 @@ describe('roles', () => {
   });
 
   it('charts the floor as one sequence from printing to the packages', () => {
-    const sequence = [...NEED_ROLES, ROLE.PACKAGE];
+    const sequence = [ROLE.PRINTING, ROLE.HARVESTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.PACKAGE];
     sequence.forEach((name, i) => {
       const entry = roleOf(name);
       expect(entry.ops_visible).toBe(true);
@@ -51,6 +51,7 @@ describe('roles', () => {
       expect(entry.target_per_hour).toBeGreaterThan(0);
       expect(entry.priority_threshold_minutes).toBe(entry.sla_minutes);
     });
+    expect(sequence.map((name) => roleOf(name).title)).toEqual(['Printing', 'Harvesting', 'Edging', 'Mounting', 'Inspecting', 'Packaging']);
     expect(roleOf(ROLE.PRINTING).ops_home_default).toBe(true);
   });
 

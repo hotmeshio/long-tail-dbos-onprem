@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { floorFleets, oneMachine, parseCount, parseOrders, parsePrinterAlarms } from '../../../mock/main';
+import { floorFleets, oneMachine, parseCount, parseOrders, parsePrinterAlarms, spoolOf } from '../../../mock/main';
 import { FLEET } from '../../../src/modules/constants';
 
 const fleets = floorFleets('site-9');
@@ -50,6 +50,17 @@ describe('parseCount', () => {
   it('throws on a negative or fractional count', () => {
     expect(() => parseCount('GANTRY_REFUSES', '-1')).toThrow('GANTRY_REFUSES must be a whole number of 0 or more, got "-1"');
     expect(() => parseCount('GANTRY_REFUSES', '1.5')).toThrow('got "1.5"');
+  });
+});
+
+describe('spoolOf', () => {
+  it('starts each printer one print further into its spool', () => {
+    expect([0, 1, 2, 3].map((index) => spoolOf(3, index).spoolLeft)).toEqual([3, 2, 1, 3]);
+    expect(spoolOf(3, 1)).toEqual({ spoolPrints: 3, spoolLeft: 2 });
+  });
+
+  it('sets no spool for a count of zero', () => {
+    expect(spoolOf(0, 2)).toEqual({});
   });
 });
 

@@ -6,6 +6,7 @@ import { signIn } from '../lib/floor-client';
 import { log } from '../lib/logger';
 import { loadConfig } from '../modules/config';
 import { LOG_EVENTS, type FleetId } from '../modules/constants';
+import type { FleetRegistry } from '../services/retire-stale';
 
 const NOT_FOUND = 404;
 
@@ -69,4 +70,18 @@ export async function addMachine(fleetId: FleetId, machine: MachineDef): Promise
   }
   log(LOG_EVENTS.MACHINE_PROVISIONED, { siteId, fleetId, machineId: machine.machineId });
   return provisioned;
+}
+
+/** The site's fleets as the registry holds them, and the retiring of one. */
+export function fleetRegistry(): FleetRegistry {
+  const config = loadConfig();
+  const siteId = config.siteId;
+  const baseUrl = `http://127.0.0.1:${config.port}`;
+  return {
+    listFleetIds: async () => (await Machines.listLines({ site: siteId })).lines.map((line) => line.lineId),
+    retireFleet: async (fleetId) => {
+      const token = await adminToken(baseUrl);
+      await requestApi(baseUrl, { method: 'DELETE', path: `/api/machines/lines/${siteId}/${fleetId}`, token });
+    },
+  };
 }

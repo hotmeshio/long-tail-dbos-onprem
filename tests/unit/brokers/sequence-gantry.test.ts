@@ -60,10 +60,16 @@ describe('sequenceGantry', () => {
       need: { id: 'stop-3', holdMinutes: GANTRY_HOLD_MINUTES, metadata: { gantry: 'GAN-001' } },
       offer: {
         signalKey: 'twin-gantry-01',
-        payload: { needId: 'stop-3', serialNumber: 'PRN-003', machineId: 'p1s-03', position: 3, kind: STOP_KIND.HARVEST, reload: true, plateSerial: 'PLT-9' },
+        payload: { needId: 'stop-3', serialNumber: 'PRN-003', machineId: 'p1s-03', position: 3, kind: STOP_KIND.HARVEST, reload: true, plateSerial: 'PLT-9', orderId: null },
       },
       assignee: 'bot-gantry',
     });
+  });
+
+  it('names the order whose plate the gantry harvests', async () => {
+    const { ctx, escalations } = floor([gantry()], [stop(3, STOP_KIND.HARVEST, { orderId: 'A-1042' })]);
+    await sequenceGantry(ctx);
+    expect(escalations.bind.mock.calls[0][0]).toMatchObject({ offer: { payload: { orderId: 'A-1042' } } });
   });
 
   it('sends a plate stop with no reload and no plate aboard', async () => {

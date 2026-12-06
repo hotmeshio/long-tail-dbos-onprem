@@ -1,0 +1,213 @@
+[
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/stations/edge-01/presence",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "stations",
+        "machine": "edge-01"
+      },
+      "body": {
+        "online": true,
+        "software": "1.4.0",
+        "sessionId": "<uuid>"
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/stations/edge-01/snapshot",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "stations",
+        "machine": "edge-01"
+      },
+      "body": {
+        "bootId": "<uuid>",
+        "software": "1.4.0",
+        "mode": "idle",
+        "enabled": true,
+        "recipe": null,
+        "jobs": [],
+        "alarms": [],
+        "cycles": 0
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/stations/edge-01/report/product_entry_scan",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "stations",
+        "machine": "edge-01"
+      },
+      "body": {
+        "ref": "<uuid>",
+        "carrier_id": "PL-0001",
+        "scan_status": "READ"
+      }
+    }
+  },
+  {
+    "direction": "to machine",
+    "topic": "line/v1/site-1/stations/edge-01/cmd",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "stations",
+        "machine": "edge-01"
+      },
+      "body": {
+        "cmdId": "<uuid>",
+        "op": "process_job_create",
+        "args": {
+          "status": "ACCEPTED",
+          "orderId": "A-1042",
+          "units": [
+            {
+              "unitId": "A-1042"
+            }
+          ]
+        },
+        "respondingTo": "<uuid>"
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/stations/edge-01/report/process_job_create_ack",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "stations",
+        "machine": "edge-01"
+      },
+      "body": {
+        "ref": "<uuid>",
+        "carrier_id": "PL-0001",
+        "status": "ACCEPTED"
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/stations/edge-01/report/process_start",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "stations",
+        "machine": "edge-01"
+      },
+      "body": {
+        "ref": "<uuid>",
+        "carrier_id": "PL-0001",
+        "order_id": "A-1042"
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/stations/edge-01/report/process_end",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "stations",
+        "machine": "edge-01"
+      },
+      "body": {
+        "ref": "<uuid>",
+        "carrier_id": "PL-0001",
+        "order_id": "A-1042",
+        "outcome": "PASS",
+        "fail_reason_code": null
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/stations/edge-01/snapshot",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "stations",
+        "machine": "edge-01"
+      },
+      "body": {
+        "bootId": "<uuid>",
+        "software": "1.4.0",
+        "mode": "idle",
+        "enabled": true,
+        "recipe": null,
+        "jobs": [],
+        "alarms": [],
+        "cycles": 1
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/stations/edge-01/report/product_exit",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "stations",
+        "machine": "edge-01"
+      },
+      "body": {
+        "ref": "<uuid>",
+        "carrier_id": "PL-0001",
+        "order_id": "A-1042"
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/stations/edge-01/presence",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "stations",
+        "machine": "edge-01"
+      },
+      "body": {
+        "online": false,
+        "sessionId": "<uuid>",
+        "reason": "graceful"
+      }
+    }
+  }
+]

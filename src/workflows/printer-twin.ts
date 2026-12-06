@@ -9,7 +9,7 @@ import {
 } from '../modules/constants';
 import type { NeedResolution } from './order-states';
 import { nextPrinterState, type PrintJob, type PrinterState, type PrinterTwinState, type PrinterWake } from './printer-states';
-import { ALARM, ALARM_ITEM, OFFLINE, wakeKind, type WatchWake } from './twin-watch';
+import { ALARM, ALARM_ITEM, OFFLINE, latestAlarm, wakeKind, type WatchWake } from './twin-watch';
 
 const { resolveNeedAs, stamp } = proxySteps(needActivities);
 
@@ -32,6 +32,8 @@ export interface PrinterTwinInput {
   state?: PrinterState;
   plateSerial?: string | null;
   job?: PrintJob | null;
+  orderId?: string | null;
+  code?: string | null;
 }
 
 interface Receipt {
@@ -89,7 +91,7 @@ async function awaitOrder(key: string, input: PrinterTwinInput, twin: PrinterTwi
   const kind = wakeKind(wake);
   if (kind === 'cancelled') return { kind: 'stop' };
   if (kind === 'timeout' || !wake) return { kind: 'again' };
-  if (kind !== 'bound') return { kind: 'trouble' };
+  if (kind !== 'bound') return { kind: 'trouble', code: latestAlarm(wake).code ?? kind };
   const { needId, orderId, gcodeUrl, sha256, attempt } = wake;
   if (!needId || !orderId || !gcodeUrl || !sha256) return { kind: 'again' };
   return { kind: 'bound', job: { needId, orderId, gcodeUrl, sha256, attempt: attempt ?? 1 } };
@@ -131,12 +133,12 @@ async function awaitPrint(key: string, input: PrinterTwinInput, twin: PrinterTwi
   });
   if (receipt === null) return { kind: 'stop' };
   const timedOut = wakeKind(receipt) === 'timeout' || !receipt;
-  const code = timedOut ? 'print-timeout' : receipt.errorCode;
-  const ok = !code && receipt && receipt.received !== false;
+  const ok = !timedOut && !receipt.errorCode && receipt.received !== false;
+  const code = ok ? null : timedOut ? 'print-timeout' : latestAlarm(receipt).code ?? receipt.errorCode ?? 'print-failed';
   await resolveNeedAs(input.botExternalId, needId, ok
     ? { outcome: OUTCOME.DONE, plateSerial: twin.plateSerial, serialNumber: input.serialNumber }
-    : { outcome: OUTCOME.FAILED, code: code ?? 'print-failed', serialNumber: input.serialNumber });
-  return { kind: 'printed', ok: Boolean(ok) };
+    : { outcome: OUTCOME.FAILED, code, serialNumber: input.serialNumber });
+  return { kind: 'printed', ok, code };
 }
 
 /** A finished print waits on its plate for the gantry, which leaves a blank plate behind. */
@@ -146,10 +148,13 @@ async function awaitHarvest(key: string, input: PrinterTwinInput, twin: PrinterT
     role: ROLE.HARVESTING,
     type: ROW_TYPE.NEED,
     subtype: STOP_KIND.HARVEST,
-    description: `Printer ${input.serialNumber} holds a finished plate.`,
+    description: twin.orderId
+      ? `Printer ${input.serialNumber} holds the finished plate of order ${twin.orderId}.`
+      : `Printer ${input.serialNumber} holds a finished plate.`,
     priority: 2,
     metadata: {
       ...facetsOf(input),
+      ...(twin.orderId ? { orderId: twin.orderId } : {}),
       plateSerial: twin.plateSerial,
       completedAt,
       reload: true,
@@ -170,9 +175,15 @@ async function awaitService(key: string, input: PrinterTwinInput, twin: PrinterT
     role: ROLE.PRINT_SERVICING,
     type: ROW_TYPE.SERVICE,
     subtype: PRINTER_STATE.SERVICING,
-    description: `Printer ${input.serialNumber} needs service.`,
+    description: twin.code ? `Printer ${input.serialNumber} needs service: ${twin.code}.` : `Printer ${input.serialNumber} needs service.`,
     priority: 2,
-    metadata: { ...facetsOf(input), plateSerial: twin.plateSerial, machineState: PRINTER_STATE.SERVICING },
+    metadata: {
+      ...facetsOf(input),
+      ...(twin.orderId ? { orderId: twin.orderId } : {}),
+      ...(twin.code ? { code: twin.code } : {}),
+      plateSerial: twin.plateSerial,
+      machineState: PRINTER_STATE.SERVICING,
+    },
     signalKey: key,
     timeout: SERVICE_TIMEOUT,
   });
@@ -200,6 +211,8 @@ export async function printerTwin(input: PrinterTwinInput): Promise<{ machineId:
     state: input.state ?? PRINTER_STATE.PLATING,
     plateSerial: input.plateSerial ?? null,
     job: input.job ?? null,
+    orderId: input.orderId ?? null,
+    code: input.code ?? null,
   };
   for (let n = 1; n <= STATES_PER_RUN; n++) {
     const wake = await WAITS[twin.state](`${id}-${n}-${twin.state}`, input, twin);

@@ -4,7 +4,7 @@ import { GANTRY_STATE, STOP_KIND } from '../../../src/modules/constants';
 import { nextGantryState, type GantryStopJob, type GantryTwinState } from '../../../src/workflows/gantry-states';
 
 const { WAITING, WORKING, SERVICING } = GANTRY_STATE;
-const STOP: GantryStopJob = { needId: 'stop-3', serialNumber: 'PRN-003', machineId: 'p1s-03', position: 3, kind: STOP_KIND.HARVEST, reload: true, plateSerial: 'PLT-7' };
+const STOP: GantryStopJob = { needId: 'stop-3', serialNumber: 'PRN-003', machineId: 'p1s-03', position: 3, kind: STOP_KIND.HARVEST, reload: true, plateSerial: 'PLT-7', orderId: 'A-1042' };
 const twin = (state: GantryTwinState['state'], overrides: Partial<GantryTwinState> = {}): GantryTwinState =>
   ({ state, position: 1, stop: null, ...overrides });
 

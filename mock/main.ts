@@ -19,6 +19,7 @@ const STATION_SECONDS = 'STATION_SECONDS';
 /** What the environment tells the mock machines to do wrong. */
 export interface Mischief {
   printerAlarms: Record<string, PrinterAlarm>;
+  spoolPrints: number;
   gantryRefuses: number;
   stationFails: Record<string, string[]>;
   stationPauses: Record<string, string[]>;
@@ -71,6 +72,15 @@ export function parseCount(name: string, raw: string | undefined): number {
   return count;
 }
 
+/**
+ * `SPOOL_PRINTS=8` gives every printer a spool that lasts that many prints.
+ * Each printer starts one print further into its spool than the one before it,
+ * so the fleet runs out one printer at a time. Zero is an endless spool.
+ */
+export function spoolOf(spoolPrints: number, index: number): { spoolPrints?: number; spoolLeft?: number } {
+  return spoolPrints ? { spoolPrints, spoolLeft: spoolPrints - (index % spoolPrints) } : {};
+}
+
 /** The tutorial floor's machines, one fleet per fleet id. */
 export function floorFleets(siteId: string): FleetDef[] {
   const fleets = new Map<string, FleetDef>();
@@ -104,7 +114,7 @@ export function oneMachine(argv: string[], fleets: FleetDef[]): FleetDef | null 
 }
 
 function machinesOf(fleet: FleetDef, url: string, floor: Floor, mischief: Mischief): MockMachine[] {
-  return fleet.machines.map((def) => {
+  return fleet.machines.map((def, index) => {
     const id = def.machineId;
     const settings: MachineSettings = {
       topicRoot: process.env.MACHINE_TOPIC_ROOT || DEFAULTS.TOPIC_ROOT,
@@ -112,7 +122,7 @@ function machinesOf(fleet: FleetDef, url: string, floor: Floor, mischief: Mischi
       heartbeats: true,
     };
     const link = new Machines.MqttMachineLink({ url, protocolVersion: MQTT_VERSION });
-    if (def.process === PROCESS.PRINT) return new MockPrinter(def, fleet, link, { ...settings, alarm: mischief.printerAlarms[id] });
+    if (def.process === PROCESS.PRINT) return new MockPrinter(def, fleet, link, { ...settings, alarm: mischief.printerAlarms[id], ...spoolOf(mischief.spoolPrints, index) });
     if (def.process === PROCESS.MOVE) return new MockGantry(def, fleet, link, { ...settings, refuses: mischief.gantryRefuses }, floor);
     const orders = { failOrders: mischief.stationFails[id], pauseOrders: mischief.stationPauses[id], faultOrders: mischief.stationFaults[id] };
     return new MockStation(def, fleet, link, { ...settings, ...orders }, floor);
@@ -123,6 +133,7 @@ async function main(): Promise<void> {
   const url = required('MACHINE_MQTT_URL');
   const mischief: Mischief = {
     printerAlarms: parsePrinterAlarms(process.env.PRINTER_ALARMS),
+    spoolPrints: parseCount('SPOOL_PRINTS', process.env.SPOOL_PRINTS),
     gantryRefuses: parseCount('GANTRY_REFUSES', process.env.GANTRY_REFUSES),
     stationFails: parseOrders('STATION_FAILS', process.env.STATION_FAILS),
     stationPauses: parseOrders('STATION_PAUSES', process.env.STATION_PAUSES),

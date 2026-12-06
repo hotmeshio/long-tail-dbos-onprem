@@ -5,6 +5,7 @@ import { dbosProvider } from '@hotmeshio/long-tail-dbos/provider';
 
 import { brokers, configureIntake } from './brokers';
 import { seedPeople } from './config/people';
+import { roleRegistry } from './config/role-registry';
 import { roles } from './config/roles';
 import { scanSchemes } from './config/scan-schemes';
 import { search } from './config/search';
@@ -13,8 +14,10 @@ import { workflowConnection } from './config/workflow-bot';
 import { HttpCloudClient, configureCloud } from './lib/cloud-client';
 import { log } from './lib/logger';
 import { dbosSystemDatabaseUrl, loadConfig } from './modules/config';
-import { FLEET, LOG_EVENTS } from './modules/constants';
+import { fleetRegistry } from './activities/fleet';
+import { FLEET, LOG_EVENTS, PLATFORM_ROLES } from './modules/constants';
 import { floorMachines, provisionFloor } from './services/provision-floor';
+import { retireStaleFleets, retireStaleRoles } from './services/retire-stale';
 import { startAssetServer } from './services/asset-server';
 import { gantryCodec } from './fleets/gantry-codec';
 import { stationCodec } from './fleets/station-codec';
@@ -88,6 +91,8 @@ async function main(): Promise<void> {
 
   // 7. The floor's machines, each with its twin, before any order moves
   if (config.floor) {
+    log(LOG_EVENTS.FLEETS_RETIRED, { fleets: await retireStaleFleets(Object.values(FLEET), fleetRegistry()) });
+    log(LOG_EVENTS.ROLES_RETIRED, { ...await retireStaleRoles([...PLATFORM_ROLES, ...roles.map((entry) => entry.role)], roleRegistry) });
     const machines = await provisionFloor(floorMachines(config.floor), provisionMachineWorkflow);
     log(LOG_EVENTS.FLOOR_PROVISIONED, { floor: config.floor, machines });
   }

@@ -12,6 +12,7 @@ export interface GantryStopJob {
   kind: StopKind;
   reload: boolean;
   plateSerial: string | null;
+  orderId: string | null;
 }
 
 export interface GantryTwinState {
