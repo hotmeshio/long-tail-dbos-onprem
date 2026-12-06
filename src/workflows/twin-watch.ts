@@ -1,9 +1,11 @@
-import { TRIGGER } from '../modules/constants';
+import { MACHINE_OFFLINE_GRACE, TRIGGER } from '../modules/constants';
 
 export const OFFLINE = { is: { presence: 'offline' as const } };
 export const ONLINE = { is: { presence: 'online' as const } };
 export const ALARM = { is: { alarm: 'raised' as const } };
 export const ALARM_CLEARED = { is: { alarm: 'none' as const } };
+/** A machine that went offline is back, or its grace period has run out. */
+export const RECONNECT = { any: [ONLINE, { after: process.env.MACHINE_OFFLINE_GRACE || MACHINE_OFFLINE_GRACE }] };
 export const ALARM_ITEM = { key: 'alarm:{alarmId}:{state}:{raisedAt}', keep: ['code', 'level', 'text', 'state'] };
 export const PRESENCE_ITEM = { key: 'presence:{state}:{at}' };
 
@@ -16,7 +18,7 @@ export interface WatchWake {
   $accumulated?: Array<{ payload?: Record<string, unknown> } & Record<string, unknown>>;
 }
 
-export type WakeKind = 'cancelled' | 'timeout' | 'alarm' | 'offline' | 'online' | 'cleared' | 'bound' | 'other';
+export type WakeKind = 'cancelled' | 'timeout' | 'alarm' | 'offline' | 'online' | 'elapsed' | 'cleared' | 'bound' | 'other';
 
 const has = (matched: string | undefined, text: string) => Boolean(matched?.includes(text));
 
@@ -30,6 +32,7 @@ export function wakeKind(wake: WatchWake | null | false): WakeKind {
   if (has(wake.matched, 'alarm')) return 'alarm';
   if (has(wake.matched, 'presence=offline')) return 'offline';
   if (has(wake.matched, 'presence=online')) return 'online';
+  if (has(wake.matched, 'after:')) return 'elapsed';
   return 'other';
 }
 

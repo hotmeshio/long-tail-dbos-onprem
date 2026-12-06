@@ -5,11 +5,11 @@ import { conditional } from '@hotmeshio/long-tail-dbos';
 import * as needActivities from '../activities/needs';
 import { proxySteps } from '../lib/durable';
 import {
-  OUTCOME, PRINTER_STATE, PROCESS, ROLE, ROW_TYPE, STOP_KIND, WAIT_TIMEOUT, WORKFLOW, twinWorkflowId,
+  OFFLINE_CODE, OUTCOME, PRINTER_STATE, PROCESS, ROLE, ROW_TYPE, STOP_KIND, WAIT_TIMEOUT, WORKFLOW, twinWorkflowId,
 } from '../modules/constants';
 import type { NeedResolution } from './order-states';
 import { nextPrinterState, type PrintJob, type PrinterState, type PrinterTwinState, type PrinterWake } from './printer-states';
-import { ALARM, ALARM_ITEM, OFFLINE, latestAlarm, wakeKind, type WatchWake } from './twin-watch';
+import { ALARM, ALARM_ITEM, OFFLINE, PRESENCE_ITEM, RECONNECT, latestAlarm, wakeKind, type WatchWake } from './twin-watch';
 
 const { resolveNeedAs, stamp } = proxySteps(needActivities);
 
@@ -91,10 +91,30 @@ async function awaitOrder(key: string, input: PrinterTwinInput, twin: PrinterTwi
   const kind = wakeKind(wake);
   if (kind === 'cancelled') return { kind: 'stop' };
   if (kind === 'timeout' || !wake) return { kind: 'again' };
+  if (kind === 'offline') return { kind: 'offline' };
   if (kind !== 'bound') return { kind: 'trouble', code: latestAlarm(wake).code ?? kind };
   const { needId, orderId, gcodeUrl, sha256, attempt } = wake;
   if (!needId || !orderId || !gcodeUrl || !sha256) return { kind: 'again' };
   return { kind: 'bound', job: { needId, orderId, gcodeUrl, sha256, attempt: attempt ?? 1 } };
+}
+
+/** A printer that went offline keeps its plate and waits to be seen again, for as long as the grace period. */
+async function awaitReconnect(key: string, input: PrinterTwinInput, twin: PrinterTwinState): Promise<PrinterWake> {
+  const target = Machines.targetOf({ siteId: input.siteId, fleetId: input.fleetId, machineId: input.machineId, role: ROLE.PRINTERS });
+  const row = Machines.machineWatch(target, { take: { presence: PRESENCE_ITEM }, until: RECONNECT }, `Printer ${input.serialNumber} is offline.`);
+  const wake = await conditional<WatchWake>(key, {
+    ...row,
+    subtype: PRINTER_STATE.OFFLINE,
+    metadata: { ...row.metadata, ...facetsOf(input), plateSerial: twin.plateSerial },
+    signalKey: key,
+    accumulate: {},
+    timeout: IDLE_WATCH,
+  });
+  const kind = wakeKind(wake);
+  if (kind === 'cancelled') return { kind: 'stop' };
+  if (kind === 'online') return { kind: 'online' };
+  if (kind === 'elapsed') return { kind: 'trouble', code: OFFLINE_CODE };
+  return { kind: 'again' };
 }
 
 /** Send the file to the printer, wait for the print, and resolve the order's need as the printer. */
@@ -198,6 +218,7 @@ const WAITS: Record<PrinterState, (key: string, input: PrinterTwinInput, twin: P
   [PRINTER_STATE.PRINTING]: awaitPrint,
   [PRINTER_STATE.HARVESTING]: awaitHarvest,
   [PRINTER_STATE.SERVICING]: awaitService,
+  [PRINTER_STATE.OFFLINE]: awaitReconnect,
 };
 
 /**

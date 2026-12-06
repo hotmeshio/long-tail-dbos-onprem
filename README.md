@@ -47,6 +47,7 @@ The **Brokers** page on the dashboard lists each broker with its last pass and i
 | A station faults while holding a plate | Its twin ends the need as lost and the order prints again |
 | A printer raises an alarm or runs out of filament | Its twin moves to `print-servicing` with the alarm code; a person signs the machine back |
 | The gantry cannot move | Its twin moves to `gantry-servicing`; a person works the `harvesting` and `plating` needs meanwhile |
+| A printer or the gantry drops off the network | Its twin moves to `offline`, holds its plate and takes no work; it returns to work by itself when the machine is seen again, and moves to servicing with `code: offline` after `MACHINE_OFFLINE_GRACE` (one hour) |
 | A plate reaches a station ahead of its order's need | `plateIn` asks again for twenty seconds, then answers the station |
 | The order is scrapped | The cloud hears `completed: false` with the reason |
 | The cloud is out of reach during intake | The pass is logged and the next one tries again |
@@ -60,8 +61,8 @@ Each role owns its form and list schema. The workflow bot `dbos-workflows` opens
 
 | Role | An escalation is | Ended by |
 |---|---|---|
-| `printers` | A printer's current state: `plating`, `idling`, `printing`, `harvesting` or `print-servicing` | The printing broker, the printer over MQTT, or the gantry |
-| `gantry` | The gantry's current state: `waiting`, `working` or `gantry-servicing` | The gantry broker, or the gantry over MQTT |
+| `printers` | A printer's current state: `plating`, `idling`, `printing`, `harvesting`, `print-servicing` or `offline` | The printing broker, the printer over MQTT, or the gantry |
+| `gantry` | The gantry's current state: `waiting`, `working`, `gantry-servicing` or `offline` | The gantry broker, or the gantry over MQTT |
 | `stations` | A station's current state: `running`, `servicing` or `offline` | The station over MQTT |
 | `printing` | An order that needs its frame printed | The printer that printed it |
 | `edging`, `mounting`, `inspecting` | An order whose plate waits for that station | The station that worked the plate |
@@ -96,10 +97,11 @@ A fleet is declared when its first machine is provisioned, and its gateway is th
 | Printer state | Ends when |
 |---|---|
 | `plating` | The gantry or a person sets a blank plate |
-| `idling` | The printing broker binds an order to it |
+| `idling` | The printing broker binds an order to it, or the printer goes offline |
 | `printing` | The job finishes or stops |
 | `harvesting` | The gantry or a person lifts the plate off |
 | `print-servicing` | A person signs the machine back |
+| `offline` | The printer is seen again and idles on the plate it held, or the grace period runs out and it moves to `print-servicing` |
 
 The **Machines** page reads these escalations: each machine's state, what it is working on, and its history, newest first. At start the site retires every fleet, floor role and machine account that its code no longer declares, and seats each person on the queues declared for them, so the Machines page, the Pace Board and the user list show the current floor.
 

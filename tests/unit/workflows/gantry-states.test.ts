@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { GANTRY_STATE, STOP_KIND } from '../../../src/modules/constants';
 import { nextGantryState, type GantryStopJob, type GantryTwinState } from '../../../src/workflows/gantry-states';
 
-const { WAITING, WORKING, SERVICING } = GANTRY_STATE;
+const { WAITING, WORKING, SERVICING, OFFLINE } = GANTRY_STATE;
 const STOP: GantryStopJob = { needId: 'stop-3', serialNumber: 'PRN-003', machineId: 'p1s-03', position: 3, kind: STOP_KIND.HARVEST, reload: true, plateSerial: 'PLT-7', orderId: 'A-1042' };
 const twin = (state: GantryTwinState['state'], overrides: Partial<GantryTwinState> = {}): GantryTwinState =>
-  ({ state, position: 1, stop: null, ...overrides });
+  ({ state, position: 1, stop: null, code: null, ...overrides });
 
 describe('nextGantryState', () => {
   it('ends the twin on a stop', () => {
@@ -22,7 +22,7 @@ describe('nextGantryState', () => {
     expect(nextGantryState(twin(WAITING), { kind: 'bound', stop: STOP })).toEqual(twin(WORKING, { stop: STOP }));
   });
 
-  it.each([WORKING, SERVICING])('takes no stop while %s', (state) => {
+  it.each([WORKING, SERVICING, OFFLINE])('takes no stop while %s', (state) => {
     const busy = twin(state);
     expect(nextGantryState(busy, { kind: 'bound', stop: STOP })).toBe(busy);
   });
@@ -43,7 +43,22 @@ describe('nextGantryState', () => {
     expect(nextGantryState(twin(WORKING, { stop: STOP }), { kind: 'trouble' })).toEqual(twin(SERVICING));
   });
 
-  it('waits again once serviced', () => {
-    expect(nextGantryState(twin(SERVICING, { position: 2 }), { kind: 'serviced' })).toEqual(twin(WAITING, { position: 2 }));
+  it('waits again once serviced, and forgets why it stopped', () => {
+    expect(nextGantryState(twin(SERVICING, { position: 2, code: 'offline' }), { kind: 'serviced' })).toEqual(twin(WAITING, { position: 2 }));
+  });
+
+  it('goes offline where it waits, and waits again once it is seen', () => {
+    expect(nextGantryState(twin(WAITING, { position: 2 }), { kind: 'offline' })).toEqual(twin(OFFLINE, { position: 2 }));
+    expect(nextGantryState(twin(OFFLINE, { position: 2 }), { kind: 'online' })).toEqual(twin(WAITING, { position: 2 }));
+  });
+
+  it('goes to servicing with the reason once it has stayed offline', () => {
+    expect(nextGantryState(twin(OFFLINE), { kind: 'trouble', code: 'offline' })).toEqual(twin(SERVICING, { code: 'offline' }));
+  });
+
+  it.each([WORKING, SERVICING])('keeps its state on presence news while %s', (state) => {
+    const busy = twin(state);
+    expect(nextGantryState(busy, { kind: 'offline' })).toBe(busy);
+    expect(nextGantryState(busy, { kind: 'online' })).toBe(busy);
   });
 });

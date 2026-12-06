@@ -94,6 +94,8 @@ export const PRINTER_STATE = {
   HARVESTING: 'harvesting',
   /** A person looks at it. */
   SERVICING: 'print-servicing',
+  /** Unseen on the network, inside the grace period. */
+  OFFLINE: 'offline',
 } as const;
 export type PrinterState = typeof PRINTER_STATE[keyof typeof PRINTER_STATE];
 
@@ -220,7 +222,7 @@ export type StationProcess = typeof PROCESS.EDGING | typeof PROCESS.MOUNTING | t
 
 export const ROW_TYPE = { NEED: 'need', REVIEW: 'review', SERVICE: 'machine-service' } as const;
 
-export const GANTRY_STATE = { WAITING: 'waiting', WORKING: 'working', SERVICING: 'gantry-servicing' } as const;
+export const GANTRY_STATE = { WAITING: 'waiting', WORKING: 'working', SERVICING: 'gantry-servicing', OFFLINE: 'offline' } as const;
 export type GantryState = typeof GANTRY_STATE[keyof typeof GANTRY_STATE];
 
 /** How a need ended, as the machine or person that served it says. */
@@ -250,6 +252,10 @@ export const PRINT_CLAIM_MINUTES = 10_080;
 export const STATION_CLAIM_MINUTES = 10_080;
 /** How long the gantry keeps the stop it is sent to. */
 export const GANTRY_HOLD_MINUTES = 30;
+/** How long a printer or the gantry may stay offline before a person is asked to look at it. */
+export const MACHINE_OFFLINE_GRACE = '1h';
+/** Why a machine that stayed offline went to servicing. */
+export const OFFLINE_CODE = 'offline';
 /** How often a running station's watch closes with its report. */
 export const STATION_REPORT_EVERY = '1h';
 
