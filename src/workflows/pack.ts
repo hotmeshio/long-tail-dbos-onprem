@@ -5,7 +5,7 @@ import * as binActivities from '../activities/bin';
 import type { PackPlan } from '../activities/plan';
 import { proxySteps } from '../lib/durable';
 import { ESCALATION_SUBTYPE, ESCALATION_TYPE, ROLE, binWorkflowId, packageKey } from '../modules/constants';
-import type { StageResult } from './print';
+import type { StageResult } from './order-states';
 import { rollupBinWorkflow } from './rollup-bin';
 
 const { binGeneration } = proxySteps(binActivities);

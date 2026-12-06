@@ -24,7 +24,7 @@ afterEach(async () => {
 
 describe('MockPrinter presence and snapshot', () => {
   it('takes its identity from the line', () => {
-    expect(rig.printer.ident).toEqual({ siteId: 'site-1', lineId: 'print-1', machineId: 'p1s-01', address: 'PRN-001' });
+    expect(rig.printer.ident).toEqual({ siteId: 'site-1', lineId: 'printers', machineId: 'p1s-01', address: 'PRN-001' });
   });
 
   it('connects under the client id of its identity', async () => {
@@ -49,7 +49,7 @@ describe('MockPrinter presence and snapshot', () => {
     await rig.printer.start();
     await rig.settle();
     expect(rig.heard.length).toBeGreaterThan(0);
-    for (const msg of rig.heard) expect(msg.source).toEqual({ site: 'site-1', line: 'print-1', machine: 'PRN-001', station: 'p1s-01' });
+    for (const msg of rig.heard) expect(msg.source).toEqual({ site: 'site-1', line: 'printers', machine: 'PRN-001', station: 'p1s-01' });
   });
 
   it('logs that it is online with a named event', async () => {

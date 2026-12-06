@@ -1,6 +1,6 @@
 import { Machines, type LTRoleConfig } from '@hotmeshio/long-tail';
 
-import { ROLE, SHIP_VIA } from '../modules/constants';
+import { ORDER_STEP, OUTCOME, ROLE, SHIP_VIA } from '../modules/constants';
 
 const ENTITY = { FACET: 'serialNumber', BY_SUBTYPE: 'subtype', BY_ROLE: 'role' } as const;
 const ORDER = { entity_facet: 'orderId', entity_state_source: ENTITY.BY_ROLE } as const;
@@ -15,28 +15,103 @@ const step = (after: string | null, slaMinutes: number, perHour: number, workers
   priority_threshold_minutes: slaMinutes,
 });
 
-export const UNLOAD_FORM = {
-  title: 'Unload the frame',
-  required: ['unitsGood', 'unitsScrap'],
-  'x-lt-order': ['serialNumber', 'orderId', 'jobId', 'unitsGood', 'unitsScrap', 'note'],
+const OUTCOMES = [
+  { value: OUTCOME.DONE, label: 'Done' },
+  { value: OUTCOME.FAILED, label: 'Failed' },
+];
+
+/** What closes an order's need at a station or a printer: a machine sends it, and a person may. */
+export const NEED_FORM = {
+  title: 'Close this step',
+  required: ['outcome'],
+  'x-lt-order': ['orderId', 'plateSerial', 'outcome', 'reason'],
   properties: {
-    serialNumber: { type: 'string', title: 'Printer', readOnly: true },
     orderId: { type: 'string', title: 'Order', readOnly: true },
-    jobId: { type: 'string', title: 'Job', readOnly: true },
-    unitsGood: { type: 'integer', title: 'Good parts', minimum: 0 },
-    unitsScrap: { type: 'integer', title: 'Scrapped parts', minimum: 0 },
+    plateSerial: { type: 'string', title: 'Plate' },
+    outcome: { type: 'string', title: 'Outcome', 'x-lt-options': OUTCOMES },
+    reason: { type: 'string', title: 'Reason' },
+  },
+};
+
+export const NEED_LIST = {
+  'x-lt-layout': 'facet-table',
+  'x-lt-columns': [
+    { label: 'Order', value: '{{metadata.orderId}}', priority: 1 },
+    { label: 'Plate', value: '{{metadata.plateSerial}}', priority: 1 },
+    { label: 'Attempt', value: '{{metadata.attempt}}', priority: 2 },
+    { label: 'Machine', value: '{{metadata.serialNumber}}', priority: 1 },
+    { label: 'Held by', value: '{{escalation.assigned_to}}', format: 'user', priority: 2 },
+    { label: 'Waiting', value: '{{escalation.created_at}}', format: 'age' },
+  ],
+};
+
+/** What a person decides for an order that stopped. */
+export const REVIEW_FORM = {
+  title: 'Decide the next step',
+  required: ['next'],
+  'x-lt-order': ['orderId', 'stoppedAt', 'reason', 'next', 'note'],
+  properties: {
+    orderId: { type: 'string', title: 'Order', readOnly: true },
+    stoppedAt: { type: 'string', title: 'Stopped at', readOnly: true },
+    reason: { type: 'string', title: 'Reason', readOnly: true },
+    next: {
+      type: 'string',
+      title: 'Next step',
+      'x-lt-options': [
+        { value: ORDER_STEP.PRINTING, label: 'Print it again' },
+        { value: ORDER_STEP.EDGING, label: 'Back to edging' },
+        { value: ORDER_STEP.MOUNTING, label: 'Back to mounting' },
+        { value: ORDER_STEP.INSPECTING, label: 'Back to inspecting' },
+        { value: ORDER_STEP.PACK, label: 'Pack it' },
+        { value: ORDER_STEP.SCRAP, label: 'Scrap it' },
+      ],
+    },
     note: { type: 'string', format: 'textarea', title: 'Note' },
   },
 };
 
-export const UNLOAD_LIST = {
+/** What the gantry sends when it finishes a stop, and what a person signs when they do it by hand. */
+export const STOP_FORM = {
+  title: 'Close this stop',
+  'x-lt-order': ['serialNumber', 'position', 'outcome', 'plateSerial'],
+  properties: {
+    serialNumber: { type: 'string', title: 'Printer', readOnly: true },
+    position: { type: 'integer', title: 'Position', readOnly: true },
+    outcome: { type: 'string', title: 'Outcome', 'x-lt-options': OUTCOMES },
+    plateSerial: { type: 'string', title: 'Plate now on the bed', description: 'Scan the blank plate you set on the printer' },
+  },
+};
+
+export const STOP_LIST = {
   'x-lt-layout': 'facet-table',
   'x-lt-columns': [
     { label: 'Printer', value: '{{metadata.serialNumber}}', priority: 1 },
-    { label: 'Model', value: '{{metadata.model}}', priority: 2 },
-    { label: 'Order', value: '{{metadata.orderId}}', priority: 1 },
-    { label: 'Job', value: '{{metadata.jobId}}', priority: 2 },
+    { label: 'Position', value: '{{metadata.position}}', priority: 1 },
+    { label: 'Plate', value: '{{metadata.plateSerial}}', priority: 2 },
+    { label: 'Held by', value: '{{escalation.assigned_to}}', format: 'user', priority: 2 },
     { label: 'Waiting', value: '{{escalation.created_at}}', format: 'age' },
+  ],
+};
+
+/** What a person signs when a machine is serviced. */
+export const SERVICE_FORM = {
+  title: 'Sign the machine back',
+  'x-lt-order': ['serialNumber', 'plateSerial', 'note'],
+  properties: {
+    serialNumber: { type: 'string', title: 'Machine', readOnly: true },
+    plateSerial: { type: 'string', title: 'Plate on the bed', description: 'Leave empty when the bed is bare' },
+    note: { type: 'string', format: 'textarea', title: 'Note' },
+  },
+};
+
+export const MACHINE_LIST = {
+  'x-lt-layout': 'facet-table',
+  'x-lt-columns': [
+    { label: 'Machine', value: '{{metadata.serialNumber}}', priority: 1 },
+    { label: 'State', value: '{{escalation.subtype}}', priority: 1 },
+    { label: 'Order', value: '{{metadata.orderId}}', priority: 2 },
+    { label: 'Plate', value: '{{metadata.plateSerial}}', priority: 2 },
+    { label: 'Since', value: '{{escalation.created_at}}', format: 'age' },
   ],
 };
 
@@ -93,114 +168,54 @@ export const BIN_LIST = {
   ],
 };
 
-export const HANDOFF_LIST = {
-  'x-lt-layout': 'facet-table',
-  'x-lt-columns': [
-    { label: 'Order', value: '{{metadata.orderId}}', priority: 1 },
-    { label: 'From', value: '{{metadata.fromMachine}}', priority: 1 },
-    { label: 'To', value: '{{metadata.toMachine}}', priority: 2 },
-    { label: 'Recipe', value: '{{metadata.recipeId}}', priority: 2 },
-    { label: 'Received by', value: '{{escalation.assigned_to}}', format: 'user', priority: 2 },
-    { label: 'Handed off', value: '{{escalation.created_at}}', format: 'age' },
-  ],
-};
-
 const waiting = (label: string, role: string) => ({
   label,
   url: `/escalations/available?role=${role}&view=table&layout=compact`,
   badge: true,
 });
 
-const printRoles: LTRoleConfig[] = [
+const MACHINE = { entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_SUBTYPE } as const;
+const NEED = { form_schema: NEED_FORM, list_schema: NEED_LIST, ...ORDER } as const;
+
+/** The machines' own roles: each twin's current state, and what is sent to the machine. */
+const machineRoles: LTRoleConfig[] = [
+  { role: ROLE.PRINTERS, title: 'Printers', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: MACHINE_LIST, ...MACHINE },
+  { role: ROLE.GANTRY, title: 'Gantry', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: MACHINE_LIST, ...MACHINE },
+  { role: ROLE.STATIONS, title: 'Stations', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: MACHINE_LIST, ...MACHINE },
+];
+
+/** What an order needs, one queue per step. */
+const orderRoles: LTRoleConfig[] = [
+  { role: ROLE.PRINTING, title: 'Printing', ...NEED, ops_home_default: true, ...step(null, 45, 4, 3) },
+  { role: ROLE.EDGING, title: 'Edging', ...NEED, ...step(ROLE.PRINTING, 10, 30) },
+  { role: ROLE.MOUNTING, title: 'Mounting', ...NEED, ...step(ROLE.EDGING, 10, 30) },
+  { role: ROLE.INSPECTING, title: 'Inspecting', ...NEED, ...step(ROLE.MOUNTING, 10, 30) },
   {
-    role: ROLE.PRINTER_FLEET,
-    title: 'Printer fleet',
-    form_schema: Machines.HANDOFF_FORM_SCHEMA,
-    entity_facet: ENTITY.FACET,
-    entity_state_source: ENTITY.BY_SUBTYPE,
-    ops_home_default: true,
-    ...step(null, 45, 4),
-  },
-  {
-    role: ROLE.PRINT_UNLOAD,
-    title: 'Unload',
-    form_schema: UNLOAD_FORM,
-    list_schema: UNLOAD_LIST,
-    entity_facet: ENTITY.FACET,
-    entity_state_source: ENTITY.BY_ROLE,
-    ...step(ROLE.PRINTER_FLEET, 30, 12),
-  },
-  {
-    role: ROLE.PRINT_SERVICING,
-    title: 'Servicing',
-    form_schema: Machines.OPERATOR_FORM_SCHEMA,
+    role: ROLE.REVIEWING,
+    title: 'Reviewing',
+    form_schema: REVIEW_FORM,
     enforce_schema: true,
-    entity_facet: ENTITY.FACET,
-    entity_state_source: ENTITY.BY_ROLE,
-  },
-];
-
-/** What a person signs when a printer is serviced and ready for a plate. */
-export const SERVICE_FORM = {
-  type: 'object',
-  required: ['serviced'],
-  properties: {
-    serviced: { type: 'boolean', title: 'Serviced', description: 'The nozzle is clean and the bed is ready for a plate' },
-    note: { type: 'string', title: 'Note', description: 'Anything the next person should know about this printer' },
-  },
-};
-
-const cellRoles: LTRoleConfig[] = [
-  { role: ROLE.GANTRY, title: 'Gantry', form_schema: Machines.HANDOFF_FORM_SCHEMA },
-  {
-    role: ROLE.PRINTER_SERVICE,
-    title: 'Printer service',
-    form_schema: SERVICE_FORM,
-    entity_facet: ENTITY.FACET,
-    entity_state_source: ENTITY.BY_ROLE,
-  },
-  { role: ROLE.GLUER, title: 'Gluers', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: HANDOFF_LIST, ...ORDER, ...step(ROLE.PRINTER_FLEET, 15, 20) },
-  { role: ROLE.TRIMMER, title: 'Trimmers', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: HANDOFF_LIST, ...ORDER, ...step(ROLE.GLUER, 15, 20) },
-];
-
-const lensRoles: LTRoleConfig[] = [
-  { role: ROLE.EDGE_CELL, title: 'Edger', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: HANDOFF_LIST, ...ORDER, ...step(ROLE.TRIMMER, 10, 30) },
-  { role: ROLE.MOUNT_CELL, title: 'Mounting press', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: HANDOFF_LIST, ...ORDER, ...step(ROLE.EDGE_CELL, 10, 30) },
-  { role: ROLE.INSPECT_CELL, title: 'Inspection camera', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: HANDOFF_LIST, ...ORDER, ...step(ROLE.MOUNT_CELL, 10, 30) },
-  { role: ROLE.HAND_MOUNT, title: 'Hand mount', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: HANDOFF_LIST, ...ORDER },
-  {
-    role: ROLE.FITTER,
-    title: 'Fitters',
-    form_schema: Machines.HANDOFF_FORM_SCHEMA,
-    list_schema: HANDOFF_LIST,
-    properties: { kiosk: true },
     ...ORDER,
-    ...step(ROLE.INSPECT_CELL, 20, 20, 2),
-    upstream_roles: [ROLE.HAND_MOUNT],
-  },
-  {
-    role: ROLE.LINE_OPERATOR,
-    title: 'Line operator',
-    form_schema: Machines.OPERATOR_FORM_SCHEMA,
-    enforce_schema: true,
     portals: [
       {
-        key: 'line-1',
-        label: 'Lens line 1',
-        counts: [
-          { label: 'Decisions', url: `/escalations/available?role=${ROLE.LINE_OPERATOR}`, blurb: 'Stopped units, alarms, dark machines' },
-        ],
+        key: 'floor',
+        label: 'The floor',
+        counts: [{ label: 'Decisions', url: `/escalations/available?role=${ROLE.REVIEWING}`, blurb: 'Orders that stopped' }],
         rows: [
-          [
-            waiting('Waiting at the edger', ROLE.EDGE_CELL),
-            waiting('Waiting at the press', ROLE.MOUNT_CELL),
-            waiting('Waiting at the camera', ROLE.INSPECT_CELL),
-          ],
-          [waiting('Waiting at fitting', ROLE.FITTER)],
+          [waiting('Waiting to print', ROLE.PRINTING), waiting('Waiting at edging', ROLE.EDGING)],
+          [waiting('Waiting at mounting', ROLE.MOUNTING), waiting('Waiting at inspecting', ROLE.INSPECTING)],
         ],
       },
     ],
   },
+];
+
+/** What a printer or the gantry needs. */
+const cellRoles: LTRoleConfig[] = [
+  { role: ROLE.PLATING, title: 'Plating', form_schema: STOP_FORM, list_schema: STOP_LIST, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
+  { role: ROLE.HARVESTING, title: 'Harvesting', form_schema: STOP_FORM, list_schema: STOP_LIST, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
+  { role: ROLE.PRINT_SERVICING, title: 'Print servicing', form_schema: SERVICE_FORM, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
+  { role: ROLE.GANTRY_SERVICING, title: 'Gantry servicing', form_schema: SERVICE_FORM, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
 ];
 
 const packRoles: LTRoleConfig[] = [
@@ -211,21 +226,20 @@ const packRoles: LTRoleConfig[] = [
     list_schema: BIN_LIST,
     properties: { badge_grant: { ttl_seconds: 600, max_uses: 0 } },
   },
-  { role: ROLE.PACKAGE, title: 'Packages', ...ORDER, ...step(ROLE.FITTER, 30, 20) },
+  { role: ROLE.PACKAGE, title: 'Packages', ...ORDER, ...step(ROLE.INSPECTING, 30, 20) },
   { role: ROLE.SHIFT_LEAD, title: 'Shift leads' },
 ];
 
 /** Every queue on the site. Each role owns the form and the list its rows show. */
-export const roles: LTRoleConfig[] = [...printRoles, ...cellRoles, ...lensRoles, ...packRoles];
+export const roles: LTRoleConfig[] = [...machineRoles, ...orderRoles, ...cellRoles, ...packRoles];
 
-/** The roles a person works, one demo member each. */
+/** The roles a person works. */
 export const HUMAN_ROLES: string[] = [
-  ROLE.PRINT_UNLOAD,
+  ROLE.HARVESTING,
+  ROLE.PLATING,
   ROLE.PRINT_SERVICING,
-  ROLE.PRINTER_SERVICE,
-  ROLE.LINE_OPERATOR,
-  ROLE.HAND_MOUNT,
-  ROLE.FITTER,
+  ROLE.GANTRY_SERVICING,
+  ROLE.REVIEWING,
   ROLE.BIN,
   ROLE.SHIFT_LEAD,
 ];

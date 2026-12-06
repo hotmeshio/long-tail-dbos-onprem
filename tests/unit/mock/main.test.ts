@@ -1,52 +1,78 @@
-import { resolve } from 'node:path';
-
-import { Machines } from '@hotmeshio/long-tail';
 import { describe, expect, it } from 'vitest';
 
-import { fleetFiles, oneMachine, parseRejects } from '../../../mock/main';
+import { floorFleets, oneMachine, parseCount, parseOrders, parsePrinterAlarms } from '../../../mock/main';
+import { FLEET } from '../../../src/modules/constants';
 
-const FLEETS_DIR = resolve(__dirname, '../../../fleets');
-const fleets = ['printers', 'cell', 'finishing'].map((f) => Machines.loadFleet(`${FLEETS_DIR}/${f}.json`));
+const fleets = floorFleets('site-9');
 
-describe('parseRejects', () => {
+describe('parseOrders', () => {
   it('reads nothing from an unset or empty value', () => {
-    expect(parseRejects(undefined)).toEqual({});
-    expect(parseRejects('')).toEqual({});
+    expect(parseOrders('STATION_FAILS', undefined)).toEqual({});
+    expect(parseOrders('STATION_FAILS', '')).toEqual({});
   });
 
-  it('reads one order per machine', () => {
-    expect(parseRejects('inspect-01:A-1044,p1s-01:A-1045')).toEqual({ 'inspect-01': ['A-1044'], 'p1s-01': ['A-1045'] });
+  it('gathers the orders of each machine, trimming spaces and blank entries', () => {
+    expect(parseOrders('STATION_FAILS', ' inspect-01:A-1044 , ,edge-01:A-1045,inspect-01:A-1046')).toEqual({
+      'inspect-01': ['A-1044', 'A-1046'], 'edge-01': ['A-1045'],
+    });
   });
 
-  it('gathers several orders for one machine', () => {
-    expect(parseRejects('mount-01:A-1042,mount-01:A-1043')).toEqual({ 'mount-01': ['A-1042', 'A-1043'] });
-  });
-
-  it('skips blank entries and trims spaces', () => {
-    expect(parseRejects(' edge-01:A-1042 , ,')).toEqual({ 'edge-01': ['A-1042'] });
-  });
-
-  it('throws on an entry with no order', () => {
-    expect(() => parseRejects('edge-01')).toThrow('STATION_REJECTS entries read machine:order, got "edge-01"');
-  });
-
-  it('throws on an entry with no machine', () => {
-    expect(() => parseRejects(':A-1042')).toThrow('got ":A-1042"');
+  it('throws on an entry with no order or no machine, naming its setting', () => {
+    expect(() => parseOrders('STATION_PAUSES', 'edge-01')).toThrow('STATION_PAUSES entries read machine:order, got "edge-01"');
+    expect(() => parseOrders('STATION_FAULTS', ':A-1042')).toThrow('got ":A-1042"');
   });
 });
 
-describe('fleetFiles', () => {
-  it('plays every fleet the site runs unless FLEET_FILES names some', () => {
-    expect(fleetFiles(undefined)).toEqual(['fleets/printers.json', 'fleets/cell.json', 'fleets/finishing.json', 'fleets/lens-line.json']);
-    expect(fleetFiles(' a.json, b.json ')).toEqual(['a.json', 'b.json']);
+describe('parsePrinterAlarms', () => {
+  it('reads nothing from an unset value', () => {
+    expect(parsePrinterAlarms(undefined)).toEqual({});
+  });
+
+  it('reads one alarm per printer', () => {
+    expect(parsePrinterAlarms('p1s-02:filament-out@40, p1s-03:nozzle-clog@75')).toEqual({
+      'p1s-02': { code: 'filament-out', percent: 40 }, 'p1s-03': { code: 'nozzle-clog', percent: 75 },
+    });
+  });
+
+  it('throws on an entry with no code, no percent, or a percent out of range', () => {
+    for (const entry of ['p1s-02', 'p1s-02:filament-out', 'p1s-02:@40', 'p1s-02:filament-out@140', 'p1s-02:filament-out@soon']) {
+      expect(() => parsePrinterAlarms(entry)).toThrow(`PRINTER_ALARMS entries read machine:code@percent, got "${entry}"`);
+    }
+  });
+});
+
+describe('parseCount', () => {
+  it('reads an unset value as zero and a whole number as itself', () => {
+    expect(parseCount('GANTRY_REFUSES', undefined)).toBe(0);
+    expect(parseCount('GANTRY_REFUSES', '2')).toBe(2);
+  });
+
+  it('throws on a negative or fractional count', () => {
+    expect(() => parseCount('GANTRY_REFUSES', '-1')).toThrow('GANTRY_REFUSES must be a whole number of 0 or more, got "-1"');
+    expect(() => parseCount('GANTRY_REFUSES', '1.5')).toThrow('got "1.5"');
+  });
+});
+
+describe('floorFleets', () => {
+  it('groups the floor into one fleet per fleet id under the site', () => {
+    expect(fleets.map((fleet) => [fleet.siteId, fleet.fleetId, fleet.machines.map((m) => m.machineId)])).toEqual([
+      ['site-9', FLEET.PRINTERS, ['p1s-01', 'p1s-02', 'p1s-03']],
+      ['site-9', FLEET.GANTRY, ['gantry-01']],
+      ['site-9', FLEET.STATIONS, ['edge-01', 'mount-01', 'inspect-01']],
+    ]);
   });
 });
 
 describe('oneMachine', () => {
   it('plays one new printer cloned from the fleet\'s first printer', () => {
     const one = oneMachine(['node', 'main', '--machine', 'p1s-04', '--address', 'PRN-004'], fleets)!;
-    expect(one.fleetId).toBe('print-1');
+    expect(one.fleetId).toBe(FLEET.PRINTERS);
     expect(one.machines).toEqual([expect.objectContaining({ machineId: 'p1s-04', address: 'PRN-004', process: 'print' })]);
+  });
+
+  it('drops the copied address when none is given', () => {
+    const one = oneMachine(['node', 'main', '--machine', 'p1s-04'], fleets)!;
+    expect(one.machines[0]).not.toHaveProperty('address');
   });
 
   it('plays nothing extra without --machine', () => {

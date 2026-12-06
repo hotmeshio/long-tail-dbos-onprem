@@ -61,30 +61,3 @@ export async function runIntakeOnce(options: IntakeOptions): Promise<IntakePass>
   }
   return pass;
 }
-
-/** Run a pass every `pollMs`, one at a time. An unreachable cloud is an expected state: the next pass tries again. */
-export function startIntake(options: IntakeOptions & { pollMs: number }): { stop(): Promise<void> } {
-  let stopped = false;
-  let timer: NodeJS.Timeout | undefined;
-  let running: Promise<void> = Promise.resolve();
-
-  const pass = async () => {
-    try {
-      await runIntakeOnce(options);
-    } catch (err) {
-      const unreachable = err instanceof ApiRequestError && (err.status === undefined || err.status >= 500);
-      log(unreachable ? LOG_EVENTS.INTAKE_CLOUD_UNREACHABLE : LOG_EVENTS.INTAKE_FAILED, { error: message(err) });
-    }
-    if (!stopped) timer = setTimeout(() => { running = pass(); }, options.pollMs);
-  };
-
-  log(LOG_EVENTS.INTAKE_STARTED, { role: options.role, pollMs: options.pollMs });
-  running = pass();
-  return {
-    async stop() {
-      stopped = true;
-      clearTimeout(timer);
-      await running;
-    },
-  };
-}

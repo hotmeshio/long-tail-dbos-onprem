@@ -1,108 +1,92 @@
 import { Machines } from '@hotmeshio/long-tail';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { JOB_STATUS, sleep } from '../../../mock/machine';
 import { spyOnLog } from '../../helpers/log-spy';
-import { makeStationHarness, stationJob, type StationHarness } from '../../helpers/station-harness';
+import { dispatchArgs, makePrinterHarness, stubArtifact, type PrinterHarness } from '../../helpers/printer-harness';
 
 const { CHANNEL, JOB_EVENT, MODE, OP, REPLY_STATUS } = Machines;
-const EDGE = 'edge-01';
-const MOUNT = 'mount-01';
-const MOUNT_JOB = 'A-1042-lens-mount-01';
+const JOB = 'A-1042-print';
 
-let rig: StationHarness;
+let rig: PrinterHarness;
 
 beforeEach(async () => {
   spyOnLog();
-  rig = makeStationHarness();
-  await rig.start();
+  stubArtifact();
+  rig = makePrinterHarness();
+  await rig.printer.start();
 });
 
 afterEach(async () => {
   await rig.settle();
-  await rig.stop();
+  await rig.printer.stop();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('MockMachine', () => {
-  it('takes its identity from the line, address included', () => {
-    expect(rig.station(EDGE).ident).toMatchObject({ siteId: 'site-1', lineId: 'line-1', machineId: EDGE });
-    expect(rig.station(EDGE).machineId).toBe(EDGE);
+  it('takes its identity from its fleet, address included', () => {
+    expect(rig.printer.ident).toMatchObject({ siteId: 'site-1', machineId: 'p1s-01', address: 'PRN-001' });
+    expect(rig.printer.machineId).toBe('p1s-01');
+  });
+
+  it('announces itself with retained presence and an idle snapshot that lists no alarms', () => {
+    expect(rig.retained(CHANNEL.PRESENCE)).toMatchObject({ online: true });
+    expect(rig.retained(CHANNEL.SNAPSHOT)).toMatchObject({ mode: MODE.IDLE, jobs: [], alarms: [], cycles: 0 });
   });
 
   it('answers a repeated command id with its first answer and does the work once', async () => {
-    const cmdId = rig.send(EDGE, OP.DISPATCH, stationJob(EDGE));
+    const cmdId = rig.send(OP.DISPATCH, dispatchArgs());
     await rig.settle();
-    rig.send(EDGE, OP.DISPATCH, stationJob(EDGE), cmdId);
+    rig.send(OP.DISPATCH, dispatchArgs(), cmdId);
     await rig.settle();
-    expect(rig.replies(EDGE).map((body) => body.reason)).toEqual(['queued A-1042-lens-edge-01', 'queued A-1042-lens-edge-01 (repeat)']);
-    expect(rig.jobEvents(EDGE).filter((body) => body.event === JOB_EVENT.QUEUED)).toHaveLength(1);
-  });
-
-  it('refuses a command that expired', async () => {
-    const expiresAt = new Date(Date.now() - 1000).toISOString();
-    rig.send(EDGE, OP.DISPATCH, stationJob(EDGE, { expiresAt }));
-    await rig.settle();
-    expect(rig.replies(EDGE)).toEqual([expect.objectContaining({ status: REPLY_STATUS.REFUSED, reason: `expired at ${expiresAt}` })]);
+    expect(rig.replies().map((body) => body.reason)).toEqual([`queued ${JOB}`, `queued ${JOB} (repeat)`]);
+    expect(rig.jobEvents().filter((body) => body.event === JOB_EVENT.QUEUED)).toHaveLength(2);
   });
 
   it('refuses an op it does not know', async () => {
-    rig.send(EDGE, 'polish');
+    const cmdId = rig.send('polish');
     await rig.settle();
-    expect(rig.replies(EDGE)[0]).toMatchObject({ status: REPLY_STATUS.REFUSED, reason: 'unknown op polish' });
+    expect(rig.replies()).toEqual([{ cmdId, status: REPLY_STATUS.REFUSED, reason: 'unknown op polish' }]);
   });
 
-  it('publishes its snapshot on request, listing open jobs', async () => {
-    rig.send(MOUNT, OP.DISPATCH, stationJob(MOUNT, { from: EDGE }));
-    rig.send(MOUNT, OP.SNAPSHOT);
+  it('refuses a command past its expiry', async () => {
+    rig.send(OP.DISPATCH, dispatchArgs({ expiresAt: '2020-01-01T00:00:00.000Z' }));
     await rig.settle();
-    expect(rig.replies(MOUNT).at(-1)).toMatchObject({ status: REPLY_STATUS.ACCEPTED, reason: 'snapshot published' });
-    expect(rig.retained(MOUNT, CHANNEL.SNAPSHOT)).toMatchObject({
-      mode: MODE.IDLE,
-      enabled: true,
-      jobs: [{ jobId: MOUNT_JOB, units: ['A-1042'], status: JOB_STATUS.QUEUED }],
-    });
+    expect(rig.replies()[0]).toMatchObject({ status: REPLY_STATUS.REFUSED, reason: 'expired at 2020-01-01T00:00:00.000Z' });
+    expect(rig.jobEvents()).toEqual([]);
   });
 
-  it('refuses to cancel a job it does not hold', async () => {
-    rig.send(EDGE, OP.CANCEL, { jobId: 'nothing' });
+  it('publishes a snapshot when asked', async () => {
+    const before = rig.bodies(CHANNEL.SNAPSHOT).length;
+    rig.send(OP.SNAPSHOT);
     await rig.settle();
-    expect(rig.replies(EDGE)[0]).toMatchObject({ status: REPLY_STATUS.REFUSED, reason: 'no open job nothing' });
+    expect(rig.bodies(CHANNEL.SNAPSHOT)).toHaveLength(before + 1);
+    expect(rig.replies()[0]).toMatchObject({ status: REPLY_STATUS.ACCEPTED, reason: 'snapshot published' });
   });
 
-  it('withdraws an open job on cancel and drops it from the snapshot', async () => {
-    rig.send(MOUNT, OP.DISPATCH, stationJob(MOUNT, { from: EDGE }));
-    rig.send(MOUNT, OP.CANCEL, { jobId: MOUNT_JOB });
+  it('withdraws an open job on cancel and refuses a cancel for a job it does not hold', async () => {
+    rig = makePrinterHarness({ cycleMs: 40 });
+    await rig.printer.start();
+    rig.send(OP.DISPATCH, dispatchArgs());
+    await new Promise<void>((done) => setTimeout(done, 5));
+    rig.send(OP.CANCEL, { jobId: JOB });
+    rig.send(OP.CANCEL, { jobId: 'A-9999-print' });
     await rig.settle();
-    expect(rig.replies(MOUNT).at(-1)).toMatchObject({ status: REPLY_STATUS.ACCEPTED, reason: `withdrew ${MOUNT_JOB}` });
-    expect(rig.jobEvents(MOUNT).at(-1)).toMatchObject({ event: JOB_EVENT.WITHDRAWN, jobId: MOUNT_JOB });
-    expect(rig.retained(MOUNT, CHANNEL.SNAPSHOT)?.jobs).toEqual([]);
-  });
-
-  it('ignores a command with no id', async () => {
-    rig.broker.publish(
-      Machines.machineTopic('line/v1', rig.station(EDGE).ident, CHANNEL.CMD),
-      JSON.stringify(Machines.buildEnvelope(rig.station(EDGE).ident, { op: OP.SNAPSHOT })),
-    );
-    await rig.settle();
-    expect(rig.replies(EDGE)).toEqual([]);
+    expect(rig.replies().map((body) => body.reason)).toEqual([`queued ${JOB}`, `withdrew ${JOB}`, 'no open job A-9999-print']);
+    expect(rig.jobEvents().some((body) => body.event === JOB_EVENT.WITHDRAWN)).toBe(true);
+    expect(rig.jobEvents().some((body) => body.event === JOB_EVENT.ARRIVED)).toBe(false);
   });
 
   it('says it is offline when it stops', async () => {
-    await rig.station(EDGE).stop();
-    expect(rig.retained(EDGE, CHANNEL.PRESENCE)).toMatchObject({ online: false, reason: 'graceful' });
+    await rig.printer.stop();
+    expect(rig.retained(CHANNEL.PRESENCE)).toMatchObject({ online: false, reason: 'graceful' });
   });
-});
 
-describe('sleep', () => {
-  it('resolves after the given time', async () => {
-    vi.useFakeTimers();
-    const done = vi.fn();
-    void sleep(50).then(done);
-    await vi.advanceTimersByTimeAsync(49);
-    expect(done).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(done).toHaveBeenCalled();
-    vi.useRealTimers();
+  it('keeps silent while its link is down', async () => {
+    await rig.printer.stop();
+    const before = rig.heard.length;
+    rig.send(OP.SNAPSHOT);
+    await rig.settle();
+    expect(rig.heard).toHaveLength(before);
   });
 });

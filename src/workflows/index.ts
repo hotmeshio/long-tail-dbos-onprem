@@ -1,4 +1,8 @@
 export { makeGlasses, makeGlassesWorkflow, type MakeGlassesResult } from './make-glasses';
-export { rollupBin, rollupBinWorkflow, type BinInput, type BinResult } from './rollup-bin';
-export { printerTwin, printerTwinWorkflow, twinWorkflowId, type PrinterTwinInput, type PrinterTwinResult } from './printer-twin';
-export { stationTwin, stationTwinWorkflow, type StationTwinInput, type StationTwinResult } from './station-twin';
+export { rollupBin, rollupBinWorkflow } from './rollup-bin';
+export { provisionMachine, provisionMachineWorkflow } from './provision-machine';
+export { printerTwin, printerTwinWorkflow, type PrinterTwinInput } from './printer-twin';
+export { gantryTwin, gantryTwinWorkflow, type GantryTwinInput } from './gantry-twin';
+export { stationTwin, stationTwinWorkflow, type StationTwinInput } from './station-twin';
+export { plateIn, plateInWorkflow } from './plate-in';
+export { plateOut, plateOutWorkflow } from './plate-out';

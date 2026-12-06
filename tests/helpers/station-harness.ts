@@ -1,35 +1,34 @@
 import { randomUUID } from 'node:crypto';
-import { resolve } from 'node:path';
 
-import { Machines } from '@hotmeshio/long-tail';
+import { Machines, type FleetDef } from '@hotmeshio/long-tail';
 
 import { Floor } from '../../mock/floor';
 import type { MockMachine } from '../../mock/machine';
 import { MockStation, type StationSettings } from '../../mock/station';
+import { tutorialFloor } from '../../src/floor/tutorial-floor';
+import { FLEET, STATION_MESSAGE, STATION_STATUS, type FleetId } from '../../src/modules/constants';
 
 export const STATION_TOPIC_ROOT = 'line/v1';
-const LENS_FLEET_FILE = resolve(__dirname, '../../fleets/lens-line.json');
+export const SITE_ID = 'site-1';
 const OBSERVER = 'test-observer';
 
 export interface StationEvent { machineId: string; channel: string; body: Record<string, any> }
 
-/** The args of a dispatch for one order of one unit. */
-export function stationJob(machineId: string, overrides: Record<string, unknown> = {}): Record<string, unknown> {
-  const recipes: Record<string, string> = { 'edge-01': 'RCP-EDGE-A', 'mount-01': 'RCP-MOUNT-A', 'inspect-01': 'RCP-INSPECT-A' };
-  return {
-    jobId: `A-1042-lens-${machineId}`,
-    orderRef: 'A-1042',
-    recipe: { id: recipes[machineId], version: '1' },
-    units: [{ unitId: 'A-1042', carrierId: null }],
-    from: null,
-    ...overrides,
-  };
+/** One fleet of the tutorial floor. */
+export function floorFleet(fleetId: FleetId): FleetDef {
+  const machines = tutorialFloor.filter((each) => each.fleetId === fleetId).map((each) => ({ ...each.machine }));
+  return { siteId: SITE_ID, fleetId, machines };
 }
 
-/** The lens line's mock stations on one in-memory broker and one floor, with an observer that hears the fleet. */
+/** The args of an answer that accepts a plate for one order. */
+export function jobAnswer(orderId = 'A-1042', overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return { status: STATION_STATUS.ACCEPTED, orderId, units: [{ unitId: orderId }], ...overrides };
+}
+
+/** The mock stations on one in-memory broker and one conveyor, with an observer that hears the fleet. */
 export function makeStationHarness(settings: Partial<StationSettings> = {}, perMachine: Record<string, Partial<StationSettings>> = {}) {
   const broker = new Machines.MemoryBroker();
-  const fleet = Machines.loadFleet(LENS_FLEET_FILE);
+  const fleet = floorFleet(FLEET.STATIONS);
   const floor = new Floor();
   const stations = new Map(fleet.machines.map((def) => [def.machineId, new MockStation(def, fleet, new Machines.MemoryMachineLink(broker), {
     topicRoot: STATION_TOPIC_ROOT, cycleMs: 2, heartbeats: false, ...settings, ...perMachine[def.machineId],
@@ -44,31 +43,42 @@ export function makeStationHarness(settings: Partial<StationSettings> = {}, perM
   broker.connect(OBSERVER);
   broker.subscribe(OBSERVER, Machines.lineFilter(STATION_TOPIC_ROOT, fleet.siteId, fleet.fleetId), (msg) => {
     const envelope = JSON.parse(msg.payload);
-    const prefix = Machines.machineTopic(STATION_TOPIC_ROOT, station(envelope.source.machine).ident, '');
-    const channel = msg.topic.slice(prefix.length);
+    const channel = msg.topic.slice(topic(station(envelope.source.machine), '').length);
     if (channel !== Machines.CHANNEL.CMD) heard.push({ machineId: envelope.source.machine, channel, body: envelope.body });
   });
+  const on = (machineId: string, channel: string) => heard.filter((msg) => msg.machineId === machineId && msg.channel === channel).map((msg) => msg.body);
+  const reports = (machineId: string, name: string) => on(machineId, `${Machines.CHANNEL.REPORT}/${name}`);
+  const settle = async (): Promise<void> => {
+    for (let pass = 0; pass < 4; pass++) {
+      await new Promise<void>((done) => setImmediate(done));
+      for (const each of stations.values()) await each.idle();
+    }
+    await new Promise<void>((done) => setImmediate(done));
+  };
+  /** Publish one command to a station; returns its cmdId. */
+  const send = (machineId: string, op: string, args: Record<string, unknown> = {}, extra: Record<string, unknown> = {}, cmdId: string = randomUUID()): string => {
+    const target = station(machineId);
+    broker.publish(topic(target, Machines.CHANNEL.CMD), JSON.stringify(Machines.buildEnvelope(target.ident, { cmdId, op, args, ...extra })));
+    return cmdId;
+  };
 
   return {
-    broker, fleet, floor, heard, station,
+    broker, fleet, floor, heard, station, settle, send, reports,
     start: async () => { for (const each of stations.values()) await each.start(); },
     stop: async () => { for (const each of stations.values()) await each.stop(); },
-    /** Let the broker deliver, then wait for every station to answer and run. */
-    async settle(): Promise<void> {
-      for (let pass = 0; pass < 3; pass++) {
-        await new Promise<void>((done) => setImmediate(done));
-        for (const each of stations.values()) await each.idle();
-      }
-      await new Promise<void>((done) => setImmediate(done));
+    /** Answer a station's latest entry scan the way the gateway does, then let it run. */
+    async answer(machineId: string, args: Record<string, unknown> = jobAnswer()): Promise<void> {
+      const scan = reports(machineId, STATION_MESSAGE.ENTRY_SCAN).at(-1);
+      if (!scan) throw new Error(`${machineId} has scanned nothing`);
+      send(machineId, STATION_MESSAGE.JOB_CREATE, args, { respondingTo: scan.ref });
+      await settle();
     },
-    /** Publish one command to a station; returns its cmdId. */
-    send(machineId: string, op: string, args: Record<string, unknown> = {}, cmdId: string = randomUUID()): string {
-      const target = station(machineId);
-      broker.publish(topic(target, Machines.CHANNEL.CMD), JSON.stringify(Machines.buildEnvelope(target.ident, { cmdId, op, args })));
-      return cmdId;
-    },
-    jobEvents: (machineId: string) => heard.filter((msg) => msg.machineId === machineId && msg.channel === Machines.CHANNEL.JOB).map((msg) => msg.body),
-    replies: (machineId: string) => heard.filter((msg) => msg.machineId === machineId && msg.channel === Machines.CHANNEL.REPLY).map((msg) => msg.body),
+    /** The names of the reports a station has sent, in order. */
+    reported: (machineId: string) => heard
+      .filter((msg) => msg.machineId === machineId && msg.channel.startsWith(`${Machines.CHANNEL.REPORT}/`))
+      .map((msg) => msg.channel.slice(Machines.CHANNEL.REPORT.length + 1)),
+    alarms: (machineId: string, alarmId: string) => on(machineId, `${Machines.CHANNEL.ALARM}/${alarmId}`),
+    replies: (machineId: string) => on(machineId, Machines.CHANNEL.REPLY),
     retained(machineId: string, channel: string): Record<string, any> | undefined {
       const [msg] = broker.retained(topic(station(machineId), channel));
       return msg ? JSON.parse(msg.payload).body : undefined;

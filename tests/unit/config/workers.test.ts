@@ -4,16 +4,17 @@ import { WORKER_QUEUES, workers } from '../../../src/config/workers';
 import { TASK_QUEUE, WORKFLOW } from '../../../src/modules/constants';
 
 describe('workers', () => {
-  it('registers the order, bin and twin workflows on the site task queue', () => {
-    expect(workers.map((worker) => worker.workflow)).toEqual([WORKFLOW.MAKE_GLASSES, WORKFLOW.ROLLUP_BIN, WORKFLOW.PRINTER_TWIN, WORKFLOW.STATION_TWIN]);
+  it('registers the order, bin, twin and plate workflows on the site task queue', () => {
+    expect(workers.map((worker) => worker.workflow)).toEqual([
+      WORKFLOW.MAKE_GLASSES, WORKFLOW.ROLLUP_BIN, WORKFLOW.PROVISION_MACHINE, WORKFLOW.PRINTER_TWIN,
+      WORKFLOW.GANTRY_TWIN, WORKFLOW.STATION_TWIN, WORKFLOW.PLATE_IN, WORKFLOW.PLATE_OUT,
+    ]);
     for (const worker of workers) expect(worker.taskQueue).toBe(TASK_QUEUE);
   });
 
-  it('keeps both off the invoke page and describes them', () => {
-    for (const worker of workers) {
-      expect(worker.config).toMatchObject({ invocable: false });
-      expect(worker.config?.description).toBeTruthy();
-    }
+  it('describes each and opens the machine and station workflows to invocation', () => {
+    for (const worker of workers) expect(worker.config?.description).toBeTruthy();
+    expect(workers.filter((worker) => worker.config?.invocable).map((worker) => worker.workflow)).toEqual([WORKFLOW.PROVISION_MACHINE, WORKFLOW.PLATE_IN, WORKFLOW.PLATE_OUT]);
   });
 
   it('lists each task queue once', () => {

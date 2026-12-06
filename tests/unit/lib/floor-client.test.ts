@@ -8,7 +8,7 @@ import { stubFetch } from '../../helpers/fetch-stub';
 const BASE = 'http://site.invalid';
 const TOKEN = 'token-1';
 const BEARER = `Bearer ${TOKEN}`;
-const ROW = { id: 'row-1', role: ROLE.FITTER, metadata: { orderId: 'A-1042' } };
+const ROW = { id: 'row-1', role: ROLE.REVIEWING, metadata: { orderId: 'A-1042' } };
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -44,8 +44,8 @@ describe('createFloorClient', () => {
 
   it('narrows the list to one queue', async () => {
     const { calls } = stubFetch({ 'GET /api/escalations': { body: { escalations: [] } } });
-    await createFloorClient(BASE, TOKEN).pendingRows({ orderId: 'A-1042' }, ROLE.FITTER);
-    expect(new URL(calls[0].url).searchParams.get('role')).toBe(ROLE.FITTER);
+    await createFloorClient(BASE, TOKEN).pendingRows({ orderId: 'A-1042' }, ROLE.REVIEWING);
+    expect(new URL(calls[0].url).searchParams.get('role')).toBe(ROLE.REVIEWING);
   });
 
   it('returns an empty list when the reply carries no rows', async () => {

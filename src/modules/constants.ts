@@ -1,29 +1,30 @@
 // Plain values only: workflows, services and tests all import from here.
 
 export const ROLE = {
-  /** The printers. A frame waiting for a printer, or printing, is a row here. */
-  PRINTER_FLEET: 'printer-fleet',
-  /** People who take a printed frame off its printer. */
-  PRINT_UNLOAD: 'print-unload',
-  /** People who decide a print that stopped. */
-  PRINT_SERVICING: 'print-servicing',
-  /** People who service a printer its twin took out of rotation: no plate on it until they sign it back. */
-  PRINTER_SERVICE: 'printer-service',
-  /** The cell's gantry: plates on and off the printers. */
+  /** The printers' own role: their twins' watches and the jobs sent to them. */
+  PRINTERS: 'printers',
+  /** The gantry's own role: its twin's watch and the moves asked of it. */
   GANTRY: 'gantry',
-  /** The gluers: hinges bonded onto a printed frame, on its plate. */
-  GLUER: 'gluer',
-  /** The trimmers: supports trimmed, edges polished. */
-  TRIMMER: 'trimmer',
-  EDGE_CELL: 'edge-cell',
-  MOUNT_CELL: 'mount-cell',
-  INSPECT_CELL: 'inspect-cell',
-  /** People who decide a unit that stopped on the lens line. */
-  LINE_OPERATOR: 'line-operator',
-  /** People who mount lenses by hand when the press cannot. */
-  HAND_MOUNT: 'hand-mount',
-  /** People who do the final fit. */
-  FITTER: 'fitter',
+  /** The stations' own role: their twins' watches, their requests and notices. */
+  STATIONS: 'stations',
+  /** Orders that need a frame printed. The printing broker binds each to an idle printer. */
+  PRINTING: 'printing',
+  /** Orders whose plate needs its lenses edged. */
+  EDGING: 'edging',
+  /** Orders whose plate needs its lenses mounted. */
+  MOUNTING: 'mounting',
+  /** Orders whose plate needs inspecting. */
+  INSPECTING: 'inspecting',
+  /** Orders a person decides the next step for. */
+  REVIEWING: 'reviewing',
+  /** Printers that need a blank plate. */
+  PLATING: 'plating',
+  /** Printers whose printed plate needs lifting off. */
+  HARVESTING: 'harvesting',
+  /** Printers a person services. */
+  PRINT_SERVICING: 'print-servicing',
+  /** The gantry, when a person services it. */
+  GANTRY_SERVICING: 'gantry-servicing',
   /** One boxed order waiting to be scanned into a bin. */
   PACKAGE: 'package',
   /** One open bin per destination. */
@@ -67,7 +68,16 @@ export const BOT = {
   WORKFLOWS: 'dbos-workflows',
 } as const;
 
-export const WORKFLOW = { MAKE_GLASSES: 'makeGlasses', ROLLUP_BIN: 'rollupBin', PRINTER_TWIN: 'printerTwin', STATION_TWIN: 'stationTwin' } as const;
+export const WORKFLOW = {
+  MAKE_GLASSES: 'makeGlasses',
+  ROLLUP_BIN: 'rollupBin',
+  PROVISION_MACHINE: 'provisionMachine',
+  PRINTER_TWIN: 'printerTwin',
+  GANTRY_TWIN: 'gantryTwin',
+  STATION_TWIN: 'stationTwin',
+  PLATE_IN: 'plateIn',
+  PLATE_OUT: 'plateOut',
+} as const;
 
 /** What the gantry is asked: take a printed frame's plate off a printer onto the conveyor, or set a blank plate on one. */
 export const GANTRY_OP = { UNLOAD_PLATE: 'unload-plate', LOAD_PLATE: 'load-plate' } as const;
@@ -75,23 +85,24 @@ export type GantryOp = typeof GANTRY_OP[keyof typeof GANTRY_OP];
 
 /** The states a printer's twin watches it in. */
 export const PRINTER_STATE = {
-  /** A blank plate on the bed, ready for a frame. */
+  /** No plate on the bed: the gantry is asked for one. */
+  PLATING: 'plating',
+  /** A blank plate on the bed: on offer to the printing broker. */
   IDLING: 'idling',
-  /** An order took it; its job is on the way. */
-  RESERVED: 'reserved',
   PRINTING: 'printing',
   /** The frame is done; its plate waits for the gantry. */
-  UNLOADING: 'unloading',
-  /** No plate: out for service until a person signs it back. */
-  UNPLATED: 'unplated',
-  /** An alarm stopped it. */
-  SERVICING: 'servicing',
-  OFFLINE: 'offline',
+  HARVESTING: 'harvesting',
+  /** A person looks at it. */
+  SERVICING: 'print-servicing',
 } as const;
 export type PrinterState = typeof PRINTER_STATE[keyof typeof PRINTER_STATE];
 
 /** The states a station's twin watches it in: the gantry, the gluers, the trimmers. */
-export const STATION_STATE = { IDLING: 'idling', WORKING: 'working', SERVICING: 'servicing', OFFLINE: 'offline' } as const;
+export const STATION_STATE = {
+  RUNNING: 'running',
+  SERVICING: 'servicing',
+  OFFLINE: 'offline',
+} as const;
 export type StationState = typeof STATION_STATE[keyof typeof STATION_STATE];
 export const TASK_QUEUE = 'production';
 
@@ -122,7 +133,13 @@ export const TRIGGER = { COUNT: 'count', TIMEOUT: 'timeout', RESOLVE: 'resolve' 
 export const SHIP_VIA = { PICKUP: 'pickup', COURIER: 'courier' } as const;
 export type ShipVia = typeof SHIP_VIA[keyof typeof SHIP_VIA];
 
-export const SCAN_SCHEME = { BADGE: 11, PACKAGE: 12, BIN: 13, PRINTER: 21 } as const;
+export const SCAN_SCHEME = {
+  BADGE: 11,
+  PACKAGE: 12,
+  BIN: 13,
+  PRINTER: 21,
+  PLATE: 22,
+} as const;
 
 /** Where boxed orders go unless the environment names another bin. */
 export const BIN_DEFAULT = { KEY: 'bin-7', DESTINATION: 'Portland', MAX: 12, TIMEOUT: '4h' } as const;
@@ -170,6 +187,8 @@ export const LOG_EVENTS = {
   GANTRY_MOVE_STARTED: 'gantry.move.started',
   GANTRY_MOVE_DONE: 'gantry.move.done',
   GANTRY_MOVE_FAILED: 'gantry.move.failed',
+  MACHINE_PROVISIONED: 'site.machine.provisioned',
+  CONVEYOR_MOVED: 'floor.conveyor.moved',
   TWINS_STARTED: 'site.twins.started',
   MACHINE_ADDED: 'site.machine.added',
   MACHINE_ADD_FAILED: 'site.machine.add_failed',
@@ -180,3 +199,64 @@ export const LOG_EVENTS = {
   STORY_FAILED: 'story.failed',
 } as const;
 export type LogEvent = typeof LOG_EVENTS[keyof typeof LOG_EVENTS];
+
+export const FLEET = { PRINTERS: 'printers', GANTRY: 'gantry', STATIONS: 'stations' } as const;
+export type FleetId = typeof FLEET[keyof typeof FLEET];
+
+/** What a machine does, as its definition says it. A station's process is the role its work waits in. */
+export const PROCESS = { PRINT: 'print', MOVE: 'move', EDGING: 'edging', MOUNTING: 'mounting', INSPECTING: 'inspecting' } as const;
+export type StationProcess = typeof PROCESS.EDGING | typeof PROCESS.MOUNTING | typeof PROCESS.INSPECTING;
+
+export const ROW_TYPE = { NEED: 'need', REVIEW: 'review', SERVICE: 'machine-service' } as const;
+
+export const GANTRY_STATE = { WAITING: 'waiting', WORKING: 'working', SERVICING: 'gantry-servicing' } as const;
+export type GantryState = typeof GANTRY_STATE[keyof typeof GANTRY_STATE];
+
+/** How a need ended, as the machine or person that served it says. */
+export const OUTCOME = { DONE: 'done', FAILED: 'failed', LOST: 'lost' } as const;
+export type Outcome = typeof OUTCOME[keyof typeof OUTCOME];
+
+/** What a gantry stop is for. */
+export const STOP_KIND = { HARVEST: 'harvest', PLATE: 'plate' } as const;
+export type StopKind = typeof STOP_KIND[keyof typeof STOP_KIND];
+
+export const ORDER_STEP = {
+  PRINTING: 'printing',
+  EDGING: 'edging',
+  MOUNTING: 'mounting',
+  INSPECTING: 'inspecting',
+  REVIEWING: 'reviewing',
+  PACK: 'pack',
+  SCRAP: 'scrap',
+} as const;
+export type OrderStep = typeof ORDER_STEP[keyof typeof ORDER_STEP];
+
+/** Prints an order tries before a person reviews it. */
+export const PRINT_ATTEMPTS = 3;
+/** How long a printer keeps the order it prints: one week. */
+export const PRINT_CLAIM_MINUTES = 10_080;
+/** How long a station keeps the plate it works: one week. */
+export const STATION_CLAIM_MINUTES = 10_080;
+/** How long the gantry keeps the stop it is sent to. */
+export const GANTRY_HOLD_MINUTES = 30;
+/** How often a running station's watch closes with its report. */
+export const STATION_REPORT_EVERY = '1h';
+
+/** What a station says on its report channel, and the command it takes. */
+export const STATION_MESSAGE = {
+  ENTRY_SCAN: 'product_entry_scan',
+  JOB_CREATE: 'process_job_create',
+  JOB_CREATE_ACK: 'process_job_create_ack',
+  PROCESS_START: 'process_start',
+  PROCESS_END: 'process_end',
+  PRODUCT_EXIT: 'product_exit',
+} as const;
+export const STATION_STATUS = { READ: 'READ', ACCEPTED: 'ACCEPTED', REJECTED: 'REJECTED', PASS: 'PASS', FAIL: 'FAIL' } as const;
+export const ALARM_LEVEL = { PAUSED: 'warning', FATAL: 'critical' } as const;
+
+export const BROKER = { PRINTING: 'printing', GANTRY: 'gantry', INTAKE: 'intake' } as const;
+
+export const twinWorkflowId = (machineId: string, generation = 0) => `twin-${machineId}${generation ? `-g${generation}` : ''}`;
+
+export const PLATE_ADMIT_ATTEMPTS = 10;
+export const PLATE_ADMIT_WAIT_SECONDS = 2;

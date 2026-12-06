@@ -4,20 +4,18 @@ import { ROLE, ROLE_SCOPE, ROLE_TYPE } from '../modules/constants';
 
 export interface Person { externalId: string; displayName: string; roles: string[]; watches?: string[] }
 
-const LENS_LINE = [ROLE.EDGE_CELL, ROLE.MOUNT_CELL, ROLE.INSPECT_CELL, ROLE.FITTER];
+const ORDER_STEPS = [ROLE.PRINTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING];
 
 /**
  * A member for every queue a person works, so each queue has someone to sign in as.
  * `watches` are queues the person reads and leaves to others to work.
  */
 export const people: Person[] = [
-  { externalId: 'uma-unload', displayName: 'Uma (unload)', roles: [ROLE.PRINT_UNLOAD] },
-  { externalId: 'sam-servicing', displayName: 'Sam (servicing)', roles: [ROLE.PRINT_SERVICING, ROLE.PRINTER_SERVICE] },
-  { externalId: 'olive-operator', displayName: 'Olive (line operator)', roles: [ROLE.LINE_OPERATOR], watches: LENS_LINE },
-  { externalId: 'hank-hand-mount', displayName: 'Hank (hand mount)', roles: [ROLE.HAND_MOUNT] },
-  { externalId: 'fay-fitter', displayName: 'Fay (fitter)', roles: [ROLE.FITTER] },
+  { externalId: 'uma-unload', displayName: 'Uma (plates)', roles: [ROLE.HARVESTING, ROLE.PLATING] },
+  { externalId: 'sam-servicing', displayName: 'Sam (servicing)', roles: [ROLE.PRINT_SERVICING, ROLE.GANTRY_SERVICING] },
+  { externalId: 'olive-operator', displayName: 'Olive (operator)', roles: [ROLE.REVIEWING], watches: ORDER_STEPS },
   { externalId: 'pat-packer', displayName: 'Pat (packer)', roles: [ROLE.PACKAGE, ROLE.BIN] },
-  { externalId: 'lee-shift-lead', displayName: 'Lee (shift lead)', roles: [ROLE.SHIFT_LEAD] },
+  { externalId: 'lee-shift-lead', displayName: 'Lee (shift lead)', roles: [ROLE.SHIFT_LEAD, ROLE.REVIEWING] },
 ];
 
 const CONFLICT = 409;

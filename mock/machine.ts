@@ -36,6 +36,10 @@ export interface Reply {
   reason: string;
   /** The machine took the command and will say more under the same command id. */
   preparing?: boolean;
+  /** Sent with the answer. */
+  data?: Record<string, unknown>;
+  /** Nothing goes on the wire: the command was itself an answer. */
+  silent?: boolean;
   /** Runs once the answer is on the wire. */
   after?: () => Promise<void>;
 }
@@ -58,6 +62,7 @@ export abstract class MockMachine {
   private sessionId = randomUUID();
   private readonly replied = new Map<string, Reply>();
   private readonly faulted = new Set<string>();
+  private readonly alarms = new Map<string, { code: string; level: string; text: string; raisedAt: string }>();
   private commands: Promise<void> = Promise.resolve();
   private beats: NodeJS.Timeout[] = [];
 
@@ -110,7 +115,7 @@ export abstract class MockMachine {
   protected abstract dispatch(args: Record<string, any>): Promise<Reply>;
 
   /** An op of the machine's own, beyond dispatch, cancel and snapshot; null when it has none by that name. */
-  protected command(_op: string, _args: Record<string, any>, _cmdId: string): Promise<Reply> | null {
+  protected command(_op: string, _args: Record<string, any>, _cmdId: string, _respondingTo?: string): Promise<Reply> | null {
     return null;
   }
 
@@ -156,6 +161,27 @@ export abstract class MockMachine {
     return this.publish(CHANNEL.JOB, { event, jobId: job.jobId, unitId, orderRef: job.orderRef, recipe: job.recipe, carrierId, ...extra });
   }
 
+  /** Raise an alarm under its id; it stays on the wire until cleared. */
+  protected async raiseAlarm(alarmId: string, code: string, level: string, text: string): Promise<void> {
+    const alarm = { code, level, text, raisedAt: new Date().toISOString() };
+    this.alarms.set(alarmId, alarm);
+    await this.publish(`${CHANNEL.ALARM}/${alarmId}`, { alarmId, ...alarm, active: true, clearedAt: null }, true);
+    await this.publishSnapshot();
+  }
+
+  protected async clearAlarm(alarmId: string): Promise<void> {
+    const alarm = this.alarms.get(alarmId);
+    if (!alarm) return;
+    this.alarms.delete(alarmId);
+    await this.publish(`${CHANNEL.ALARM}/${alarmId}`, { alarmId, ...alarm, active: false, clearedAt: new Date().toISOString() }, true);
+    await this.publishSnapshot();
+  }
+
+  /** A message of the machine's own vocabulary, under its name. */
+  protected publishReport(name: string, body: Record<string, unknown>): Promise<void> {
+    return this.publish(`${CHANNEL.REPORT}/${name}`, body);
+  }
+
   protected publishSnapshot(): Promise<void> {
     const open = this.openJobs();
     return this.publish(CHANNEL.SNAPSHOT, {
@@ -165,7 +191,7 @@ export abstract class MockMachine {
       enabled: true,
       recipe: null,
       jobs: open.map((job) => ({ jobId: job.jobId, units: job.units.map((unit) => unit.unitId), status: job.status })),
-      alarms: [],
+      alarms: [...this.alarms.keys()],
       cycles: this.cycles,
     }, true);
   }
@@ -175,19 +201,19 @@ export abstract class MockMachine {
   }
 
   private async handle(envelope: Command): Promise<void> {
-    const { cmdId, op, args } = (envelope?.body ?? {}) as { cmdId?: string; op?: string; args?: Record<string, any> };
+    const { cmdId, op, args, respondingTo } = (envelope?.body ?? {}) as { cmdId?: string; op?: string; args?: Record<string, any>; respondingTo?: string };
     if (!cmdId || !op) return;
     const earlier = this.replied.get(cmdId);
-    if (earlier) return this.reply(cmdId, { status: earlier.status, reason: `${earlier.reason} (repeat)` });
-    const { after, ...answer } = await this.answer(op, args ?? {}, cmdId);
+    if (earlier) return this.reply(cmdId, { status: earlier.status, reason: `${earlier.reason} (repeat)`, silent: earlier.silent });
+    const { after, ...answer } = await this.answer(op, args ?? {}, cmdId, respondingTo);
     this.replied.set(cmdId, answer);
     await this.reply(cmdId, answer);
     await after?.();
   }
 
-  private async answer(op: string, args: Record<string, any>, cmdId: string): Promise<Reply> {
+  private async answer(op: string, args: Record<string, any>, cmdId: string, respondingTo?: string): Promise<Reply> {
     if (args.expiresAt && Date.parse(args.expiresAt) < Date.now()) return { status: REPLY_STATUS.REFUSED, reason: `expired at ${args.expiresAt}` };
-    const own = this.command(op, args, cmdId);
+    const own = this.command(op, args, cmdId, respondingTo);
     if (own) return own;
     if (op === OP.DISPATCH) return this.dispatch(args);
     if (op === OP.CANCEL) return this.cancel(args);
@@ -207,16 +233,18 @@ export abstract class MockMachine {
     return this.publish(CHANNEL.PRESENCE, { online: true, software: this.def.software ?? DEFAULT_SOFTWARE, sessionId: this.sessionId }, true);
   }
 
-  private reply(cmdId: string, answer: Reply): Promise<void> {
-    return this.publish(CHANNEL.REPLY, { cmdId, status: answer.status, reason: answer.reason, ...(answer.preparing ? { preparing: true } : {}) });
+  private async reply(cmdId: string, answer: Reply): Promise<void> {
+    if (answer.silent) return;
+    const { status, reason, preparing, data } = answer;
+    await this.publish(CHANNEL.REPLY, { cmdId, status, reason, ...(preparing ? { preparing: true } : {}), ...(data ? { data } : {}) });
   }
 
-  private async publish(channel: string, body: Record<string, unknown>, retain = false): Promise<void> {
+  protected async publish(channel: string, body: Record<string, unknown>, retain = false): Promise<void> {
     if (!this.link.connected) return;
     await this.link.publish(this.topic(channel), this.wrap(body), { qos: QOS.RELIABLE, retain });
   }
 
-  private topic(channel: string): string {
+  protected topic(channel: string): string {
     return Machines.machineTopic(this.settings.topicRoot, this.ident, channel);
   }
 

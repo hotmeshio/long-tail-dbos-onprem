@@ -1,24 +1,29 @@
-import { resolve } from 'node:path';
-
 import { Machines, type FleetDef, type MachineDef } from '@hotmeshio/long-tail';
 
+import { tutorialFloor } from '../src/floor/tutorial-floor';
 import { log } from '../src/lib/logger';
-import { LOG_EVENTS } from '../src/modules/constants';
+import { LOG_EVENTS, PROCESS } from '../src/modules/constants';
 import { Floor } from './floor';
 import { MockGantry } from './gantry';
 import type { MachineSettings, MockMachine } from './machine';
-import { MockPrinter } from './printer';
+import { MockPrinter, type PrinterAlarm } from './printer';
 import { MockStation } from './station';
 
 try { require('dotenv/config'); } catch { /* env comes from the platform */ }
 
 const MQTT_VERSION = 5;
-const PROCESS = { PRINT: 'print', MOVE: 'move', GLUE: 'glue' } as const;
-const DEFAULTS = {
-  FLEETS: ['fleets/printers.json', 'fleets/cell.json', 'fleets/finishing.json', 'fleets/lens-line.json'],
-  TOPIC_ROOT: 'line/v1',
-} as const;
-const SECONDS_ENV: Record<string, string> = { [PROCESS.PRINT]: 'PRINT_SECONDS', [PROCESS.MOVE]: 'GANTRY_SECONDS', [PROCESS.GLUE]: 'GLUE_SECONDS' };
+const DEFAULTS = { SITE_ID: 'site-1', TOPIC_ROOT: 'line/v1' } as const;
+const SECONDS_ENV: Record<string, string> = { [PROCESS.PRINT]: 'PRINT_SECONDS', [PROCESS.MOVE]: 'GANTRY_SECONDS' };
+const STATION_SECONDS = 'STATION_SECONDS';
+
+/** What the environment tells the mock machines to do wrong. */
+export interface Mischief {
+  printerAlarms: Record<string, PrinterAlarm>;
+  gantryRefuses: number;
+  stationFails: Record<string, string[]>;
+  stationPauses: Record<string, string[]>;
+  stationFaults: Record<string, string[]>;
+}
 
 function required(name: string): string {
   const value = process.env[name];
@@ -33,27 +38,54 @@ function seconds(name: string, def: MachineDef): number {
   return value;
 }
 
-/** `STATION_REJECTS=inspect-01:A-1044,p1s-01:A-1045` lists, per machine, the orders its first job fails on. */
-export function parseRejects(raw: string | undefined): Record<string, string[]> {
-  const rejects: Record<string, string[]> = {};
-  for (const pair of (raw ?? '').split(',').map((entry) => entry.trim()).filter(Boolean)) {
+const entries = (raw: string | undefined) => (raw ?? '').split(',').map((entry) => entry.trim()).filter(Boolean);
+
+/** `STATION_FAILS=inspect-01:A-1044,edge-01:A-1045` lists orders per machine. */
+export function parseOrders(name: string, raw: string | undefined): Record<string, string[]> {
+  const orders: Record<string, string[]> = {};
+  for (const pair of entries(raw)) {
     const [machineId, orderId] = pair.split(':');
-    if (!machineId || !orderId) throw new Error(`STATION_REJECTS entries read machine:order, got "${pair}"`);
-    (rejects[machineId] ??= []).push(orderId);
+    if (!machineId || !orderId) throw new Error(`${name} entries read machine:order, got "${pair}"`);
+    (orders[machineId] ??= []).push(orderId);
   }
-  return rejects;
+  return orders;
 }
 
-/** The fleet files to play: FLEET_FILES (comma separated), or every fleet the site runs. */
-export function fleetFiles(raw: string | undefined): string[] {
-  const files = (raw ?? '').split(',').map((f) => f.trim()).filter(Boolean);
-  return files.length ? files : [...DEFAULTS.FLEETS];
+/** `PRINTER_ALARMS=p1s-02:filament-out@40` names, per printer, an alarm and the percent it strikes at. */
+export function parsePrinterAlarms(raw: string | undefined): Record<string, PrinterAlarm> {
+  const alarms: Record<string, PrinterAlarm> = {};
+  for (const entry of entries(raw)) {
+    const [machineId, rest = ''] = entry.split(':');
+    const [code, at] = rest.split('@');
+    const percent = Number(at);
+    if (!machineId || !code || !at || !(percent >= 0 && percent <= 100)) throw new Error(`PRINTER_ALARMS entries read machine:code@percent, got "${entry}"`);
+    alarms[machineId] = { code, percent };
+  }
+  return alarms;
+}
+
+/** A whole count of zero or more; unset reads as zero. */
+export function parseCount(name: string, raw: string | undefined): number {
+  const count = Number(raw || 0);
+  if (!Number.isInteger(count) || count < 0) throw new Error(`${name} must be a whole number of 0 or more, got "${raw}"`);
+  return count;
+}
+
+/** The tutorial floor's machines, one fleet per fleet id. */
+export function floorFleets(siteId: string): FleetDef[] {
+  const fleets = new Map<string, FleetDef>();
+  for (const { fleetId, machine } of tutorialFloor) {
+    const fleet = fleets.get(fleetId) ?? { siteId, fleetId, machines: [] };
+    fleet.machines.push(machine);
+    fleets.set(fleetId, fleet);
+  }
+  return [...fleets.values()];
 }
 
 const argAfter = (argv: string[], flag: string) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
 
 /**
- * `--machine p1s-04 --address PRN-004` plays one machine the fleet files do not
+ * `--machine p1s-04 --address PRN-004` plays one machine the floor does not
  * list, cloned from the first machine of its process (`--process`, print by
  * default): a printer just wheeled onto the floor and added to its fleet from
  * the dashboard.
@@ -71,28 +103,35 @@ export function oneMachine(argv: string[], fleets: FleetDef[]): FleetDef | null 
   return { ...fleet, machines: [def] };
 }
 
-function machinesOf(fleet: FleetDef, url: string, rejects: Record<string, string[]>): MockMachine[] {
-  const floor = new Floor();
+function machinesOf(fleet: FleetDef, url: string, floor: Floor, mischief: Mischief): MockMachine[] {
   return fleet.machines.map((def) => {
+    const id = def.machineId;
     const settings: MachineSettings = {
       topicRoot: process.env.MACHINE_TOPIC_ROOT || DEFAULTS.TOPIC_ROOT,
-      cycleMs: seconds(SECONDS_ENV[def.process] ?? 'STATION_SECONDS', def) * 1000,
+      cycleMs: seconds(SECONDS_ENV[def.process] ?? STATION_SECONDS, def) * 1000,
       heartbeats: true,
-      failOrders: rejects[def.machineId],
     };
     const link = new Machines.MqttMachineLink({ url, protocolVersion: MQTT_VERSION });
-    if (def.process === PROCESS.PRINT) return new MockPrinter(def, fleet, link, settings);
-    if (def.process === PROCESS.MOVE) return new MockGantry(def, fleet, link, settings);
-    return new MockStation(def, fleet, link, settings, floor);
+    if (def.process === PROCESS.PRINT) return new MockPrinter(def, fleet, link, { ...settings, alarm: mischief.printerAlarms[id] });
+    if (def.process === PROCESS.MOVE) return new MockGantry(def, fleet, link, { ...settings, refuses: mischief.gantryRefuses }, floor);
+    const orders = { failOrders: mischief.stationFails[id], pauseOrders: mischief.stationPauses[id], faultOrders: mischief.stationFaults[id] };
+    return new MockStation(def, fleet, link, { ...settings, ...orders }, floor);
   });
 }
 
 async function main(): Promise<void> {
   const url = required('MACHINE_MQTT_URL');
-  const rejects = parseRejects(process.env.STATION_REJECTS);
-  const fleets = fleetFiles(process.env.FLEET_FILES).map((file) => Machines.loadFleet(resolve(file)));
+  const mischief: Mischief = {
+    printerAlarms: parsePrinterAlarms(process.env.PRINTER_ALARMS),
+    gantryRefuses: parseCount('GANTRY_REFUSES', process.env.GANTRY_REFUSES),
+    stationFails: parseOrders('STATION_FAILS', process.env.STATION_FAILS),
+    stationPauses: parseOrders('STATION_PAUSES', process.env.STATION_PAUSES),
+    stationFaults: parseOrders('STATION_FAULTS', process.env.STATION_FAULTS),
+  };
+  const fleets = floorFleets(process.env.SITE_ID || DEFAULTS.SITE_ID);
   const one = oneMachine(process.argv, fleets);
-  const machines = one ? machinesOf(one, url, rejects) : fleets.flatMap((fleet) => machinesOf(fleet, url, rejects));
+  const floor = new Floor();
+  const machines = (one ? [one] : fleets).flatMap((fleet) => machinesOf(fleet, url, floor, mischief));
   for (const machine of machines) await machine.start();
 
   const stop = () => void Promise.all(machines.map((machine) => machine.stop())).finally(() => process.exit(0));

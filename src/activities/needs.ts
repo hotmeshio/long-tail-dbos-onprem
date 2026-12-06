@@ -1,0 +1,78 @@
+import { api, createClient, type LTClient } from '@hotmeshio/long-tail';
+
+import { workflowBotId } from '../config/workflow-bot';
+import { ESCALATION_STATUS, OUTCOME } from '../modules/constants';
+
+interface Bot { id: string; external_id: string }
+interface Row { id: string; metadata?: Record<string, unknown> | null }
+type Result = { status: number; data?: unknown; error?: string };
+
+const PAGE = 50;
+const clients = new Map<string, LTClient>();
+
+function ok<T>(what: string, result: Result): T {
+  if (result.status >= 400) throw new Error(`${what}: ${result.error ?? result.status}`);
+  return result.data as T;
+}
+
+function rowsOf(data: unknown): Row[] {
+  if (Array.isArray(data)) return data as Row[];
+  return (data as { escalations?: Row[] } | undefined)?.escalations ?? [];
+}
+
+function clientFor(userId: string): LTClient {
+  let client = clients.get(userId);
+  if (!client) clients.set(userId, client = createClient({ auth: { userId } }));
+  return client;
+}
+
+/** The client that acts as a machine: its bot when it has one, else the workflow bot. */
+async function machineClient(botExternalId: string): Promise<LTClient> {
+  const listed = ok<{ bots?: Bot[] } | Bot[]>('list bots', await api.botAccounts.listBots({ search: botExternalId, limit: PAGE }));
+  const bots = Array.isArray(listed) ? listed : listed.bots ?? [];
+  const bot = bots.find((candidate) => candidate.external_id === botExternalId);
+  return clientFor(bot?.id ?? await workflowBotId());
+}
+
+/** The moment a step ran, kept in the workflow's history. */
+export async function stamp(): Promise<string> {
+  return new Date().toISOString();
+}
+
+/** Resolve a need as the machine that served it. False when the need had already ended. */
+export async function resolveNeedAs(botExternalId: string, needId: string, payload: Record<string, unknown>): Promise<boolean> {
+  const lt = await machineClient(botExternalId);
+  const result: Result = await lt.escalations.resolve({ id: needId, resolverPayload: payload });
+  return result.status < 400;
+}
+
+/** Give a claimed need back to its queue. */
+export async function releaseNeedOf(needId: string): Promise<boolean> {
+  const lt = clientFor(await workflowBotId());
+  const result: Result = await lt.escalations.release({ id: needId, quiet: true });
+  return result.status < 400;
+}
+
+/** Find the pending need on a role that carries a facet value. */
+export async function findNeed(role: string, facets: Record<string, string>): Promise<string | null> {
+  const lt = clientFor(await workflowBotId());
+  const found = ok<unknown>('search needs', await lt.escalations.searchByFacets({ role, status: ESCALATION_STATUS.PENDING, facets, limit: 1 }));
+  return rowsOf(found)[0]?.id ?? null;
+}
+
+/** A machine that faulted loses the work it holds: every pending need it claimed on the role ends as lost. */
+export async function loseNeedsOf(role: string, serialNumber: string, botExternalId: string, code: string): Promise<number> {
+  const lt = await machineClient(botExternalId);
+  const found = ok<unknown>('search needs', await lt.escalations.searchByFacets({
+    role,
+    status: ESCALATION_STATUS.PENDING,
+    facets: { serialNumber },
+    limit: PAGE,
+  }));
+  let lost = 0;
+  for (const row of rowsOf(found)) {
+    const result: Result = await lt.escalations.resolve({ id: row.id, resolverPayload: { outcome: OUTCOME.LOST, code } });
+    if (result.status < 400) lost++;
+  }
+  return lost;
+}

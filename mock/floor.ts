@@ -1,46 +1,37 @@
-/** A unit a station finished and still holds. */
-interface Held { machineId: string; release: (to: string) => Promise<void> }
+import { log } from '../src/lib/logger';
+import { LOG_EVENTS, PROCESS } from '../src/modules/constants';
 
-/** A station with a job for a unit that is still upstream. */
-interface Expected { from: string; machineId: string; arrive: () => Promise<void> }
+/** The order plates meet the stations in. */
+const CONVEYOR: readonly string[] = [PROCESS.EDGING, PROCESS.MOUNTING, PROCESS.INSPECTING];
+
+type Arrival = (carrierId: string) => void;
 
 /**
- * The floor between the mock stations of one fleet: a unit moves when the
- * station holding it has finished it and the station it comes from is the one
- * the next job names.
+ * The conveyor the mock stations share. A plate enters where the gantry sets
+ * it down and meets the stations in order; the last station passes it off the
+ * line.
  */
 export class Floor {
-  private readonly held = new Map<string, Held>();
-  private readonly expected = new Map<string, Expected>();
+  private readonly stations = new Map<string, Arrival>();
 
-  /** `machineId` finished the unit and holds it until a receiver takes it. */
-  async offer(unitId: string, machineId: string, release: Held['release']): Promise<void> {
-    this.held.set(unitId, { machineId, release });
-    await this.move(unitId);
+  /** A station takes its place: it hears of every plate that reaches it. */
+  join(process: string, arrive: Arrival): void {
+    this.stations.set(process, arrive);
   }
 
-  /** `machineId` has a job for the unit and waits for it to come from `from`. */
-  async expect(unitId: string, from: string, machineId: string, arrive: Expected['arrive']): Promise<void> {
-    this.expected.set(unitId, { from, machineId, arrive });
-    await this.move(unitId);
+  /** A plate comes onto the conveyor. */
+  enter(carrierId: string): void {
+    this.move(carrierId, null, CONVEYOR[0]);
   }
 
-  /** The job that waited for the unit is gone. */
-  forget(unitId: string, machineId: string): void {
-    if (this.expected.get(unitId)?.machineId === machineId) this.expected.delete(unitId);
+  /** A station lets a plate go to the next one. */
+  pass(carrierId: string, from: string): void {
+    this.move(carrierId, from, CONVEYOR[CONVEYOR.indexOf(from) + 1] ?? null);
   }
 
-  holder(unitId: string): string | undefined {
-    return this.held.get(unitId)?.machineId;
-  }
-
-  private async move(unitId: string): Promise<void> {
-    const held = this.held.get(unitId);
-    const expected = this.expected.get(unitId);
-    if (!held || !expected || expected.from !== held.machineId) return;
-    this.held.delete(unitId);
-    this.expected.delete(unitId);
-    await held.release(expected.machineId);
-    await expected.arrive();
+  private move(carrierId: string, from: string | null, to: string | null): void {
+    const arrive = to ? this.stations.get(to) : undefined;
+    log(LOG_EVENTS.CONVEYOR_MOVED, { carrierId, from, to: arrive ? to : null });
+    arrive?.(carrierId);
   }
 }

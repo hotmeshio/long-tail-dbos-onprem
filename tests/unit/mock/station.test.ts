@@ -1,29 +1,28 @@
 import { Machines } from '@hotmeshio/long-tail';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { LOG_EVENTS } from '../../../src/modules/constants';
+import { STATION_ALARM } from '../../../mock/station';
+import { STATION_MESSAGE, STATION_STATUS } from '../../../src/modules/constants';
 import { spyOnLog } from '../../helpers/log-spy';
-import { makeStationHarness, stationJob, type StationHarness } from '../../helpers/station-harness';
+import { jobAnswer, makeStationHarness, type StationHarness } from '../../helpers/station-harness';
 
-const { CHANNEL, JOB_EVENT, JOB_RESULT, MODE, OP, REPLY_STATUS } = Machines;
+const { CHANNEL, LEVEL, OP, REPLY_STATUS } = Machines;
+const { ENTRY_SCAN, JOB_CREATE, JOB_CREATE_ACK, PROCESS_START, PROCESS_END, PRODUCT_EXIT } = STATION_MESSAGE;
 const EDGE = 'edge-01';
 const MOUNT = 'mount-01';
-const EDGE_JOB = 'A-1042-lens-edge-01';
+const INSPECT = 'inspect-01';
+const PLATE = 'PL-7';
 
 let rig: StationHarness;
-let logged: ReturnType<typeof spyOnLog>;
 
-const eventsOf = (machineId: string) => rig.jobEvents(machineId).map((body) => body.event);
-
-async function startRig(...args: Parameters<typeof makeStationHarness>): Promise<void> {
-  rig = makeStationHarness(...args);
+async function open(perMachine: Parameters<typeof makeStationHarness>[1] = {}): Promise<void> {
+  rig = makeStationHarness({}, perMachine);
   await rig.start();
+  rig.floor.enter(PLATE);
+  await rig.settle();
 }
 
-beforeEach(async () => {
-  logged = spyOnLog();
-  await startRig();
-});
+beforeEach(() => { spyOnLog(); });
 
 afterEach(async () => {
   await rig.settle();
@@ -32,96 +31,83 @@ afterEach(async () => {
 });
 
 describe('MockStation', () => {
-  it('announces itself online with an idle snapshot', () => {
-    expect(rig.retained(EDGE, CHANNEL.PRESENCE)).toMatchObject({ online: true, software: '1.4.0' });
-    expect(rig.retained(EDGE, CHANNEL.SNAPSHOT)).toMatchObject({ mode: MODE.IDLE, jobs: [], cycles: 0 });
-    expect(logged.contexts(LOG_EVENTS.STATION_ONLINE)).toContainEqual({ machineId: EDGE, topicRoot: 'line/v1' });
+  it('reports the scan of a plate that arrives and waits for its answer', async () => {
+    await open();
+    expect(rig.reports(EDGE, ENTRY_SCAN)).toEqual([{ ref: expect.any(String), carrier_id: PLATE, scan_status: STATION_STATUS.READ }]);
+    expect(rig.reported(EDGE)).toEqual([ENTRY_SCAN]);
   });
 
-  it('runs a unit entering the line: queued, arrived, started, finished OK', async () => {
-    const cmdId = rig.send(EDGE, OP.DISPATCH, stationJob(EDGE));
-    await rig.settle();
-    expect(rig.replies(EDGE)).toEqual([{ cmdId, status: REPLY_STATUS.ACCEPTED, reason: `queued ${EDGE_JOB}` }]);
-    expect(eventsOf(EDGE)).toEqual([JOB_EVENT.QUEUED, JOB_EVENT.ARRIVED, JOB_EVENT.STARTED, JOB_EVENT.FINISHED]);
-    expect(rig.jobEvents(EDGE).at(-1)).toMatchObject({ jobId: EDGE_JOB, unitId: 'A-1042', orderRef: 'A-1042', result: JOB_RESULT.OK, reason: null });
+  it('works an accepted plate, reports each step, and passes it on without a reply', async () => {
+    await open();
+    const { ref } = rig.reports(EDGE, ENTRY_SCAN)[0];
+    await rig.answer(EDGE);
+    expect(rig.reported(EDGE)).toEqual([ENTRY_SCAN, JOB_CREATE_ACK, PROCESS_START, PROCESS_END, PRODUCT_EXIT]);
+    expect(rig.reports(EDGE, JOB_CREATE_ACK)).toEqual([{ ref, carrier_id: PLATE, status: STATION_STATUS.ACCEPTED }]);
+    expect(rig.reports(EDGE, PROCESS_END)).toEqual([{ ref, carrier_id: PLATE, order_id: 'A-1042', outcome: STATION_STATUS.PASS, fail_reason_code: null }]);
+    expect(rig.replies(EDGE)).toEqual([]);
+    expect(rig.reports(MOUNT, ENTRY_SCAN)).toEqual([expect.objectContaining({ carrier_id: PLATE })]);
+    expect(rig.retained(EDGE, CHANNEL.SNAPSHOT)).toMatchObject({ cycles: 1 });
   });
 
-  it('answers the dispatch before it reports the unit arrived', async () => {
-    rig.send(EDGE, OP.DISPATCH, stationJob(EDGE));
-    await rig.settle();
-    const order = rig.heard.filter((msg) => msg.machineId === EDGE).map((msg) => msg.body.event ?? msg.channel);
-    expect(order.indexOf(CHANNEL.REPLY)).toBeLessThan(order.indexOf(JOB_EVENT.ARRIVED));
+  it('carries a plate down the whole line', async () => {
+    await open();
+    for (const machineId of [EDGE, MOUNT, INSPECT]) await rig.answer(machineId);
+    expect(rig.reported(INSPECT)).toEqual([ENTRY_SCAN, JOB_CREATE_ACK, PROCESS_START, PROCESS_END, PRODUCT_EXIT]);
   });
 
-  it('holds a finished unit until the next station has a job for it', async () => {
-    rig.send(EDGE, OP.DISPATCH, stationJob(EDGE));
-    await rig.settle();
-    expect(rig.floor.holder('A-1042')).toBe(EDGE);
-    expect(eventsOf(EDGE)).not.toContain(JOB_EVENT.RELEASED);
-
-    rig.send(MOUNT, OP.DISPATCH, stationJob(MOUNT, { from: EDGE }));
-    await rig.settle();
-    expect(rig.jobEvents(EDGE).at(-1)).toMatchObject({ event: JOB_EVENT.RELEASED, peer: MOUNT });
-    expect(eventsOf(MOUNT)).toEqual([JOB_EVENT.QUEUED, JOB_EVENT.ARRIVED, JOB_EVENT.STARTED, JOB_EVENT.FINISHED]);
-    expect(rig.jobEvents(MOUNT)[1]).toMatchObject({ event: JOB_EVENT.ARRIVED, peer: EDGE });
-    expect(rig.floor.holder('A-1042')).toBe(MOUNT);
+  it('acknowledges a rejected plate and passes nothing on', async () => {
+    await open();
+    await rig.answer(EDGE, { status: STATION_STATUS.REJECTED });
+    expect(rig.reported(EDGE)).toEqual([ENTRY_SCAN, JOB_CREATE_ACK]);
+    expect(rig.reports(EDGE, JOB_CREATE_ACK)[0]).toMatchObject({ status: STATION_STATUS.REJECTED });
+    expect(rig.reports(MOUNT, ENTRY_SCAN)).toEqual([]);
   });
 
-  it('waits for a unit that is still upstream', async () => {
-    rig.send(MOUNT, OP.DISPATCH, stationJob(MOUNT, { from: EDGE }));
+  it('matches an answer with no ref by its carrier, and ignores one for a plate it does not hold', async () => {
+    await open();
+    rig.send(EDGE, JOB_CREATE, jobAnswer('A-1042', { carrier_id: 'PL-0' }));
     await rig.settle();
-    expect(eventsOf(MOUNT)).toEqual([JOB_EVENT.QUEUED]);
+    expect(rig.reported(EDGE)).toEqual([ENTRY_SCAN]);
+    rig.send(EDGE, JOB_CREATE, jobAnswer('A-1042', { carrier_id: PLATE }));
+    await rig.settle();
+    expect(rig.reported(EDGE)).toContain(PRODUCT_EXIT);
+    expect(rig.replies(EDGE)).toEqual([]);
   });
 
-  it('counts finished units in its snapshot', async () => {
-    rig.send(EDGE, OP.DISPATCH, stationJob(EDGE));
-    await rig.settle();
-    expect(rig.retained(EDGE, CHANNEL.SNAPSHOT)).toMatchObject({ mode: MODE.IDLE, jobs: [], cycles: 1 });
-    expect(logged.contexts(LOG_EVENTS.STATION_JOB_DONE)).toEqual([{ machineId: EDGE, jobId: EDGE_JOB, units: 1 }]);
+  it('fails a listed order once, keeps the plate, and scans it again', async () => {
+    await open({ [EDGE]: { failOrders: ['A-1042'] } });
+    await rig.answer(EDGE);
+    expect(rig.reports(EDGE, PROCESS_END)[0]).toMatchObject({ outcome: STATION_STATUS.FAIL, fail_reason_code: 'STATION-FAILED' });
+    expect(rig.reported(EDGE)).toEqual([ENTRY_SCAN, JOB_CREATE_ACK, PROCESS_START, PROCESS_END, ENTRY_SCAN]);
+    expect(rig.reports(MOUNT, ENTRY_SCAN)).toEqual([]);
+    await rig.answer(EDGE);
+    expect(rig.reports(EDGE, PROCESS_END)[1]).toMatchObject({ outcome: STATION_STATUS.PASS });
+    expect(rig.reports(MOUNT, ENTRY_SCAN)).toHaveLength(1);
   });
 
-  it('rejects the first job of a listed order with its reject reason, and keeps the unit', async () => {
-    await rig.stop();
-    await startRig({}, { [EDGE]: { failOrders: ['A-1042'] } });
-    rig.send(EDGE, OP.DISPATCH, stationJob(EDGE));
-    await rig.settle();
-    expect(rig.jobEvents(EDGE).at(-1)).toMatchObject({ event: JOB_EVENT.FINISHED, result: JOB_RESULT.REJECT, reason: 'EDGE-FAILED' });
-    expect(rig.floor.holder('A-1042')).toBeUndefined();
-    expect(logged.contexts(LOG_EVENTS.STATION_JOB_FAILED)).toEqual([{ machineId: EDGE, jobId: EDGE_JOB, reason: 'EDGE-FAILED' }]);
-
-    rig.send(EDGE, OP.DISPATCH, stationJob(EDGE, { jobId: `${EDGE_JOB}-a2` }));
-    await rig.settle();
-    expect(rig.jobEvents(EDGE).at(-1)).toMatchObject({ jobId: `${EDGE_JOB}-a2`, result: JOB_RESULT.OK });
+  it('pauses on a listed order under a warning alarm, clears it, and finishes', async () => {
+    await open({ [EDGE]: { pauseOrders: ['A-1042'] } });
+    await rig.answer(EDGE);
+    const [raised, cleared] = rig.alarms(EDGE, STATION_ALARM.PAUSED);
+    expect(raised).toMatchObject({ alarmId: STATION_ALARM.PAUSED, level: LEVEL.WARNING, active: true });
+    expect(cleared).toMatchObject({ active: false });
+    expect(rig.reports(EDGE, PROCESS_END)[0]).toMatchObject({ outcome: STATION_STATUS.PASS });
+    expect(rig.retained(EDGE, CHANNEL.SNAPSHOT)).toMatchObject({ alarms: [] });
   });
 
-  it('refuses a dispatch with no units', async () => {
-    rig.send(EDGE, OP.DISPATCH, stationJob(EDGE, { units: [] }));
-    await rig.settle();
-    expect(rig.replies(EDGE)[0]).toMatchObject({ status: REPLY_STATUS.REFUSED, reason: 'missing jobId, recipe or units' });
+  it('faults on a listed order under a critical alarm, reports no end, and scans the plate again once clear', async () => {
+    await open({ [EDGE]: { faultOrders: ['A-1042'] } });
+    await rig.answer(EDGE);
+    expect(rig.alarms(EDGE, STATION_ALARM.FAULT).map((body) => [body.level, body.active])).toEqual([[LEVEL.CRITICAL, true], [LEVEL.CRITICAL, false]]);
+    expect(rig.reported(EDGE)).toEqual([ENTRY_SCAN, JOB_CREATE_ACK, PROCESS_START, ENTRY_SCAN]);
+    await rig.answer(EDGE);
+    expect(rig.reported(EDGE).slice(-3)).toEqual([PROCESS_START, PROCESS_END, PRODUCT_EXIT]);
   });
 
-  it('refuses a recipe version it does not hold', async () => {
-    rig.send(EDGE, OP.DISPATCH, stationJob(EDGE, { recipe: { id: 'RCP-EDGE-A', version: '9' } }));
+  it('refuses a dispatch', async () => {
+    await open();
+    rig.send(EDGE, OP.DISPATCH, { jobId: 'J-1' });
     await rig.settle();
-    expect(rig.replies(EDGE)[0]).toMatchObject({ status: REPLY_STATUS.REFUSED, reason: 'recipe RCP-EDGE-A v9 is not held' });
-    expect(eventsOf(EDGE)).toEqual([]);
-  });
-
-  it('accepts the same job twice and runs it once', async () => {
-    rig.send(MOUNT, OP.DISPATCH, stationJob(MOUNT, { from: EDGE }));
-    rig.send(MOUNT, OP.DISPATCH, stationJob(MOUNT, { from: EDGE }));
-    await rig.settle();
-    expect(rig.replies(MOUNT).map((body) => body.reason)).toEqual(['queued A-1042-lens-mount-01', 'job already queued']);
-    expect(eventsOf(MOUNT)).toEqual([JOB_EVENT.QUEUED]);
-  });
-
-  it('withdraws a cancelled job and stops waiting for its unit', async () => {
-    rig.send(MOUNT, OP.DISPATCH, stationJob(MOUNT, { from: EDGE }));
-    await rig.settle();
-    rig.send(MOUNT, OP.CANCEL, { jobId: 'A-1042-lens-mount-01' });
-    rig.send(EDGE, OP.DISPATCH, stationJob(EDGE));
-    await rig.settle();
-    expect(eventsOf(MOUNT)).toEqual([JOB_EVENT.QUEUED, JOB_EVENT.WITHDRAWN]);
-    expect(rig.floor.holder('A-1042')).toBe(EDGE);
+    expect(rig.replies(EDGE)[0]).toMatchObject({ status: REPLY_STATUS.REFUSED });
   });
 });

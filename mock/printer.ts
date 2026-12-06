@@ -6,20 +6,28 @@ import { log } from '../src/lib/logger';
 import { LOG_EVENTS } from '../src/modules/constants';
 import { JOB_STATUS, MockMachine, sleep, type MachineJob, type MachineSettings, type Reply } from './machine';
 
-const { JOB_EVENT, REPLY_STATUS, TRANSFER_FAILURE } = Machines;
+const { JOB_EVENT, LEVEL, REPLY_STATUS, TRANSFER_FAILURE } = Machines;
 
 const ARTIFACT_TIMEOUT_MS = 5_000;
 const PROGRESS_STEPS = 4;
 
-export type PrinterSettings = MachineSettings;
+/** The alarm a printer raises partway through its first job. */
+export interface PrinterAlarm { code: string; percent: number }
+
+export interface PrinterSettings extends MachineSettings {
+  alarm?: PrinterAlarm;
+}
 
 /**
  * A printer that speaks the machine protocol and prints nothing: it takes a
  * dispatched job, checks the file it was pointed at, reports progress, and
- * reports each unit arrived when the job is done.
+ * reports each unit arrived when the job is done. Set to alarm, it stops its
+ * first job partway, gives the job up, and clears the alarm a cycle later.
  */
 export class MockPrinter extends MockMachine {
-  constructor(def: MachineDef, fleet: FleetDef, link: MachineLink, settings: PrinterSettings) {
+  private alarmed = false;
+
+  constructor(def: MachineDef, fleet: FleetDef, link: MachineLink, protected readonly settings: PrinterSettings) {
     super(def, fleet, link, settings, {
       online: LOG_EVENTS.PRINTER_ONLINE,
       queued: LOG_EVENTS.PRINTER_JOB_QUEUED,
@@ -69,7 +77,9 @@ export class MockPrinter extends MockMachine {
     for (let step = 1; step <= PROGRESS_STEPS; step++) {
       await sleep(this.settings.cycleMs / PROGRESS_STEPS);
       if (!this.jobs.has(job.jobId)) return;
-      if (step < PROGRESS_STEPS) await this.publishUnits(job, JOB_EVENT.PROGRESS, { percent: Math.round((step / PROGRESS_STEPS) * 100) });
+      const percent = Math.round((step / PROGRESS_STEPS) * 100);
+      if (step < PROGRESS_STEPS) await this.publishUnits(job, JOB_EVENT.PROGRESS, { percent });
+      if (this.stops(percent)) return this.giveUp(job);
     }
     job.status = JOB_STATUS.DONE;
     if (this.faults(job)) {
@@ -82,5 +92,23 @@ export class MockPrinter extends MockMachine {
     await this.publishUnits(job, JOB_EVENT.ARRIVED, { peer: job.from });
     await this.publishSnapshot();
     log(LOG_EVENTS.PRINTER_JOB_DONE, { jobId: job.jobId, units: job.units.length });
+  }
+
+  private stops(percent: number): boolean {
+    const { alarm } = this.settings;
+    if (!alarm || this.alarmed || percent < alarm.percent) return false;
+    this.alarmed = true;
+    return true;
+  }
+
+  private async giveUp(job: MachineJob): Promise<void> {
+    const { code } = this.settings.alarm as PrinterAlarm;
+    this.jobs.delete(job.jobId);
+    await this.raiseAlarm(code, code, LEVEL.CRITICAL, `${code} during ${job.jobId}`);
+    await this.publishUnits(job, JOB_EVENT.WITHDRAWN, { reason: code });
+    await this.publishSnapshot();
+    log(LOG_EVENTS.PRINTER_JOB_FAILED, { jobId: job.jobId, reason: code });
+    await sleep(this.settings.cycleMs);
+    await this.clearAlarm(code);
   }
 }

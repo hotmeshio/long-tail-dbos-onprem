@@ -1,15 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { resolve } from 'node:path';
 
 import { Machines } from '@hotmeshio/long-tail';
 
 import { MockPrinter, type PrinterSettings } from '../../mock/printer';
 import { FRAME_BYTES, sha256Of } from './order-fixtures';
 import { stubFetch } from './fetch-stub';
+import { floorFleet } from './station-harness';
+import { FLEET } from '../../src/modules/constants';
 
 export const TOPIC_ROOT = 'line/v1';
 export const ARTIFACT_URL = 'http://assets.invalid/esc-1/round-48.gcode.3mf';
-const PRINTERS_FILE = resolve(__dirname, '../../fleets/printers.json');
 const OBSERVER = 'test-observer';
 
 export interface Heard { channel: string; body: Record<string, any>; source: Record<string, any> }
@@ -33,14 +33,14 @@ export function dispatchArgs(overrides: Record<string, unknown> = {}): Record<st
 /** A mock printer on an in-memory broker, with an observer that hears the whole fleet. */
 export function makePrinterHarness(settings: Partial<PrinterSettings> = {}) {
   const broker = new Machines.MemoryBroker();
-  const fleet = Machines.loadFleet(PRINTERS_FILE);
+  const fleet = floorFleet(FLEET.PRINTERS);
   const link = new Machines.MemoryMachineLink(broker);
   const printer = new MockPrinter(fleet.machines[0], fleet, link, { topicRoot: TOPIC_ROOT, cycleMs: 4, heartbeats: false, ...settings });
   const topic = (channel: string) => Machines.machineTopic(TOPIC_ROOT, printer.ident, channel);
-  const channels = new Map(Object.values(Machines.CHANNEL).map((channel) => [topic(channel), channel]));
+  const prefix = topic('');
   const read = (msg: { topic: string; payload: string }): Heard => {
     const envelope = JSON.parse(msg.payload);
-    return { channel: channels.get(msg.topic) ?? msg.topic, body: envelope.body, source: envelope.source };
+    return { channel: msg.topic.startsWith(prefix) ? msg.topic.slice(prefix.length) : msg.topic, body: envelope.body, source: envelope.source };
   };
   const heard: Heard[] = [];
   broker.connect(OBSERVER);
