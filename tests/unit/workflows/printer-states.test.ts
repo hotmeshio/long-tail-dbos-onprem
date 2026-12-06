@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { PRINTER_STATE } from '../../../src/modules/constants';
 import { nextPrinterState, type PrintJob, type PrinterTwinState } from '../../../src/workflows/printer-states';
 
-const { PLATING, IDLING, PRINTING, HARVESTING, SERVICING } = PRINTER_STATE;
+const { PLATING, IDLING, PRINTING, HARVESTING, SERVICING, OFFLINE } = PRINTER_STATE;
 const PLATE = 'PLT-7';
 const JOB: PrintJob = { needId: 'need-1', orderId: 'A-1042', gcodeUrl: 'http://assets.invalid/esc-1/frame.3mf', sha256: 'abc', attempt: 1 };
 const twin = (state: PrinterTwinState['state'], overrides: Partial<PrinterTwinState> = {}): PrinterTwinState =>
@@ -29,7 +29,7 @@ describe('nextPrinterState', () => {
     expect(nextPrinterState(twin(IDLING), { kind: 'bound', job: JOB })).toEqual(twin(PRINTING, { job: JOB }));
   });
 
-  it.each([PLATING, PRINTING, HARVESTING, SERVICING])('takes no job while %s', (state) => {
+  it.each([PLATING, PRINTING, HARVESTING, SERVICING, OFFLINE])('takes no job while %s', (state) => {
     const busy = twin(state);
     expect(nextPrinterState(busy, { kind: 'bound', job: JOB })).toBe(busy);
   });
@@ -46,6 +46,21 @@ describe('nextPrinterState', () => {
   it('goes to servicing on trouble and drops its job', () => {
     expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'trouble' })).toEqual(twin(SERVICING, { orderId: 'A-1042' }));
     expect(nextPrinterState(twin(IDLING), { kind: 'trouble', code: 'door-open' })).toEqual(twin(SERVICING, { code: 'door-open' }));
+  });
+
+  it('goes offline with its plate while it idles, and idles again once it is seen', () => {
+    expect(nextPrinterState(twin(IDLING), { kind: 'offline' })).toEqual(twin(OFFLINE));
+    expect(nextPrinterState(twin(OFFLINE), { kind: 'online' })).toEqual(twin(IDLING));
+  });
+
+  it('goes to servicing with the reason once it has stayed offline', () => {
+    expect(nextPrinterState(twin(OFFLINE), { kind: 'trouble', code: 'offline' })).toEqual(twin(SERVICING, { code: 'offline' }));
+  });
+
+  it.each([PLATING, PRINTING, HARVESTING, SERVICING])('keeps its state on presence news while %s', (state) => {
+    const busy = twin(state);
+    expect(nextPrinterState(busy, { kind: 'offline' })).toBe(busy);
+    expect(nextPrinterState(busy, { kind: 'online' })).toBe(busy);
   });
 
   it('forgets the order and the trouble once it holds a blank plate', () => {

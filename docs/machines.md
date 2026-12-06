@@ -79,6 +79,19 @@ A person signs the `print-servicing` escalation and says which plate the printer
 
 Every mock printer has a spool. `SPOOL_PRINTS` sets how many prints one spool lasts (8 on the mock floor; 0 is an endless spool). Each printer starts one print further into its spool than the one before it, so the fleet runs out one printer at a time. `PRINTER_ALARMS=p1s-02:nozzle-clog@40` raises any other alarm once, on one printer, at a percent of its next print.
 
+## A machine drops off the network
+
+Every machine publishes a retained `presence` of `online` when it connects and leaves `offline` with the broker as its last will, so the broker announces a machine whose connection is lost.
+
+| # | Message | Body | The twin's escalation |
+|---|---|---|---|
+| 1 | `presence` | `offline`, sent by the broker as the last will | `idling` ends and `offline` opens, holding the plate serial |
+| 2 | `presence` | `online` with a new session id | `offline` ends and `idling` opens on the same plate |
+
+An `offline` printer takes no orders, because the printing broker reads `idling` printers only. The gantry follows the same two steps between `waiting` and `offline`.
+
+`MACHINE_OFFLINE_GRACE` sets how long a machine may stay offline, one hour by default, as a duration such as `90s`, `15m` or `4h`. A machine still offline at the end of it moves to `print-servicing` or `gantry-servicing` with `code: offline`, and a person signs it back. A print in progress is governed by its own print timeout, and a gantry move by its move timeout.
+
 ## The gantry moves a plate
 
 | # | Message | Body | The twin's escalation |

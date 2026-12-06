@@ -27,6 +27,8 @@ export type PrinterWake =
   | { kind: 'stop' }
   | { kind: 'again' }
   | { kind: 'plated'; plateSerial: string | null }
+  | { kind: 'offline' }
+  | { kind: 'online' }
   | { kind: 'trouble'; code?: string | null }
   | { kind: 'bound'; job: PrintJob }
   | { kind: 'printed'; ok: boolean; code?: string | null }
@@ -44,6 +46,10 @@ export function nextPrinterState(twin: PrinterTwinState, wake: PrinterWake): Pri
       return null;
     case 'again':
       return twin;
+    case 'offline':
+      return twin.state === PRINTER_STATE.IDLING ? { ...twin, state: PRINTER_STATE.OFFLINE } : twin;
+    case 'online':
+      return twin.state === PRINTER_STATE.OFFLINE ? { ...twin, state: PRINTER_STATE.IDLING } : twin;
     case 'trouble':
       return { ...twin, state: PRINTER_STATE.SERVICING, job: null, orderId: twin.job?.orderId ?? null, code: wake.code ?? null };
     case 'plated':

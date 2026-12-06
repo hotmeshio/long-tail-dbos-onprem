@@ -19,12 +19,16 @@ export interface GantryTwinState {
   state: GantryState;
   position: number;
   stop: GantryStopJob | null;
+  /** Why the gantry went to servicing. */
+  code: string | null;
 }
 
 export type GantryWake =
   | { kind: 'stop' }
   | { kind: 'again' }
-  | { kind: 'trouble' }
+  | { kind: 'offline' }
+  | { kind: 'online' }
+  | { kind: 'trouble'; code?: string | null }
   | { kind: 'bound'; stop: GantryStopJob }
   | { kind: 'moved'; ok: boolean }
   | { kind: 'serviced' };
@@ -36,8 +40,12 @@ export function nextGantryState(twin: GantryTwinState, wake: GantryWake): Gantry
       return null;
     case 'again':
       return twin;
+    case 'offline':
+      return twin.state === GANTRY_STATE.WAITING ? { ...twin, state: GANTRY_STATE.OFFLINE } : twin;
+    case 'online':
+      return twin.state === GANTRY_STATE.OFFLINE ? { ...twin, state: GANTRY_STATE.WAITING } : twin;
     case 'trouble':
-      return { ...twin, state: GANTRY_STATE.SERVICING, stop: null };
+      return { ...twin, state: GANTRY_STATE.SERVICING, stop: null, code: wake.code ?? null };
     case 'bound':
       return twin.state === GANTRY_STATE.WAITING ? { ...twin, state: GANTRY_STATE.WORKING, stop: wake.stop } : twin;
     case 'moved':
@@ -45,8 +53,9 @@ export function nextGantryState(twin: GantryTwinState, wake: GantryWake): Gantry
         state: wake.ok ? GANTRY_STATE.WAITING : GANTRY_STATE.SERVICING,
         position: twin.stop?.position ?? twin.position,
         stop: null,
+        code: null,
       };
     case 'serviced':
-      return { ...twin, state: GANTRY_STATE.WAITING, stop: null };
+      return { ...twin, state: GANTRY_STATE.WAITING, stop: null, code: null };
   }
 }

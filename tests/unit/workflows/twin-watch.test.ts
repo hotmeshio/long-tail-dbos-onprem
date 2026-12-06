@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { TRIGGER } from '../../../src/modules/constants';
-import { ALARM, ALARM_CLEARED, ALARM_ITEM, OFFLINE, ONLINE, PRESENCE_ITEM, latestAlarm, wakeKind } from '../../../src/workflows/twin-watch';
+import { MACHINE_OFFLINE_GRACE, TRIGGER } from '../../../src/modules/constants';
+import { ALARM, ALARM_CLEARED, ALARM_ITEM, OFFLINE, ONLINE, PRESENCE_ITEM, RECONNECT, latestAlarm, wakeKind } from '../../../src/workflows/twin-watch';
 
 describe('what a twin watches', () => {
   it('names presence and alarm conditions', () => {
     expect([OFFLINE, ONLINE]).toEqual([{ is: { presence: 'offline' } }, { is: { presence: 'online' } }]);
     expect([ALARM, ALARM_CLEARED]).toEqual([{ is: { alarm: 'raised' } }, { is: { alarm: 'none' } }]);
+  });
+
+  it('ends an offline wait when the machine is seen or the grace period runs out', () => {
+    expect(RECONNECT).toEqual({ any: [ONLINE, { after: MACHINE_OFFLINE_GRACE }] });
+    expect(MACHINE_OFFLINE_GRACE).toBe('1h');
   });
 
   it('keys an alarm by its id, state and time, and keeps what a person reads', () => {
@@ -40,6 +45,10 @@ describe('wakeKind', () => {
   it('reads presence', () => {
     expect(wakeKind({ matched: 'is:presence=offline' })).toBe('offline');
     expect(wakeKind({ matched: 'is:presence=online' })).toBe('online');
+  });
+
+  it('reads a run-out duration as elapsed', () => {
+    expect(wakeKind({ matched: 'after:1h' })).toBe('elapsed');
   });
 
   it('reads any other matched condition as other', () => {

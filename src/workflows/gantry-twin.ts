@@ -4,9 +4,9 @@ import { conditional } from '@hotmeshio/long-tail-dbos';
 
 import * as needActivities from '../activities/needs';
 import { proxySteps } from '../lib/durable';
-import { GANTRY_OP, GANTRY_STATE, OUTCOME, ROLE, ROW_TYPE, STOP_KIND, WORKFLOW, twinWorkflowId } from '../modules/constants';
+import { GANTRY_OP, GANTRY_STATE, OFFLINE_CODE, OUTCOME, ROLE, ROW_TYPE, STOP_KIND, WORKFLOW, twinWorkflowId } from '../modules/constants';
 import { nextGantryState, type GantryState, type GantryStopJob, type GantryTwinState, type GantryWake } from './gantry-states';
-import { ALARM, ALARM_ITEM, OFFLINE, wakeKind, type WatchWake } from './twin-watch';
+import { ALARM, ALARM_ITEM, OFFLINE, PRESENCE_ITEM, RECONNECT, wakeKind, type WatchWake } from './twin-watch';
 
 const { resolveNeedAs } = proxySteps(needActivities);
 
@@ -25,6 +25,7 @@ export interface GantryTwinInput {
   generation?: number;
   state?: GantryState;
   stop?: GantryStopJob | null;
+  code?: string | null;
 }
 
 const targetOf = (input: GantryTwinInput) =>
@@ -50,6 +51,7 @@ async function awaitStop(key: string, input: GantryTwinInput, twin: GantryTwinSt
   const kind = wakeKind(wake);
   if (kind === 'cancelled') return { kind: 'stop' };
   if (kind === 'timeout' || !wake) return { kind: 'again' };
+  if (kind === 'offline') return { kind: 'offline' };
   if (kind !== 'bound') return { kind: 'trouble' };
   const { needId, serialNumber, machineId, position, kind: stopKind } = wake as Partial<GantryStopJob>;
   if (!needId || !serialNumber || !machineId || position === undefined || !stopKind) return { kind: 'again' };
@@ -63,6 +65,24 @@ async function awaitStop(key: string, input: GantryTwinInput, twin: GantryTwinSt
       orderId: wake.orderId ?? null,
     },
   };
+}
+
+/** A gantry that went offline waits to be seen again, for as long as the grace period. */
+async function awaitReconnect(key: string, input: GantryTwinInput, twin: GantryTwinState): Promise<GantryWake> {
+  const row = Machines.machineWatch(targetOf(input), { take: { presence: PRESENCE_ITEM }, until: RECONNECT }, 'The gantry is offline.');
+  const wake = await conditional<WatchWake>(key, {
+    ...row,
+    subtype: GANTRY_STATE.OFFLINE,
+    metadata: { ...row.metadata, serialNumber: input.serialNumber, position: twin.position },
+    signalKey: key,
+    accumulate: {},
+    timeout: WAIT_WATCH,
+  });
+  const kind = wakeKind(wake);
+  if (kind === 'cancelled') return { kind: 'stop' };
+  if (kind === 'online') return { kind: 'online' };
+  if (kind === 'elapsed') return { kind: 'trouble', code: OFFLINE_CODE };
+  return { kind: 'again' };
 }
 
 /** One command to the gantry. The reply is null when the move did not complete. */
@@ -110,7 +130,7 @@ async function awaitService(key: string, input: GantryTwinInput, twin: GantryTwi
     role: ROLE.GANTRY_SERVICING,
     type: ROW_TYPE.SERVICE,
     subtype: GANTRY_STATE.SERVICING,
-    description: 'The gantry needs service.',
+    description: twin.code ? `The gantry needs service: ${twin.code}.` : 'The gantry needs service.',
     priority: 1,
     metadata: {
       siteId: input.siteId,
@@ -118,6 +138,7 @@ async function awaitService(key: string, input: GantryTwinInput, twin: GantryTwi
       machineId: input.machineId,
       serialNumber: input.serialNumber,
       position: twin.position,
+      ...(twin.code ? { code: twin.code } : {}),
       machineState: GANTRY_STATE.SERVICING,
     },
     signalKey: key,
@@ -131,13 +152,14 @@ const WAITS: Record<GantryState, (key: string, input: GantryTwinInput, twin: Gan
   [GANTRY_STATE.WAITING]: awaitStop,
   [GANTRY_STATE.WORKING]: awaitMoves,
   [GANTRY_STATE.SERVICING]: awaitService,
+  [GANTRY_STATE.OFFLINE]: awaitReconnect,
 };
 
 /** The gantry's twin: free, at work on one printer, or waiting for a person. */
 export async function gantryTwin(input: GantryTwinInput): Promise<{ machineId: string; stopped: boolean }> {
   const generation = input.generation ?? 0;
   const id = twinWorkflowId(input.machineId, generation);
-  let twin: GantryTwinState = { state: input.state ?? GANTRY_STATE.WAITING, position: input.position, stop: input.stop ?? null };
+  let twin: GantryTwinState = { state: input.state ?? GANTRY_STATE.WAITING, position: input.position, stop: input.stop ?? null, code: input.code ?? null };
   for (let n = 1; n <= STATES_PER_RUN; n++) {
     const wake = await WAITS[twin.state](`${id}-${n}-${twin.state}`, input, twin);
     const next = nextGantryState(twin, wake);
