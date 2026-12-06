@@ -1,67 +1,49 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Floor } from '../../../mock/floor';
+import { LOG_EVENTS, PROCESS } from '../../../src/modules/constants';
+import { spyOnLog } from '../../helpers/log-spy';
 
-const UNIT = 'A-1042';
 let floor: Floor;
-let release: ReturnType<typeof vi.fn>;
-let arrive: ReturnType<typeof vi.fn>;
+let logged: ReturnType<typeof spyOnLog>;
+let arrivals: string[];
+
+const join = (process: string) => floor.join(process, (carrierId) => arrivals.push(`${process}:${carrierId}`));
 
 beforeEach(() => {
+  logged = spyOnLog();
   floor = new Floor();
-  release = vi.fn(async () => undefined);
-  arrive = vi.fn(async () => undefined);
+  arrivals = [];
 });
 
+afterEach(() => vi.restoreAllMocks());
+
 describe('Floor', () => {
-  it('holds an offered unit until a receiver expects it', async () => {
-    await floor.offer(UNIT, 'edge-01', release);
-    expect(floor.holder(UNIT)).toBe('edge-01');
-    expect(release).not.toHaveBeenCalled();
+  it('sends a plate that enters to the edger', () => {
+    [PROCESS.INSPECTING, PROCESS.EDGING, PROCESS.MOUNTING].forEach(join);
+    floor.enter('PL-1');
+    expect(arrivals).toEqual(['edging:PL-1']);
+    expect(logged.contexts(LOG_EVENTS.CONVEYOR_MOVED)).toEqual([{ carrierId: 'PL-1', from: null, to: PROCESS.EDGING }]);
   });
 
-  it('moves the unit when the receiver expects it from its holder', async () => {
-    await floor.offer(UNIT, 'edge-01', release);
-    await floor.expect(UNIT, 'edge-01', 'mount-01', arrive);
-    expect(release).toHaveBeenCalledWith('mount-01');
-    expect(arrive).toHaveBeenCalledTimes(1);
-    expect(release.mock.invocationCallOrder[0]).toBeLessThan(arrive.mock.invocationCallOrder[0]);
-    expect(floor.holder(UNIT)).toBeUndefined();
+  it('passes a plate from each station to the next', () => {
+    [PROCESS.EDGING, PROCESS.MOUNTING, PROCESS.INSPECTING].forEach(join);
+    floor.pass('PL-1', PROCESS.EDGING);
+    floor.pass('PL-1', PROCESS.MOUNTING);
+    expect(arrivals).toEqual(['mounting:PL-1', 'inspecting:PL-1']);
   });
 
-  it('moves the unit when the offer comes after the receiver is waiting', async () => {
-    await floor.expect(UNIT, 'edge-01', 'mount-01', arrive);
-    expect(arrive).not.toHaveBeenCalled();
-    await floor.offer(UNIT, 'edge-01', release);
-    expect(arrive).toHaveBeenCalledTimes(1);
+  it('passes a plate off the line after the inspector', () => {
+    [PROCESS.EDGING, PROCESS.MOUNTING, PROCESS.INSPECTING].forEach(join);
+    floor.pass('PL-1', PROCESS.INSPECTING);
+    expect(arrivals).toEqual([]);
+    expect(logged.contexts(LOG_EVENTS.CONVEYOR_MOVED)).toEqual([{ carrierId: 'PL-1', from: PROCESS.INSPECTING, to: null }]);
   });
 
-  it('keeps the unit when the receiver expects it from another station', async () => {
-    await floor.offer(UNIT, 'edge-01', release);
-    await floor.expect(UNIT, 'mount-01', 'inspect-01', arrive);
-    expect(release).not.toHaveBeenCalled();
-    expect(floor.holder(UNIT)).toBe('edge-01');
-  });
-
-  it('moves each unit once', async () => {
-    await floor.offer(UNIT, 'edge-01', release);
-    await floor.expect(UNIT, 'edge-01', 'mount-01', arrive);
-    await floor.offer(UNIT, 'edge-01', release);
-    expect(arrive).toHaveBeenCalledTimes(1);
-    expect(floor.holder(UNIT)).toBe('edge-01');
-  });
-
-  it('forgets a receiver whose job is gone', async () => {
-    await floor.expect(UNIT, 'edge-01', 'mount-01', arrive);
-    floor.forget(UNIT, 'mount-01');
-    await floor.offer(UNIT, 'edge-01', release);
-    expect(arrive).not.toHaveBeenCalled();
-  });
-
-  it('keeps a receiver when another station forgets the unit', async () => {
-    await floor.expect(UNIT, 'edge-01', 'mount-01', arrive);
-    floor.forget(UNIT, 'inspect-01');
-    await floor.offer(UNIT, 'edge-01', release);
-    expect(arrive).toHaveBeenCalledTimes(1);
+  it('drops a plate bound for a station that never joined', () => {
+    join(PROCESS.MOUNTING);
+    floor.enter('PL-1');
+    expect(arrivals).toEqual([]);
+    expect(logged.contexts(LOG_EVENTS.CONVEYOR_MOVED)).toEqual([{ carrierId: 'PL-1', from: null, to: null }]);
   });
 });

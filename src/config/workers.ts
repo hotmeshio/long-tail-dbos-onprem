@@ -1,41 +1,24 @@
 import type { LTStartConfig } from '@hotmeshio/long-tail';
 
 import { TASK_QUEUE, WORKFLOW } from '../modules/constants';
+import { PROVISION_MACHINE_INPUT_SCHEMA } from './provision-form';
 
-/** Intake starts `makeGlasses` from a claimed cloud order, so the dashboard lists both workflows without an invoke form. */
+const listed = (workflow: string, description: string, invocable = false, inputSchema?: Record<string, unknown>) => ({
+  taskQueue: TASK_QUEUE,
+  workflow,
+  config: { invocable, description, ...(inputSchema ? { envelopeSchema: { data: {}, metadata: {} }, inputSchema } : {}) },
+});
+
+/** Every workflow the dashboard lists. `provisionMachine` is the one a person starts. */
 export const workers: NonNullable<LTStartConfig['workers']> = [
-  {
-    taskQueue: TASK_QUEUE,
-    workflow: WORKFLOW.MAKE_GLASSES,
-    config: {
-      invocable: false,
-      description: 'Makes one claimed cloud order: print the frame, run the lens line, fit, pack, report the outcome',
-    },
-  },
-  {
-    taskQueue: TASK_QUEUE,
-    workflow: WORKFLOW.ROLLUP_BIN,
-    config: {
-      invocable: false,
-      description: 'Keeps one bin open for a destination until it fills, the pickup arrives or a shift lead ships it',
-    },
-  },
-  {
-    taskQueue: TASK_QUEUE,
-    workflow: WORKFLOW.PRINTER_TWIN,
-    config: {
-      invocable: false,
-      description: "A printer's twin: one escalation per state, idling to printing to unloading; asks the gantry for plates and a person for service",
-    },
-  },
-  {
-    taskQueue: TASK_QUEUE,
-    workflow: WORKFLOW.STATION_TWIN,
-    config: {
-      invocable: false,
-      description: "A station's twin, for the gantry, the gluers and the trimmers: one escalation per state, idling or working",
-    },
-  },
+  listed(WORKFLOW.MAKE_GLASSES, 'Makes one claimed cloud order: parks what it needs at each step (printing, edging, mounting, inspecting), packs, reports the outcome'),
+  listed(WORKFLOW.ROLLUP_BIN, 'Keeps one bin open for a destination until it fills, the pickup arrives or a shift lead ships it'),
+  listed(WORKFLOW.PROVISION_MACHINE, 'Adds one machine to the site and starts its twin', true, PROVISION_MACHINE_INPUT_SCHEMA),
+  listed(WORKFLOW.PRINTER_TWIN, "A printer's twin: one escalation per state, plating to idling to printing to harvesting"),
+  listed(WORKFLOW.GANTRY_TWIN, "The gantry's twin: waits for a stop, works it, closes the printer's need"),
+  listed(WORKFLOW.STATION_TWIN, "A station's twin: running, servicing or offline; a fatal alarm returns the plate it held"),
+  listed(WORKFLOW.PLATE_IN, 'A plate arrived at a station: claims the order riding it and answers with the job', true),
+  listed(WORKFLOW.PLATE_OUT, 'A station finished a plate: closes the order need with the outcome', true),
 ];
 
 export const WORKER_QUEUES = [...new Set(workers.map((worker) => worker.taskQueue))];

@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+
+import { GANTRY_STATE, STOP_KIND } from '../../../src/modules/constants';
+import { nextGantryState, type GantryStopJob, type GantryTwinState } from '../../../src/workflows/gantry-states';
+
+const { WAITING, WORKING, SERVICING } = GANTRY_STATE;
+const STOP: GantryStopJob = { needId: 'stop-3', serialNumber: 'PRN-003', machineId: 'p1s-03', position: 3, kind: STOP_KIND.HARVEST, reload: true, plateSerial: 'PLT-7' };
+const twin = (state: GantryTwinState['state'], overrides: Partial<GantryTwinState> = {}): GantryTwinState =>
+  ({ state, position: 1, stop: null, ...overrides });
+
+describe('nextGantryState', () => {
+  it('ends the twin on a stop', () => {
+    expect(nextGantryState(twin(WAITING), { kind: 'stop' })).toBeNull();
+  });
+
+  it('stays as it is when asked to wait again', () => {
+    const working = twin(WORKING, { stop: STOP });
+    expect(nextGantryState(working, { kind: 'again' })).toBe(working);
+  });
+
+  it('works the stop a broker bound to it while it waits', () => {
+    expect(nextGantryState(twin(WAITING), { kind: 'bound', stop: STOP })).toEqual(twin(WORKING, { stop: STOP }));
+  });
+
+  it.each([WORKING, SERVICING])('takes no stop while %s', (state) => {
+    const busy = twin(state);
+    expect(nextGantryState(busy, { kind: 'bound', stop: STOP })).toBe(busy);
+  });
+
+  it('waits at the printer it served after a good move', () => {
+    expect(nextGantryState(twin(WORKING, { stop: STOP }), { kind: 'moved', ok: true })).toEqual(twin(WAITING, { position: 3 }));
+  });
+
+  it('goes to servicing at the printer it was sent to after a failed move', () => {
+    expect(nextGantryState(twin(WORKING, { stop: STOP }), { kind: 'moved', ok: false })).toEqual(twin(SERVICING, { position: 3 }));
+  });
+
+  it('keeps its position when a move ends with no stop', () => {
+    expect(nextGantryState(twin(WORKING), { kind: 'moved', ok: true })).toEqual(twin(WAITING));
+  });
+
+  it('goes to servicing on trouble, where it stood, and drops its stop', () => {
+    expect(nextGantryState(twin(WORKING, { stop: STOP }), { kind: 'trouble' })).toEqual(twin(SERVICING));
+  });
+
+  it('waits again once serviced', () => {
+    expect(nextGantryState(twin(SERVICING, { position: 2 }), { kind: 'serviced' })).toEqual(twin(WAITING, { position: 2 }));
+  });
+});

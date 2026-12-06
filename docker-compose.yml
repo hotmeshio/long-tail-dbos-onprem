@@ -1,6 +1,6 @@
 # A factory site on one machine: Long Tail on DBOS, Postgres, NATS for the
 # dashboard's live updates, Mosquitto for the machines, and mock machines for
-# every fleet: printers, the gantry, gluers and trimmers, and the lens line.
+# every fleet: printers, the gantry, and the stations on the conveyor.
 # The site takes its work from a cloud Long Tail at CLOUD_URL; the default
 # points at the long-tail-temporal-cloud stack on this machine.
 services:
@@ -27,16 +27,14 @@ services:
       CLOUD_URL: ${CLOUD_URL:-http://host.docker.internal:3600}
       CLOUD_API_KEY: ${CLOUD_API_KEY:-}
       CLOUD_BOT_ID: ${CLOUD_BOT_ID:-}
-      INTAKE_POLL_MS: ${INTAKE_POLL_MS:-3000}
       REPORT_RETRY_BASE_SECONDS: ${REPORT_RETRY_BASE_SECONDS:-2}
       REPORT_RETRY_CAP_SECONDS: ${REPORT_RETRY_CAP_SECONDS:-10}
       WORK_DIR: /work
       ASSET_PORT: 3001
       ASSET_BASE_URL: http://app:3001
-      PRINTERS_FILE: fleets/printers.json
-      CELL_FILE: fleets/cell.json
-      FINISHING_FILE: fleets/finishing.json
-      LENS_LINE_FILE: fleets/lens-line.json
+      SITE_ID: ${SITE_ID:-site-1}
+      PRINT_MODEL: ${PRINT_MODEL:-P1S}
+      PRINT_FILAMENT: ${PRINT_FILAMENT:-PLA}
       SERVICE_EVERY: ${SERVICE_EVERY:-5}
       GANTRY_TIMEOUT: ${GANTRY_TIMEOUT:-10m}
       PEOPLE_PASSWORD: ${PEOPLE_PASSWORD:-}
@@ -54,7 +52,6 @@ services:
     volumes:
       - ./src:/app/src
       - ./scripts:/app/scripts
-      - ./fleets:/app/fleets
       - workdir:/work
     depends_on:
       postgres: { condition: service_healthy }
@@ -65,17 +62,19 @@ services:
     build: { context: ., target: dev }
     command: ["npx", "tsx", "mock/main.ts"]
     environment:
-      FLEET_FILES: fleets/printers.json,fleets/cell.json,fleets/finishing.json,fleets/lens-line.json
+      SITE_ID: ${SITE_ID:-site-1}
       MACHINE_MQTT_URL: mqtt://mosquitto:1883
       PRINT_SECONDS: ${PRINT_SECONDS:-5}
       GANTRY_SECONDS: ${GANTRY_SECONDS:-2}
-      GLUE_SECONDS: ${GLUE_SECONDS:-20}
       STATION_SECONDS: ${STATION_SECONDS:-3}
-      STATION_REJECTS: ${STATION_REJECTS:-}
+      PRINTER_ALARMS: ${PRINTER_ALARMS:-}
+      GANTRY_REFUSES: ${GANTRY_REFUSES:-}
+      STATION_FAILS: ${STATION_FAILS:-}
+      STATION_PAUSES: ${STATION_PAUSES:-}
+      STATION_FAULTS: ${STATION_FAULTS:-}
     volumes:
       - ./src:/app/src
       - ./mock:/app/mock
-      - ./fleets:/app/fleets
     depends_on:
       mosquitto: { condition: service_healthy }
 

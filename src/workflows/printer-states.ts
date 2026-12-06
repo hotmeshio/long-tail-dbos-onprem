@@ -1,0 +1,53 @@
+import { PRINTER_STATE } from '../modules/constants';
+
+export type PrinterState = typeof PRINTER_STATE[keyof typeof PRINTER_STATE];
+
+/** The order a broker bound to an idle printer. */
+export interface PrintJob {
+  needId: string;
+  orderId: string;
+  gcodeUrl: string;
+  sha256: string;
+  attempt: number;
+}
+
+/** What a printer's twin remembers between states. */
+export interface PrinterTwinState {
+  state: PrinterState;
+  plateSerial: string | null;
+  job: PrintJob | null;
+}
+
+/** What ended the state a printer was in. */
+export type PrinterWake =
+  | { kind: 'stop' }
+  | { kind: 'again' }
+  | { kind: 'plated'; plateSerial: string | null }
+  | { kind: 'trouble' }
+  | { kind: 'bound'; job: PrintJob }
+  | { kind: 'printed'; ok: boolean }
+  | { kind: 'serviced'; plateSerial: string | null };
+
+const blank = (plateSerial: string | null): PrinterTwinState =>
+  plateSerial
+    ? { state: PRINTER_STATE.IDLING, plateSerial, job: null }
+    : { state: PRINTER_STATE.PLATING, plateSerial: null, job: null };
+
+/** A printer's next state. Null ends the twin. */
+export function nextPrinterState(twin: PrinterTwinState, wake: PrinterWake): PrinterTwinState | null {
+  switch (wake.kind) {
+    case 'stop':
+      return null;
+    case 'again':
+      return twin;
+    case 'trouble':
+      return { ...twin, state: PRINTER_STATE.SERVICING, job: null };
+    case 'plated':
+    case 'serviced':
+      return blank(wake.plateSerial);
+    case 'bound':
+      return twin.state === PRINTER_STATE.IDLING ? { ...twin, state: PRINTER_STATE.PRINTING, job: wake.job } : twin;
+    case 'printed':
+      return { ...twin, state: wake.ok ? PRINTER_STATE.HARVESTING : PRINTER_STATE.SERVICING, job: null };
+  }
+}

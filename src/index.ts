@@ -3,7 +3,7 @@ import { Machines, midnightTheme, start } from '@hotmeshio/long-tail';
 import { configureLongTail } from '@hotmeshio/long-tail-dbos';
 import { dbosProvider } from '@hotmeshio/long-tail-dbos/provider';
 
-import { siteFleets } from './config/fleets';
+import { brokers, configureIntake } from './brokers';
 import { seedPeople } from './config/people';
 import { roles } from './config/roles';
 import { scanSchemes } from './config/scan-schemes';
@@ -13,10 +13,11 @@ import { workflowConnection } from './config/workflow-bot';
 import { HttpCloudClient, configureCloud } from './lib/cloud-client';
 import { log } from './lib/logger';
 import { dbosSystemDatabaseUrl, loadConfig } from './modules/config';
-import { LOG_EVENTS } from './modules/constants';
+import { FLEET, LOG_EVENTS } from './modules/constants';
 import { startAssetServer } from './services/asset-server';
-import { dbosRuns, startIntake } from './services/intake';
-import { followFleets, startTwins } from './services/twins';
+import { gantryCodec } from './fleets/gantry-codec';
+import { stationCodec } from './fleets/station-codec';
+import { dbosRuns } from './services/intake';
 import { makeGlassesWorkflow } from './workflows';
 
 try { require('dotenv/config'); } catch { /* env comes from the platform */ }
@@ -24,9 +25,9 @@ try { require('dotenv/config'); } catch { /* env comes from the platform */ }
 const SHUTDOWN_GRACE_MS = 8000;
 
 async function main(): Promise<void> {
-  // 1. Settings and the fleets this site runs: printers, the cell's gantry, finishing, the lens line
+  // 1. Settings. The fleets are declared as machines are provisioned.
   const config = loadConfig();
-  const fleets = siteFleets(config, process.env.MACHINE_TOPIC_ROOT || Machines.DEFAULT_TOPIC_ROOT);
+  const root = process.env.MACHINE_TOPIC_ROOT || Machines.DEFAULT_TOPIC_ROOT;
   const systemDatabaseUrl = dbosSystemDatabaseUrl(config);
   const { admin, database, jwtSecret, nats } = config;
 
@@ -34,7 +35,7 @@ async function main(): Promise<void> {
   await DBOS.migrate(systemDatabaseUrl);
   const provider = await dbosProvider({ systemDatabaseUrl });
 
-  // 3. Long Tail: dashboard, queues, and one gateway per fleet
+  // 3. Long Tail: dashboard, queues, brokers, and one gateway per fleet
   const lt = await start({
     database,
     server: { port: config.port },
@@ -48,7 +49,11 @@ async function main(): Promise<void> {
     features: { scanCodes: true },
     search,
     workers,
-    machines: { fleets },
+    brokers,
+    machines: { fleets: [], codecs: {
+      [`${config.siteId}/${FLEET.STATIONS}`]: stationCodec(root),
+      [`${config.siteId}/${FLEET.GANTRY}`]: gantryCodec(root),
+    } },
     branding: { themes: [midnightTheme] },
   });
   configureLongTail(await workflowConnection());
@@ -75,16 +80,12 @@ async function main(): Promise<void> {
   for (const queue of WORKER_QUEUES) await DBOS.registerQueue(queue);
   log(LOG_EVENTS.DBOS_LAUNCHED, { executorId: config.dbos.executorId, appVersion: config.dbos.appVersion });
 
-  // 5b. A twin for every machine, and for every machine that joins later
-  await startTwins(config);
-  const unfollow = followFleets(config);
-
   // 6. Staged files, served to the machines on the LAN
   const assets = await startAssetServer(config.assets.workDir, config.assets.port);
   log(LOG_EVENTS.ASSETS_SERVING, { port: assets.port, workDir: config.assets.workDir });
 
-  // 7. Intake: claim cloud orders and start a run for each
-  const intake = startIntake({
+  // 7. Intake: the broker claims cloud orders and starts a run for each
+  configureIntake({
     cloud,
     runs: dbosRuns(makeGlassesWorkflow),
     role: config.intake.role,
@@ -92,14 +93,12 @@ async function main(): Promise<void> {
     claimMinutes: config.intake.claimMinutes,
     workDir: config.assets.workDir,
     downloadTimeoutMs: config.cloud.downloadTimeoutMs,
-    pollMs: config.intake.pollMs,
   });
-  log(LOG_EVENTS.SITE_STARTED, { port: config.port, siteId: fleets[0].siteId, fleets: fleets.map((f) => f.fleetId) });
+  log(LOG_EVENTS.INTAKE_STARTED, { role: config.intake.role });
+  log(LOG_EVENTS.SITE_STARTED, { port: config.port, siteId: config.siteId, brokers: brokers.map((broker) => broker.name) });
 
   // 8. Stop taking work, then close in reverse order
   const closers: Array<[string, () => Promise<unknown> | unknown]> = [
-    ['intake', () => intake.stop()],
-    ['twins', () => unfollow()],
     ['assets', () => assets.close()],
     ['dbos', () => DBOS.shutdown()],
     ['long-tail', () => lt.shutdown()],

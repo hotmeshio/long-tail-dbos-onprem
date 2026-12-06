@@ -13,7 +13,7 @@ const stepsOf = (version: number) => schemeOf(version).rules?.[0]?.steps ?? [];
 describe('scanSchemes', () => {
   it('declares one scheme per version', () => {
     const versions = scanSchemes.map((scheme) => scheme.version);
-    expect(versions).toEqual([SCAN_SCHEME.BADGE, SCAN_SCHEME.PACKAGE, SCAN_SCHEME.BIN, SCAN_SCHEME.PRINTER]);
+    expect(versions).toEqual([SCAN_SCHEME.BADGE, SCAN_SCHEME.PACKAGE, SCAN_SCHEME.BIN, SCAN_SCHEME.PRINTER, SCAN_SCHEME.PLATE]);
     expect(new Set(versions).size).toBe(versions.length);
   });
 
@@ -51,12 +51,30 @@ describe('scanSchemes', () => {
     expect(ship?.params?.resolverPayload).toEqual({ shipVia: SHIP_VIA.COURIER });
   });
 
-  it('opens the frame waiting on a scanned printer', () => {
+  it('opens what a scanned printer waits on a person for', () => {
     const printer = schemeOf(SCAN_SCHEME.PRINTER);
-    const [unload] = stepsOf(SCAN_SCHEME.PRINTER);
+    const [tend] = stepsOf(SCAN_SCHEME.PRINTER);
     expect(printer.target_facet).toBe('serialNumber');
     expect(printer.rules?.[0]?.category).toBe('1');
-    expect(unload.verb).toBe('claim-show-detail');
-    expect(unload.query).toEqual({ roles: [ROLE.PRINT_UNLOAD], status: ESCALATION_STATUS.PENDING });
+    expect(tend.verb).toBe('claim-show-detail');
+    expect(tend.query).toEqual({ roles: [ROLE.HARVESTING, ROLE.PLATING, ROLE.PRINT_SERVICING], status: ESCALATION_STATUS.PENDING });
+  });
+
+  it('shows the order riding a scanned plate, in any order queue', () => {
+    const [present] = stepsOf(SCAN_SCHEME.PLATE);
+    expect(schemeOf(SCAN_SCHEME.PLATE).target_facet).toBe('plateSerial');
+    expect(present.verb).toBe('present');
+    expect(present.query).toEqual({
+      roles: [ROLE.PRINTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.REVIEWING],
+      status: ESCALATION_STATUS.PENDING,
+    });
+    expect(present.choices?.map((choice) => choice.verb)).toEqual(['show-detail', 'cancel']);
+  });
+
+  it('lets a shift lead pull the order on a scanned plate', () => {
+    const [present] = stepsOf(SCAN_SCHEME.PLATE);
+    const pull = present.choices?.find((choice) => choice.verb === 'cancel');
+    expect(pull?.roles).toEqual([ROLE.SHIFT_LEAD]);
+    expect(pull?.requireActingIdentity).toBe(true);
   });
 });

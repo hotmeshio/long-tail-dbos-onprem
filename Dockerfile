@@ -6,7 +6,6 @@ WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm ci
 COPY tsconfig.json tsconfig.build.json ./
-COPY fleets ./fleets
 COPY src ./src
 COPY mock ./mock
 COPY scripts ./scripts
@@ -20,7 +19,6 @@ WORKDIR /app
 ENV NODE_ENV=production
 COPY package.json package-lock.json* ./
 RUN npm ci --omit=dev
-COPY fleets ./fleets
 COPY --from=builder /app/build ./build
 EXPOSE 3000 3001
 CMD ["node", "build/src/index.js"]

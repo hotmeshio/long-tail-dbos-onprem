@@ -47,17 +47,15 @@ export interface AppConfig {
   nats?: { url: string; wsProxy?: string; token?: string };
   dbos: { name: string; executorId: string; appVersion: string; systemDatabaseUrl?: string };
   cloud: CloudConfig;
-  intake: { role: string; pollMs: number; claimMinutes: number; batch: number };
+  intake: { role: string; claimMinutes: number; batch: number };
   /** Where claimed orders keep their files, and where machines fetch them. */
   assets: { workDir: string; port: number; baseUrl: string };
-  /** The printers: their fleet file, the printer a print goes to when no printer's twin is idle, the model, how long a print may take. */
-  printers: { file: string; printer: string; printModel: string; printTimeout: string };
-  /** The cell: the gantry's fleet file, the gantry, how long one move may take, and how many prints a printer runs between services. */
-  cell: { file: string; gantry: string; moveTimeout: string; serviceEvery: number };
-  /** Finishing: the gluers' and trimmers' fleet file and how long one handoff may take. */
-  finishing: { file: string; handoffTimeout: string };
-  /** The lens line: its file and how long one handoff may take. */
-  lensLine: { file: string; handoffTimeout: string };
+  /** The site every machine and fleet is declared under. */
+  siteId: string;
+  /** What a print asks of a printer, and how long a print may take. */
+  print: { model: string; filament: string; timeout: string };
+  /** How long one gantry move may take. */
+  gantry: { moveTimeout: string };
   /** The bin boxed orders are placed in. */
   bin: { key: string; destination: string; max: number; timeout: string };
   /** Wait between attempts to report an outcome while the cloud is unreachable. */
@@ -109,7 +107,6 @@ export function loadConfig(env: Env = process.env): AppConfig {
     },
     intake: {
       role: envStr(env, 'INTAKE_ROLE', CLOUD_ROLE.PRODUCTION),
-      pollMs: envPositive(env, 'INTAKE_POLL_MS', 15_000),
       claimMinutes: envPositive(env, 'INTAKE_CLAIM_MINUTES', 10_080),
       batch: envPositive(env, 'INTAKE_BATCH', 5),
     },
@@ -118,26 +115,13 @@ export function loadConfig(env: Env = process.env): AppConfig {
       port: assetPort,
       baseUrl: envStr(env, 'ASSET_BASE_URL', `http://localhost:${assetPort}`).replace(/\/+$/, ''),
     },
-    printers: {
-      file: envStr(env, 'PRINTERS_FILE', 'fleets/printers.json'),
-      printer: envStr(env, 'PRINT_MACHINE', 'p1s-01'),
-      printModel: envStr(env, 'PRINT_MODEL', 'model-b'),
-      printTimeout: envStr(env, 'PRINT_TIMEOUT', '4h'),
+    siteId: envStr(env, 'SITE_ID', 'site-1'),
+    print: {
+      model: envStr(env, 'PRINT_MODEL', 'P1S'),
+      filament: envStr(env, 'PRINT_FILAMENT', 'PLA'),
+      timeout: envStr(env, 'PRINT_TIMEOUT', '4h'),
     },
-    cell: {
-      file: envStr(env, 'CELL_FILE', 'fleets/cell.json'),
-      gantry: envStr(env, 'GANTRY_MACHINE', 'gantry-01'),
-      moveTimeout: envStr(env, 'GANTRY_TIMEOUT', '10m'),
-      serviceEvery: envPositive(env, 'SERVICE_EVERY', 5),
-    },
-    finishing: {
-      file: envStr(env, 'FINISHING_FILE', 'fleets/finishing.json'),
-      handoffTimeout: envStr(env, 'FINISHING_HANDOFF_TIMEOUT', '30m'),
-    },
-    lensLine: {
-      file: envStr(env, 'LENS_LINE_FILE', 'fleets/lens-line.json'),
-      handoffTimeout: envStr(env, 'LENS_HANDOFF_TIMEOUT', '30m'),
-    },
+    gantry: { moveTimeout: envStr(env, 'GANTRY_TIMEOUT', '10m') },
     bin: {
       key: envStr(env, 'BIN_KEY', BIN_DEFAULT.KEY),
       destination: envStr(env, 'BIN_DESTINATION', BIN_DEFAULT.DESTINATION),

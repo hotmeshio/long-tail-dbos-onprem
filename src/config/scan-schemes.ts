@@ -99,7 +99,7 @@ const bin: LTScanSchemeConfig = {
   ],
 };
 
-/** Scanning a printer opens the frame waiting to come off it. */
+/** Scanning a printer opens what it waits on a person for: a plate, a harvest or service. */
 const printer: LTScanSchemeConfig = {
   version: SCAN_SCHEME.PRINTER,
   name: 'Printer',
@@ -108,11 +108,52 @@ const printer: LTScanSchemeConfig = {
   rules: [
     {
       category: '1',
-      name: 'Unload this printer',
-      steps: [{ query: { roles: [ROLE.PRINT_UNLOAD], status: PENDING }, verb: 'claim-show-detail' }],
-      fallback: { markdown: 'Unload this printer once its print ends.' },
+      name: 'Tend this printer',
+      steps: [
+        { query: { roles: [ROLE.HARVESTING, ROLE.PLATING, ROLE.PRINT_SERVICING], status: PENDING }, verb: 'claim-show-detail' },
+      ],
+      fallback: { markdown: 'This printer needs nothing right now.' },
     },
   ],
 };
 
-export const scanSchemes: LTScanSchemeConfig[] = [badge, packageScheme, bin, printer];
+const ORDER_ROLES = [ROLE.PRINTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.REVIEWING];
+
+/** Scanning a plate shows the order riding it, and lets a lead pull that order from its queue. */
+const plate: LTScanSchemeConfig = {
+  version: SCAN_SCHEME.PLATE,
+  name: 'Plate',
+  target_facet: 'plateSerial',
+  encoding: 'delimited',
+  rules: [
+    {
+      category: '0',
+      name: 'Find the order on this plate',
+      steps: [
+        {
+          query: { roles: ORDER_ROLES, status: PENDING },
+          verb: 'present',
+          facts: [
+            { label: 'Order', value: '{item.orderId}' },
+            { label: 'Plate', value: '{item.plateSerial}' },
+            { label: 'Attempt', value: '{item.attempt}' },
+          ],
+          choices: [
+            { label: 'View details', verb: 'show-detail' },
+            {
+              label: 'Pull this order',
+              verb: 'cancel',
+              roles: [ROLE.SHIFT_LEAD],
+              requireActingIdentity: true,
+              refuse: "A shift lead's badge is needed to pull an order.",
+              confirm: { prompt: 'Pull this order from its queue? A person decides its next step.' },
+            },
+          ],
+        },
+      ],
+      fallback: { markdown: 'No order is riding this plate.' },
+    },
+  ],
+};
+
+export const scanSchemes: LTScanSchemeConfig[] = [badge, packageScheme, bin, printer, plate];

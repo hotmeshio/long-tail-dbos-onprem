@@ -19,8 +19,8 @@ describe('seedPeople', () => {
   it('names a person for every queue a person works', () => {
     const roles = people.flatMap((person) => person.roles);
     expect(roles).toEqual([
-      ROLE.PRINT_UNLOAD, ROLE.PRINT_SERVICING, ROLE.PRINTER_SERVICE, ROLE.LINE_OPERATOR, ROLE.HAND_MOUNT, ROLE.FITTER,
-      ROLE.PACKAGE, ROLE.BIN, ROLE.SHIFT_LEAD,
+      ROLE.HARVESTING, ROLE.PLATING, ROLE.PRINT_SERVICING, ROLE.GANTRY_SERVICING, ROLE.REVIEWING,
+      ROLE.PACKAGE, ROLE.BIN, ROLE.SHIFT_LEAD, ROLE.REVIEWING,
     ]);
     expect(new Set(people.map((person) => person.externalId)).size).toBe(people.length);
   });
@@ -29,20 +29,20 @@ describe('seedPeople', () => {
     const created = await seedPeople(PASSWORD);
     expect(created).toEqual(people.map((person) => person.externalId));
     expect(users.createUser).toHaveBeenCalledWith({
-      external_id: 'fay-fitter',
-      display_name: 'Fay (fitter)',
+      external_id: 'pat-packer',
+      display_name: 'Pat (packer)',
       password: PASSWORD,
-      roles: [{ role: ROLE.FITTER, type: ROLE_TYPE.MEMBER }],
+      roles: [{ role: ROLE.PACKAGE, type: ROLE_TYPE.MEMBER }, { role: ROLE.BIN, type: ROLE_TYPE.MEMBER }],
     });
   });
 
-  it('gives the line operator a read-only seat on each lens line queue', async () => {
+  it('gives the operator a read-only seat on each order queue', async () => {
     await seedPeople(PASSWORD);
     const olive = users.createUser.mock.calls.map(([input]) => input).find((input) => input.external_id === 'olive-operator');
     const watch = (role: string) => ({ role, type: ROLE_TYPE.MEMBER, read_scope: ROLE_SCOPE.ALL, write_scope: ROLE_SCOPE.NONE });
     expect(olive.roles).toEqual([
-      { role: ROLE.LINE_OPERATOR, type: ROLE_TYPE.MEMBER },
-      watch(ROLE.EDGE_CELL), watch(ROLE.MOUNT_CELL), watch(ROLE.INSPECT_CELL), watch(ROLE.FITTER),
+      { role: ROLE.REVIEWING, type: ROLE_TYPE.MEMBER },
+      watch(ROLE.PRINTING), watch(ROLE.EDGING), watch(ROLE.MOUNTING), watch(ROLE.INSPECTING),
     ]);
   });
 
@@ -54,15 +54,15 @@ describe('seedPeople', () => {
   it('leaves a person who already exists', async () => {
     users.listUsers.mockImplementation(async ({ search }: { search: string }) => ({
       status: 200,
-      data: { users: search === 'fay-fitter' ? [{ external_id: 'fay-fitter' }] : [] },
+      data: { users: search === 'pat-packer' ? [{ external_id: 'pat-packer' }] : [] },
     }));
     const created = await seedPeople(PASSWORD);
-    expect(created).not.toContain('fay-fitter');
+    expect(created).not.toContain('pat-packer');
     expect(created).toHaveLength(people.length - 1);
   });
 
   it('matches the whole id, not a search hit that contains it', async () => {
-    users.listUsers.mockResolvedValue({ status: 200, data: { users: [{ external_id: 'fay-fitter-2' }] } });
+    users.listUsers.mockResolvedValue({ status: 200, data: { users: [{ external_id: 'pat-packer-2' }] } });
     expect(await seedPeople(PASSWORD)).toHaveLength(people.length);
   });
 

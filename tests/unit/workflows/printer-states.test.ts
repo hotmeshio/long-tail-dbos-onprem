@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+
+import { PRINTER_STATE } from '../../../src/modules/constants';
+import { nextPrinterState, type PrintJob, type PrinterTwinState } from '../../../src/workflows/printer-states';
+
+const { PLATING, IDLING, PRINTING, HARVESTING, SERVICING } = PRINTER_STATE;
+const PLATE = 'PLT-7';
+const JOB: PrintJob = { needId: 'need-1', orderId: 'A-1042', gcodeUrl: 'http://assets.invalid/esc-1/frame.3mf', sha256: 'abc', attempt: 1 };
+const twin = (state: PrinterTwinState['state'], overrides: Partial<PrinterTwinState> = {}): PrinterTwinState =>
+  ({ state, plateSerial: PLATE, job: null, ...overrides });
+
+describe('nextPrinterState', () => {
+  it('ends the twin on a stop', () => {
+    expect(nextPrinterState(twin(IDLING), { kind: 'stop' })).toBeNull();
+  });
+
+  it('stays as it is when asked to wait again', () => {
+    const printing = twin(PRINTING, { job: JOB });
+    expect(nextPrinterState(printing, { kind: 'again' })).toBe(printing);
+  });
+
+  it('idles once a plate is aboard, and waits for a plate when it has none', () => {
+    const unplated = twin(PLATING, { plateSerial: null });
+    expect(nextPrinterState(unplated, { kind: 'plated', plateSerial: PLATE })).toEqual(twin(IDLING));
+    expect(nextPrinterState(unplated, { kind: 'plated', plateSerial: null })).toEqual(unplated);
+  });
+
+  it('prints the job a broker bound to it while it idles', () => {
+    expect(nextPrinterState(twin(IDLING), { kind: 'bound', job: JOB })).toEqual(twin(PRINTING, { job: JOB }));
+  });
+
+  it.each([PLATING, PRINTING, HARVESTING, SERVICING])('takes no job while %s', (state) => {
+    const busy = twin(state);
+    expect(nextPrinterState(busy, { kind: 'bound', job: JOB })).toBe(busy);
+  });
+
+  it('waits for the harvest after a good print and keeps its plate', () => {
+    expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'printed', ok: true })).toEqual(twin(HARVESTING));
+  });
+
+  it('goes to servicing after a failed print', () => {
+    expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'printed', ok: false })).toEqual(twin(SERVICING));
+  });
+
+  it('goes to servicing on trouble and drops its job', () => {
+    expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'trouble' })).toEqual(twin(SERVICING));
+    expect(nextPrinterState(twin(IDLING), { kind: 'trouble' })).toEqual(twin(SERVICING));
+  });
+
+  it('returns from servicing idle with a plate, or waiting for one', () => {
+    expect(nextPrinterState(twin(SERVICING), { kind: 'serviced', plateSerial: 'PLT-8' })).toEqual(twin(IDLING, { plateSerial: 'PLT-8' }));
+    expect(nextPrinterState(twin(SERVICING), { kind: 'serviced', plateSerial: null })).toEqual(twin(PLATING, { plateSerial: null }));
+  });
+});

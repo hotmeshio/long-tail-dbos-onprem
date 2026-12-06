@@ -1,15 +1,12 @@
 import { DBOSClient } from '@dbos-inc/dbos-sdk';
 
-import { createFloorClient, signIn } from '../src/lib/floor-client';
 import { log } from '../src/lib/logger';
-import { dbosSystemDatabaseUrl, envInt, envStr, loadConfig } from '../src/modules/config';
+import { dbosSystemDatabaseUrl, loadConfig } from '../src/modules/config';
 import { LOG_EVENTS, TASK_QUEUE, WORKFLOW } from '../src/modules/constants';
 import type { ProductionRuns } from '../src/services/intake';
 import { seedStory } from '../src/services/story';
 
 try { require('dotenv/config'); } catch { /* env comes from the platform */ }
-
-const ENDED = new Set(['SUCCESS', 'ERROR', 'CANCELLED', 'MAX_RECOVERY_ATTEMPTS_EXCEEDED']);
 
 /** Runs started through the DBOS client: the running site picks them up from its queue. */
 function clientRuns(client: DBOSClient, appVersion: string): ProductionRuns {
@@ -24,24 +21,11 @@ function clientRuns(client: DBOSClient, appVersion: string): ProductionRuns {
 }
 
 async function main(): Promise<void> {
-  // 1. The running site this story is told on
   const config = loadConfig();
-  const { admin } = config;
-  if (!admin.password) throw new Error('LT_ADMIN_PASSWORD is required to work the story rows');
-  const siteUrl = envStr(process.env, 'STORY_SITE_URL', `http://localhost:${config.port}`);
-  const floor = createFloorClient(siteUrl, await signIn(siteUrl, { username: admin.user, password: admin.password }));
-
-  // 2. Start each order and work it to its chapter's queue
   const client = await DBOSClient.create({ systemDatabaseUrl: dbosSystemDatabaseUrl(config) });
   try {
-    const parked = await seedStory({
-      floor,
-      runs: clientRuns(client, config.dbos.appVersion),
-      finished: async (runId) => ENDED.has((await client.getWorkflow(runId))?.status ?? ''),
-      workDir: config.assets.workDir,
-      park: { pollMs: envInt(process.env, 'STORY_POLL_MS', 1_000), timeoutMs: envInt(process.env, 'STORY_TIMEOUT_MS', 180_000) },
-    });
-    log(LOG_EVENTS.STORY_DONE, { orders: parked });
+    const orders = await seedStory({ runs: clientRuns(client, config.dbos.appVersion), workDir: config.assets.workDir });
+    log(LOG_EVENTS.STORY_DONE, { orders });
   } finally {
     await client.destroy();
   }
