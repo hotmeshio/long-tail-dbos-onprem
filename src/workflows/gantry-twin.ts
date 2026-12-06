@@ -6,6 +6,7 @@ import * as needActivities from '../activities/needs';
 import { proxySteps } from '../lib/durable';
 import { GANTRY_OP, GANTRY_STATE, OFFLINE_CODE, OUTCOME, ROLE, ROW_TYPE, STOP_KIND, WORKFLOW, twinWorkflowId } from '../modules/constants';
 import { nextGantryState, type GantryState, type GantryStopJob, type GantryTwinState, type GantryWake } from './gantry-states';
+import { registerTwin } from './twin-restart';
 import { ALARM, ALARM_ITEM, OFFLINE, PRESENCE_ITEM, RECONNECT, wakeKind, type WatchWake } from './twin-watch';
 
 const { resolveNeedAs } = proxySteps(needActivities);
@@ -171,4 +172,4 @@ export async function gantryTwin(input: GantryTwinInput): Promise<{ machineId: s
   return { machineId: input.machineId, stopped: false };
 }
 
-export const gantryTwinWorkflow = DBOS.registerWorkflow(gantryTwin, { name: WORKFLOW.GANTRY_TWIN });
+export const gantryTwinWorkflow = registerTwin(gantryTwin, WORKFLOW.GANTRY_TWIN, ['state', 'stop', 'code']);

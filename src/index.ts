@@ -25,6 +25,7 @@ import { stationCodec } from './fleets/station-codec';
 import { dbosRuns } from './services/intake';
 import { makeGlassesWorkflow } from './workflows';
 import { provisionMachineWorkflow } from './workflows/provision-machine';
+import { holdTwinRestarts } from './workflows/twin-restart';
 
 try { require('dotenv/config'); } catch { /* env comes from the platform */ }
 
@@ -125,6 +126,7 @@ async function main(): Promise<void> {
   const shutdown = async (signal: string): Promise<void> => {
     if (stopping) return;
     stopping = true;
+    holdTwinRestarts();
     setTimeout(() => process.exit(0), SHUTDOWN_GRACE_MS).unref();
     for (const [name, close] of closers) {
       try {

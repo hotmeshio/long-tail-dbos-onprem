@@ -9,6 +9,7 @@ import {
 } from '../modules/constants';
 import type { NeedResolution } from './order-states';
 import { nextPrinterState, type PrintJob, type PrinterState, type PrinterTwinState, type PrinterWake } from './printer-states';
+import { registerTwin } from './twin-restart';
 import { ALARM, ALARM_ITEM, OFFLINE, PRESENCE_ITEM, RECONNECT, latestAlarm, wakeKind, type WatchWake } from './twin-watch';
 
 const { resolveNeedAs, stamp } = proxySteps(needActivities);
@@ -246,4 +247,4 @@ export async function printerTwin(input: PrinterTwinInput): Promise<{ machineId:
   return { machineId: input.machineId, stopped: false };
 }
 
-export const printerTwinWorkflow = DBOS.registerWorkflow(printerTwin, { name: WORKFLOW.PRINTER_TWIN });
+export const printerTwinWorkflow = registerTwin(printerTwin, WORKFLOW.PRINTER_TWIN, ['state', 'plateSerial', 'job', 'orderId', 'code']);

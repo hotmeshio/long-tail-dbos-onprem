@@ -35,6 +35,7 @@ export function defineStacks(app: cdk.App, env: cdk.Environment): DeployStacks {
     repository: registry.repository,
     backupBucket: storage.backupBucket,
     logGroups: Object.values(logs.logGroups),
+    appLogGroup: logs.logGroups.app,
     jwtSecret: storage.jwtSecret,
     adminPasswordSecret: storage.adminPasswordSecret,
     natsTokenSecret: storage.natsTokenSecret,

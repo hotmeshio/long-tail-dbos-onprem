@@ -48,6 +48,7 @@ The **Brokers** page on the dashboard lists each broker with its last pass and i
 | A printer raises an alarm or runs out of filament | Its twin moves to `print-servicing` with the alarm code; a person signs the machine back |
 | The gantry cannot move | Its twin moves to `gantry-servicing`; a person works the `harvesting` and `plating` needs meanwhile |
 | A printer or the gantry drops off the network | Its twin moves to `offline`, holds its plate and takes no work; it returns to work by itself when the machine is seen again, and moves to servicing with `code: offline` after `MACHINE_OFFLINE_GRACE` (one hour) |
+| A twin's run fails | The site cancels the escalations that run left open and starts a new twin from the machine's definition, in the machine's first state; a machine whose twin fails again within five minutes waits for a person to provision it |
 | A plate reaches a station ahead of its order's need | `plateIn` asks again for twenty seconds, then answers the station |
 | The order is scrapped | The cloud hears `completed: false` with the reason |
 | The cloud is out of reach during intake | The pass is logged and the next one tries again |
@@ -104,6 +105,8 @@ A fleet is declared when its first machine is provisioned, and its gateway is th
 | `offline` | The printer is seen again and idles on the plate it held, or the grace period runs out and it moves to `print-servicing` |
 
 The **Machines** page reads these escalations: each machine's state, what it is working on, and its history, newest first. At start the site retires every fleet, floor role and machine account that its code no longer declares, and seats each person on the queues declared for them, so the Machines page, the Pace Board and the user list show the current floor.
+
+A twin that ends in an error is restarted by the site (`src/workflows/twin-restart.ts`). The new twin takes the next generation of the machine's workflow id and begins as a newly provisioned machine does: a printer asks for a plate in `plating`. The site logs `site.twin.failed` with the error and `site.twin.restarted` with the new workflow id.
 
 [Machines on the wire](docs/machines.md) lists the MQTT topics and the full message stream of each machine's lifecycle.
 

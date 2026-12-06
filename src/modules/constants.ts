@@ -202,6 +202,10 @@ export const LOG_EVENTS = {
   TWINS_STARTED: 'site.twins.started',
   MACHINE_ADDED: 'site.machine.added',
   MACHINE_ADD_FAILED: 'site.machine.add_failed',
+  TWIN_FAILED: 'site.twin.failed',
+  TWIN_RESTARTED: 'site.twin.restarted',
+  TWIN_RESTART_SKIPPED: 'site.twin.restart_skipped',
+  TWIN_RESTART_FAILED: 'site.twin.restart_failed',
   STORY_ORDER_STARTED: 'story.order.started',
   STORY_ORDER_PARKED: 'story.order.parked',
   STORY_ORDER_FINISHED: 'story.order.finished',
@@ -209,6 +213,9 @@ export const LOG_EVENTS = {
   STORY_FAILED: 'story.failed',
 } as const;
 export type LogEvent = typeof LOG_EVENTS[keyof typeof LOG_EVENTS];
+
+/** Why a failed twin was left down. */
+export const TWIN_RESTART_SKIP = { FAILED_AGAIN: 'failed-again', STILL_RUNNING: 'still-running' } as const;
 
 export const FLEET = { PRINTERS: 'printers', GANTRY: 'gantry', STATIONS: 'stations' } as const;
 /** Roles the platform declares for itself. */

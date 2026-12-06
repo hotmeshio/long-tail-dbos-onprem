@@ -4,6 +4,7 @@ import { conditional } from '@hotmeshio/long-tail-dbos';
 
 import * as needActivities from '../activities/needs';
 import { proxySteps } from '../lib/durable';
+import { registerTwin } from './twin-restart';
 import { ALARM_LEVEL, ROLE, STATION_REPORT_EVERY, STATION_STATE, WORKFLOW, twinWorkflowId } from '../modules/constants';
 import { nextStationState, type StationState } from './station-states';
 import { ALARM, ALARM_CLEARED, ALARM_ITEM, OFFLINE, ONLINE, PRESENCE_ITEM, latestAlarm, wakeKind, type WatchWake } from './twin-watch';
@@ -79,4 +80,4 @@ export async function stationTwin(input: StationTwinInput): Promise<{ machineId:
   return { machineId: input.machineId, stopped: false };
 }
 
-export const stationTwinWorkflow = DBOS.registerWorkflow(stationTwin, { name: WORKFLOW.STATION_TWIN });
+export const stationTwinWorkflow = registerTwin(stationTwin, WORKFLOW.STATION_TWIN, ['state']);
