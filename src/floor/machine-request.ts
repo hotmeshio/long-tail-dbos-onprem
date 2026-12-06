@@ -1,0 +1,96 @@
+import type { MachineDef } from '@hotmeshio/long-tail';
+
+import { FLEET, PROCESS, ROLE, type FleetId, type StationProcess } from '../modules/constants';
+
+/** One machine as the site adds it: the fleet it joins and its definition. */
+export interface FloorMachine {
+  fleetId: FleetId;
+  machine: MachineDef;
+}
+
+/** What a person says about a machine to add it. Empty reads as absent. */
+export interface MachineRequest {
+  fleetId: FleetId;
+  machineId: string;
+  serialNumber?: string;
+  description?: string;
+  /** A printer's place in the row, counted from 1. */
+  position?: number;
+  model?: string;
+  filament?: string;
+  /** The step a station works. */
+  process?: StationProcess | '';
+  /** The recipe a station runs. */
+  recipe?: string;
+}
+
+export const PRINTER_DEFAULTS = { model: 'P1S', filament: 'PLA', nozzle: '0.4' } as const;
+export const STATION_PROCESSES: StationProcess[] = [PROCESS.EDGING, PROCESS.MOUNTING, PROCESS.INSPECTING];
+
+const BASE = { carrier: 'none' as const, changeoverSec: 0, materials: [], measurements: [], faults: {} };
+
+function definePrinter(request: MachineRequest): MachineDef {
+  const position = Number(request.position);
+  if (!Number.isInteger(position) || position < 1) throw new Error(`printer ${request.machineId} needs a position of 1 or more`);
+  return {
+    ...BASE,
+    role: ROLE.PRINTERS,
+    machineId: request.machineId,
+    address: request.serialNumber || request.machineId,
+    process: PROCESS.PRINT,
+    description: request.description || `Frame printer ${position}`,
+    cycleSec: 5,
+    rejectReason: 'PRINT-FAILED',
+    recipes: { 'print-file': ['1'] },
+    queueDepth: 1,
+    requireArtifact: true,
+    attributes: {
+      model: request.model || PRINTER_DEFAULTS.model,
+      filament: request.filament || PRINTER_DEFAULTS.filament,
+      nozzle: PRINTER_DEFAULTS.nozzle,
+      position,
+    },
+  };
+}
+
+function defineGantry(request: MachineRequest): MachineDef {
+  return {
+    ...BASE,
+    role: ROLE.GANTRY,
+    machineId: request.machineId,
+    ...(request.serialNumber ? { address: request.serialNumber } : {}),
+    process: PROCESS.MOVE,
+    description: request.description || 'Plate gantry over the printer row',
+    cycleSec: 2,
+    rejectReason: 'MOVE-FAILED',
+    recipes: { 'move-plate': ['1'] },
+  };
+}
+
+function defineStation(request: MachineRequest): MachineDef {
+  const { process, recipe } = request;
+  if (!process || !STATION_PROCESSES.includes(process)) throw new Error(`station ${request.machineId} needs a process: ${STATION_PROCESSES.join(', ')}`);
+  if (!recipe) throw new Error(`station ${request.machineId} needs a recipe`);
+  return {
+    ...BASE,
+    role: ROLE.STATIONS,
+    machineId: request.machineId,
+    ...(request.serialNumber ? { address: request.serialNumber } : {}),
+    process,
+    description: request.description || `${process} station`,
+    cycleSec: 3,
+    rejectReason: 'STATION-FAILED',
+    recipes: { [recipe]: ['1'] },
+    software: '1.4.0',
+  };
+}
+
+/** The full machine definition for a request, by the fleet it joins. */
+export function defineMachine(request: MachineRequest): FloorMachine {
+  const { fleetId, machineId } = request;
+  if (!machineId) throw new Error('a machine needs a machineId');
+  if (fleetId === FLEET.PRINTERS) return { fleetId, machine: definePrinter(request) };
+  if (fleetId === FLEET.GANTRY) return { fleetId, machine: defineGantry(request) };
+  if (fleetId === FLEET.STATIONS) return { fleetId, machine: defineStation(request) };
+  throw new Error(`unknown fleet "${fleetId}" for ${machineId}`);
+}

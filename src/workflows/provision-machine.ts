@@ -1,7 +1,7 @@
 import { DBOS } from '@dbos-inc/dbos-sdk';
 
 import * as fleetActivities from '../activities/fleet';
-import type { FloorMachine } from '../floor/tutorial-floor';
+import { defineMachine, type MachineRequest } from '../floor/machine-request';
 import { proxySteps } from '../lib/durable';
 import { FLEET, WORKFLOW, twinWorkflowId } from '../modules/constants';
 import { gantryTwinWorkflow } from './gantry-twin';
@@ -20,8 +20,8 @@ export interface ProvisionResult {
  * Bring one machine onto the floor: add it to its fleet, then start the twin
  * that speaks for it. Provisioning a machine twice leaves the first twin running.
  */
-export async function provisionMachine(input: FloorMachine | { data: FloorMachine }): Promise<ProvisionResult> {
-  const { fleetId, machine } = 'data' in input ? input.data : input;
+export async function provisionMachine(input: MachineRequest | { data: MachineRequest }): Promise<ProvisionResult> {
+  const { fleetId, machine } = defineMachine('data' in input ? input.data : input);
 
   // 1. The machine joins its fleet
   const added = await addMachine(fleetId, machine);

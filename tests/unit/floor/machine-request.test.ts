@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+
+import { defineMachine, type MachineRequest } from '../../../src/floor/machine-request';
+import { FLEET, PROCESS, ROLE } from '../../../src/modules/constants';
+
+const printer = (overrides: Partial<MachineRequest> = {}): MachineRequest => ({
+  fleetId: FLEET.PRINTERS, machineId: 'p1s-04', position: 4, ...overrides,
+});
+
+describe('defineMachine', () => {
+  it('defines a printer from its id and position', () => {
+    const { fleetId, machine } = defineMachine(printer({ serialNumber: 'PRN-004' }));
+    expect(fleetId).toBe(FLEET.PRINTERS);
+    expect(machine).toMatchObject({
+      role: ROLE.PRINTERS, machineId: 'p1s-04', address: 'PRN-004', process: PROCESS.PRINT,
+      description: 'Frame printer 4', queueDepth: 1, requireArtifact: true,
+      attributes: { model: 'P1S', filament: 'PLA', nozzle: '0.4', position: 4 },
+    });
+  });
+
+  it('reads empty text as absent', () => {
+    const { machine } = defineMachine(printer({ serialNumber: '', description: '', model: '', filament: '' }));
+    expect(machine.address).toBe('p1s-04');
+    expect(machine.description).toBe('Frame printer 4');
+    expect(machine.attributes).toMatchObject({ model: 'P1S', filament: 'PLA' });
+  });
+
+  it('keeps what the request says about a printer', () => {
+    const { machine } = defineMachine(printer({ model: 'X1C', filament: 'PETG', description: 'Spare printer' }));
+    expect(machine.attributes).toMatchObject({ model: 'X1C', filament: 'PETG' });
+    expect(machine.description).toBe('Spare printer');
+  });
+
+  it('throws for a printer with no usable position', () => {
+    expect(() => defineMachine(printer({ position: undefined }))).toThrow('needs a position');
+    expect(() => defineMachine(printer({ position: 0 }))).toThrow('needs a position');
+    expect(() => defineMachine(printer({ position: 1.5 }))).toThrow('needs a position');
+  });
+
+  it('defines the gantry', () => {
+    const { machine } = defineMachine({ fleetId: FLEET.GANTRY, machineId: 'gantry-02', process: '', recipe: '' });
+    expect(machine).toMatchObject({ role: ROLE.GANTRY, machineId: 'gantry-02', process: PROCESS.MOVE, recipes: { 'move-plate': ['1'] } });
+    expect(machine.address).toBeUndefined();
+  });
+
+  it('defines a station from its process and recipe', () => {
+    const { machine } = defineMachine({ fleetId: FLEET.STATIONS, machineId: 'edge-02', process: PROCESS.EDGING, recipe: 'RCP-EDGE-B' });
+    expect(machine).toMatchObject({
+      role: ROLE.STATIONS, machineId: 'edge-02', process: PROCESS.EDGING, description: 'edging station', recipes: { 'RCP-EDGE-B': ['1'] },
+    });
+  });
+
+  it('throws for a station with no process or recipe', () => {
+    const station: MachineRequest = { fleetId: FLEET.STATIONS, machineId: 'edge-02' };
+    expect(() => defineMachine({ ...station, recipe: 'RCP' })).toThrow('needs a process');
+    expect(() => defineMachine({ ...station, process: 'print' as never, recipe: 'RCP' })).toThrow('needs a process');
+    expect(() => defineMachine({ ...station, process: PROCESS.EDGING, recipe: '' })).toThrow('needs a recipe');
+  });
+
+  it('throws for a missing id or an unknown fleet', () => {
+    expect(() => defineMachine(printer({ machineId: '' }))).toThrow('needs a machineId');
+    expect(() => defineMachine({ fleetId: 'lasers' as never, machineId: 'laser-01' })).toThrow('unknown fleet "lasers"');
+  });
+});

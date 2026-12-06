@@ -144,7 +144,7 @@ Each order starts as a `makeGlasses` run with the workflow id `story-<orderId>`,
 
 ## Add a machine
 
-Machines join a running site. On the dashboard, invoke `provisionMachine` with the fleet and the machine's definition; `src/floor/tutorial-floor.ts` shows the definition of each kind. The fleet's gateway takes the machine on at once and its twin starts. A new printer posts a need in `plating`, the gantry sets its plate, and it joins the printers on offer.
+Machines join a running site. On the dashboard, open Invoke and choose Provision Machine. The form asks for the fleet and the machine id, then the fields that fleet uses: a printer's position, model and filament, or a station's process and recipe. `src/floor/machine-request.ts` fills in the rest of the definition for each kind. The fleet's gateway takes the machine on at once and its twin starts. A new printer posts a need in `plating`, the gantry sets its plate, and it joins the printers on offer.
 
 Play a new printer on the mock floor:
 

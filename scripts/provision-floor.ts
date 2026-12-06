@@ -1,4 +1,4 @@
-import { tutorialFloor } from '../src/floor/tutorial-floor';
+import { tutorialMachines } from '../src/floor/tutorial-floor';
 import { requestApi } from '../src/lib/api-request';
 import { signIn } from '../src/lib/floor-client';
 import { loadConfig } from '../src/modules/config';
@@ -28,15 +28,15 @@ async function main(): Promise<void> {
   const baseUrl = process.env.SITE_URL || `http://localhost:${config.port}`;
   if (!config.admin.password) throw new Error('LT_ADMIN_PASSWORD is required to provision the floor');
   const token = await signIn(baseUrl, { username: config.admin.user, password: config.admin.password });
-  for (const entry of tutorialFloor) {
+  for (const entry of tutorialMachines) {
     await requestApi(baseUrl, {
       method: 'POST',
       path: `/api/workflows/${WORKFLOW.PROVISION_MACHINE}/invoke`,
       token,
       body: { data: entry, metadata: {} },
     });
-    await awaitListed(baseUrl, token, config.siteId, entry.fleetId, entry.machine.machineId);
-    console.log(`provisioned ${entry.fleetId}/${entry.machine.machineId}`);
+    await awaitListed(baseUrl, token, config.siteId, entry.fleetId, entry.machineId);
+    console.log(`provisioned ${entry.fleetId}/${entry.machineId}`);
   }
 }
 

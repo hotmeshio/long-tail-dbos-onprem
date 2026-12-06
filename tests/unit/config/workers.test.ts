@@ -1,3 +1,4 @@
+import { PROVISION_MACHINE_INPUT_SCHEMA } from '../../../src/config/provision-form';
 import { describe, expect, it } from 'vitest';
 
 import { WORKER_QUEUES, workers } from '../../../src/config/workers';
@@ -19,5 +20,12 @@ describe('workers', () => {
 
   it('lists each task queue once', () => {
     expect(WORKER_QUEUES).toEqual([TASK_QUEUE]);
+  });
+
+  it('gives Provision Machine its form', () => {
+    const provision = workers.find((worker) => worker.workflow === WORKFLOW.PROVISION_MACHINE);
+    expect(provision?.config).toMatchObject({ inputSchema: PROVISION_MACHINE_INPUT_SCHEMA, envelopeSchema: { data: {}, metadata: {} } });
+    const withForms = workers.filter((worker) => worker.config?.inputSchema).map((worker) => worker.workflow);
+    expect(withForms).toEqual([WORKFLOW.PROVISION_MACHINE]);
   });
 });

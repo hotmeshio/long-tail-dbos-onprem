@@ -1,18 +1,19 @@
 import type { LTStartConfig } from '@hotmeshio/long-tail';
 
 import { TASK_QUEUE, WORKFLOW } from '../modules/constants';
+import { PROVISION_MACHINE_INPUT_SCHEMA } from './provision-form';
 
-const listed = (workflow: string, description: string, invocable = false) => ({
+const listed = (workflow: string, description: string, invocable = false, inputSchema?: Record<string, unknown>) => ({
   taskQueue: TASK_QUEUE,
   workflow,
-  config: { invocable, description },
+  config: { invocable, description, ...(inputSchema ? { envelopeSchema: { data: {}, metadata: {} }, inputSchema } : {}) },
 });
 
 /** Every workflow the dashboard lists. `provisionMachine` is the one a person starts. */
 export const workers: NonNullable<LTStartConfig['workers']> = [
   listed(WORKFLOW.MAKE_GLASSES, 'Makes one claimed cloud order: parks what it needs at each step (printing, edging, mounting, inspecting), packs, reports the outcome'),
   listed(WORKFLOW.ROLLUP_BIN, 'Keeps one bin open for a destination until it fills, the pickup arrives or a shift lead ships it'),
-  listed(WORKFLOW.PROVISION_MACHINE, 'Adds one machine to the site and starts its twin', true),
+  listed(WORKFLOW.PROVISION_MACHINE, 'Adds one machine to the site and starts its twin', true, PROVISION_MACHINE_INPUT_SCHEMA),
   listed(WORKFLOW.PRINTER_TWIN, "A printer's twin: one escalation per state, plating to idling to printing to harvesting"),
   listed(WORKFLOW.GANTRY_TWIN, "The gantry's twin: waits for a stop, works it, closes the printer's need"),
   listed(WORKFLOW.STATION_TWIN, "A station's twin: running, servicing or offline; a fatal alarm returns the plate it held"),
