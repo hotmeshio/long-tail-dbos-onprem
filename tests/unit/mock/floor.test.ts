@@ -40,6 +40,13 @@ describe('Floor', () => {
     expect(logged.contexts(LOG_EVENTS.CONVEYOR_MOVED)).toEqual([{ carrierId: 'PL-1', from: PROCESS.INSPECTING, to: null }]);
   });
 
+  it('sets a plate down at the station that calls for it', () => {
+    [PROCESS.EDGING, PROCESS.MOUNTING, PROCESS.INSPECTING].forEach(join);
+    floor.place('PL-1', PROCESS.MOUNTING);
+    expect(arrivals).toEqual(['mounting:PL-1']);
+    expect(logged.contexts(LOG_EVENTS.CONVEYOR_MOVED)).toEqual([{ carrierId: 'PL-1', from: null, to: PROCESS.MOUNTING }]);
+  });
+
   it('drops a plate bound for a station that never joined', () => {
     join(PROCESS.MOUNTING);
     floor.enter('PL-1');

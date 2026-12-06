@@ -1,7 +1,7 @@
 import { Machines, createClient, type LTClient } from '@hotmeshio/long-tail';
 
 import { workflowBotId } from '../config/workflow-bot';
-import { OUTCOME, STATION_CLAIM_MINUTES, STATION_MESSAGE, STATION_STATUS } from '../modules/constants';
+import { FLEET, OUTCOME, STATION_CLAIM_MINUTES, STATION_MESSAGE, STATION_STATUS } from '../modules/constants';
 import type { StationMessage } from '../floor/plate-request';
 import { loadConfig } from '../modules/config';
 import { botExternalIdOf } from './fleet';
@@ -68,6 +68,22 @@ export async function admitPlate(message: StationMessage, refuse = true): Promis
   const answered: Result = await lt.escalations.accumulate({ id: message.rowId, ...Machines.answerItem(answer, STATION_MESSAGE.JOB_CREATE) });
   if (answered.status >= 400) throw new Error(`answer station ${station.serialNumber}: ${answered.error ?? answered.status}`);
   return need?.id ? { accepted: true, needId: need.id } : { accepted: false };
+}
+
+/**
+ * Call a plate to the station of one process. The command is one escalation
+ * per key on the station's queue; the station takes the plate at its entry
+ * and scans it. Null when the floor has no station for the process.
+ */
+export async function callPlate(key: string, process: string, plateSerial: string, orderId: string): Promise<{ machineId: string | null }> {
+  const lt = await siteClient();
+  const listed = await Machines.listMachines({ site: loadConfig().siteId, fleet: FLEET.STATIONS, process, limit: Machines.MAX_MACHINE_PAGE });
+  const machine = listed.machines.find((row) => row.enabled);
+  if (!machine) return { machineId: null };
+  const row = Machines.commandRow(Machines.targetOf(machine), STATION_MESSAGE.ENTRY_CALL, { carrier_id: plateSerial });
+  const created: Result = await lt.escalations.create({ ...row, metadata: { ...row.metadata, orderId }, signal_key: key });
+  if (created.status >= 400) throw new Error(`call plate ${plateSerial} to ${machine.machineId}: ${created.error ?? created.status}`);
+  return { machineId: machine.machineId };
 }
 
 interface Need {

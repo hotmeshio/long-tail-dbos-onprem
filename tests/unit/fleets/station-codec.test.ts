@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { routeReport } from '../../../src/fleets/station-codec';
+import { routeReport, stationCodec } from '../../../src/fleets/station-codec';
 import { STATION_MESSAGE, STATION_STATUS, WORKFLOW } from '../../../src/modules/constants';
 
 type Inspection = Parameters<typeof routeReport>[0];
@@ -57,5 +57,12 @@ describe('routeReport', () => {
   it('leaves the ref empty when the report has no body or a ref that is no string', () => {
     expect(routeReport(report(STATION_MESSAGE.ENTRY_SCAN))).toMatchObject({ answer: { ref: undefined } });
     expect(routeReport(report(STATION_MESSAGE.PROCESS_END, { ref: 7 }))).toMatchObject({ notice: { ref: undefined } });
+  });
+});
+
+describe('stationCodec', () => {
+  it('declares the commands a station takes: the job that answers a scan, and the call for a plate', () => {
+    const codec = stationCodec('line/v1')({ siteId: 'site-1', fleetId: 'stations', machines: [] });
+    expect(codec.rowOps).toEqual([{ op: STATION_MESSAGE.JOB_CREATE }, { op: STATION_MESSAGE.ENTRY_CALL }]);
   });
 });

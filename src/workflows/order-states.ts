@@ -39,6 +39,11 @@ export function firstOrderState(): OrderState {
   return { ...FIRST };
 }
 
+/** Whether a station works the step. */
+export function isAtStation(step: OrderStep): boolean {
+  return step in AFTER;
+}
+
 export function isFinal(step: OrderStep): boolean {
   return step === ORDER_STEP.PACK || step === ORDER_STEP.SCRAP;
 }
