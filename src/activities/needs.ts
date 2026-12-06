@@ -60,6 +60,18 @@ export async function findNeed(role: string, facets: Record<string, string>): Pr
   return rowsOf(found)[0]?.id ?? null;
 }
 
+/** Cancel the pending need an order has on one of the roles, which sends the order to reviewing. False when it has none. */
+export async function cancelNeedOf(orderId: string, roles: string[]): Promise<boolean> {
+  const lt = clientFor(await workflowBotId());
+  for (const role of roles) {
+    const needId = await findNeed(role, { orderId });
+    if (!needId) continue;
+    const result: Result = await lt.escalations.cancel({ id: needId });
+    return result.status < 400;
+  }
+  return false;
+}
+
 /** A machine that faulted loses the work it holds: every pending need it claimed on the role ends as lost. */
 export async function loseNeedsOf(role: string, serialNumber: string, botExternalId: string, code: string): Promise<number> {
   const lt = await machineClient(botExternalId);

@@ -5,17 +5,18 @@ import { conditional } from '@hotmeshio/long-tail-dbos';
 import * as needActivities from '../activities/needs';
 import { proxySteps } from '../lib/durable';
 import {
-  OFFLINE_CODE, OUTCOME, PRINTER_STATE, PROCESS, ROLE, ROW_TYPE, STOP_KIND, WAIT_TIMEOUT, WORKFLOW, twinWorkflowId,
+  HARVEST_CANCELLED_CODE, OFFLINE_CODE, OUTCOME, PRINTER_STATE, PROCESS, ROLE, ROW_TYPE, STOP_KIND, WAIT_TIMEOUT, WORKFLOW, twinWorkflowId,
 } from '../modules/constants';
 import type { NeedResolution } from './order-states';
 import { nextPrinterState, type PrintJob, type PrinterState, type PrinterTwinState, type PrinterWake } from './printer-states';
 import { registerTwin } from './twin-restart';
 import { ALARM, ALARM_ITEM, OFFLINE, PRESENCE_ITEM, RECONNECT, latestAlarm, wakeKind, type WatchWake } from './twin-watch';
 
-const { resolveNeedAs, stamp } = proxySteps(needActivities);
+const { cancelNeedOf, resolveNeedAs, stamp } = proxySteps(needActivities);
 
 const STATES_PER_RUN = Number(process.env.TWIN_STATES_PER_RUN ?? 50);
 const IDLE_WATCH = '2d';
+const ORDER_QUEUES = [ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.PRINTING];
 const SERVICE_TIMEOUT = '7d';
 const PROGRESS_ITEM = { key: 'progress:{jobId}:{step}', step: 25, keep: ['jobId', 'percent'] };
 
@@ -162,7 +163,10 @@ async function awaitPrint(key: string, input: PrinterTwinInput, twin: PrinterTwi
   return { kind: 'printed', ok, code };
 }
 
-/** A finished print waits on its plate for the gantry, which leaves a blank plate behind. */
+/**
+ * A finished print waits on its plate for the gantry, which leaves a blank plate behind.
+ * Cancelled with an order aboard, the order goes to reviewing and the printer to servicing.
+ */
 async function awaitHarvest(key: string, input: PrinterTwinInput, twin: PrinterTwinState): Promise<PrinterWake> {
   const completedAt = await stamp();
   const harvested = await conditional<NeedResolution>(key, {
@@ -185,7 +189,11 @@ async function awaitHarvest(key: string, input: PrinterTwinInput, twin: PrinterT
     signalKey: key,
     timeout: WAIT_TIMEOUT.OPERATOR,
   });
-  if (harvested === null) return { kind: 'stop' };
+  if (harvested === null) {
+    if (!twin.orderId) return { kind: 'stop' };
+    await cancelNeedOf(twin.orderId, ORDER_QUEUES);
+    return { kind: 'trouble', code: HARVEST_CANCELLED_CODE };
+  }
   if (harvested && harvested.outcome === OUTCOME.DONE) return { kind: 'plated', plateSerial: harvested.plateSerial ?? null };
   return { kind: 'again' };
 }

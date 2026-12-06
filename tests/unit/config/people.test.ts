@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const users = vi.hoisted(() => ({ listUsers: vi.fn(), createUser: vi.fn(), addUserRole: vi.fn() }));
+const users = vi.hoisted(() => ({ listUsers: vi.fn(), createUser: vi.fn(), addUserRole: vi.fn(), updateUser: vi.fn() }));
 vi.mock('@hotmeshio/long-tail', () => ({ api: { users } }));
 
 import { people, seedPeople } from '../../../src/config/people';
 import { ROLE, ROLE_SCOPE, ROLE_TYPE } from '../../../src/modules/constants';
 
 const PASSWORD = 'pw-for-test';
+const REVIEWER_QUEUES = [
+  ROLE.REVIEWING, ROLE.PRINTING, ROLE.PLATING, ROLE.HARVESTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING,
+];
 
 describe('seedPeople', () => {
   beforeEach(() => {
@@ -14,6 +17,8 @@ describe('seedPeople', () => {
     users.createUser.mockReset();
     users.addUserRole.mockReset();
     users.addUserRole.mockResolvedValue({ status: 201, data: {} });
+    users.updateUser.mockReset();
+    users.updateUser.mockResolvedValue({ status: 200, data: {} });
     users.listUsers.mockResolvedValue({ status: 200, data: { users: [] } });
     users.createUser.mockResolvedValue({ status: 201, data: {} });
   });
@@ -21,7 +26,7 @@ describe('seedPeople', () => {
   it('names a person for every queue a person works', () => {
     const roles = people.flatMap((person) => person.roles);
     expect(roles).toEqual([
-      ROLE.HARVESTING, ROLE.PLATING, ROLE.PRINT_SERVICING, ROLE.GANTRY_SERVICING, ROLE.REVIEWING,
+      ROLE.HARVESTING, ROLE.PLATING, ROLE.PRINT_SERVICING, ROLE.GANTRY_SERVICING, ...REVIEWER_QUEUES,
       ROLE.PACKAGE, ROLE.BIN, ROLE.SHIFT_LEAD, ROLE.REVIEWING,
     ]);
     expect(new Set(people.map((person) => person.externalId)).size).toBe(people.length);
@@ -38,14 +43,11 @@ describe('seedPeople', () => {
     });
   });
 
-  it('gives the operator a read-only seat on each order queue', async () => {
+  it('seats the reviewer on reviewing and on every queue a machine works', async () => {
     await seedPeople(PASSWORD);
     const olive = users.createUser.mock.calls.map(([input]) => input).find((input) => input.external_id === 'olive-operator');
-    const watch = (role: string) => ({ role, type: ROLE_TYPE.MEMBER, read_scope: ROLE_SCOPE.ALL, write_scope: ROLE_SCOPE.NONE });
-    expect(olive.roles).toEqual([
-      { role: ROLE.REVIEWING, type: ROLE_TYPE.MEMBER },
-      watch(ROLE.PRINTING), watch(ROLE.EDGING), watch(ROLE.MOUNTING), watch(ROLE.INSPECTING),
-    ]);
+    expect(olive.display_name).toBe('Olive (reviewer)');
+    expect(olive.roles).toEqual(REVIEWER_QUEUES.map((role) => ({ role, type: ROLE_TYPE.MEMBER })));
   });
 
   it('creates people without a password when none is set', async () => {
@@ -53,33 +55,48 @@ describe('seedPeople', () => {
     for (const [input] of users.createUser.mock.calls) expect(input).not.toHaveProperty('password');
   });
 
-  const existing = (externalId: string, roles: string[]) => {
+  type HeldSeat = string | { role: string; write_scope: string };
+  const existing = (externalId: string, seats: HeldSeat[], displayName?: string) => {
+    const roles = seats.map((seat) => (typeof seat === 'string' ? { role: seat } : seat));
+    const user = { id: 'held-id', external_id: externalId, ...(displayName ? { display_name: displayName } : {}), roles };
     users.listUsers.mockImplementation(async ({ search }: { search: string }) => ({
       status: 200,
-      data: { users: search === externalId ? [{ id: 'held-id', external_id: externalId, roles: roles.map((role) => ({ role })) }] : [] },
+      data: { users: search === externalId ? [user] : [] },
     }));
   };
 
   it('leaves a person who already holds their queues', async () => {
-    existing('pat-packer', [ROLE.PACKAGE, ROLE.BIN]);
+    existing('pat-packer', [ROLE.PACKAGE, ROLE.BIN], 'Pat (packer)');
     const { created, seated } = await seedPeople(PASSWORD);
     expect(created).not.toContain('pat-packer');
     expect(created).toHaveLength(people.length - 1);
     expect(seated).toEqual([]);
     expect(users.addUserRole).not.toHaveBeenCalled();
+    expect(users.updateUser).not.toHaveBeenCalled();
   });
 
-  it('seats a person already on the site on the queues they have yet to join', async () => {
-    existing('olive-operator', ['line-operator', ROLE.PRINTING]);
+  it('seats a person already on the site on the queues they have yet to work', async () => {
+    const readOnly = { role: ROLE.EDGING, write_scope: ROLE_SCOPE.NONE };
+    existing('olive-operator', ['line-operator', ROLE.REVIEWING, { role: ROLE.PRINTING, write_scope: ROLE_SCOPE.ALL }, readOnly]);
     const { created, seated } = await seedPeople(PASSWORD);
     expect(seated).toEqual(['olive-operator']);
     expect(created).not.toContain('olive-operator');
-    expect(users.addUserRole.mock.calls.map(([input]) => input)).toEqual([
-      { id: 'held-id', role: ROLE.REVIEWING, type: ROLE_TYPE.MEMBER },
-      ...[ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING].map((role) => ({
-        id: 'held-id', role, type: ROLE_TYPE.MEMBER, read_scope: ROLE_SCOPE.ALL, write_scope: ROLE_SCOPE.NONE,
-      })),
-    ]);
+    expect(users.addUserRole.mock.calls.map(([input]) => input)).toEqual(
+      [ROLE.PLATING, ROLE.HARVESTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING].map((role) => ({ id: 'held-id', role, type: ROLE_TYPE.MEMBER })),
+    );
+  });
+
+  it('gives a person already on the site the name they are declared with', async () => {
+    existing('olive-operator', REVIEWER_QUEUES, 'Olive (operator)');
+    const { seated } = await seedPeople(PASSWORD);
+    expect(seated).toEqual([]);
+    expect(users.updateUser).toHaveBeenCalledWith({ id: 'held-id', display_name: 'Olive (reviewer)' });
+  });
+
+  it('throws when a person cannot be named', async () => {
+    existing('olive-operator', REVIEWER_QUEUES, 'Olive (operator)');
+    users.updateUser.mockResolvedValue({ status: 500, error: 'boom' });
+    await expect(seedPeople(PASSWORD)).rejects.toThrow('name olive-operator: boom');
   });
 
   it('throws when a person cannot join a queue', async () => {

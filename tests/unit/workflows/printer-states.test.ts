@@ -48,6 +48,11 @@ describe('nextPrinterState', () => {
     expect(nextPrinterState(twin(IDLING), { kind: 'trouble', code: 'door-open' })).toEqual(twin(SERVICING, { code: 'door-open' }));
   });
 
+  it('keeps the order aboard when trouble comes after the print', () => {
+    expect(nextPrinterState(twin(HARVESTING, { orderId: 'A-1042' }), { kind: 'trouble', code: 'harvest-cancelled' }))
+      .toEqual(twin(SERVICING, { orderId: 'A-1042', code: 'harvest-cancelled' }));
+  });
+
   it('goes offline with its plate while it idles, and idles again once it is seen', () => {
     expect(nextPrinterState(twin(IDLING), { kind: 'offline' })).toEqual(twin(OFFLINE));
     expect(nextPrinterState(twin(OFFLINE), { kind: 'online' })).toEqual(twin(IDLING));

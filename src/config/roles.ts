@@ -175,7 +175,9 @@ const waiting = (label: string, role: string) => ({
 });
 
 const MACHINE = { entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_SUBTYPE } as const;
-const NEED = { form_schema: NEED_FORM, list_schema: NEED_LIST, ...ORDER } as const;
+/** Cancel is the way to reviewing: the order's workflow wakes and asks a reviewer for the next step. */
+const TO_REVIEWING = { properties: { on_cancel: 'The order goes to reviewing, where a reviewer decides its next step.' } };
+const NEED = { form_schema: NEED_FORM, list_schema: NEED_LIST, ...ORDER, ...TO_REVIEWING } as const;
 
 /** The machines' own roles: each twin's current state, and what is sent to the machine. */
 const machineRoles: LTRoleConfig[] = [
@@ -213,7 +215,10 @@ const orderRoles: LTRoleConfig[] = [
 /** What a printer or the gantry needs. */
 const cellRoles: LTRoleConfig[] = [
   { role: ROLE.PLATING, title: 'Plating', form_schema: STOP_FORM, list_schema: STOP_LIST, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
-  { role: ROLE.HARVESTING, title: 'Harvesting', form_schema: STOP_FORM, list_schema: STOP_LIST, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE, ...step(ROLE.PRINTING, 10, 12) },
+  {
+    role: ROLE.HARVESTING, title: 'Harvesting', form_schema: STOP_FORM, list_schema: STOP_LIST, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE, ...step(ROLE.PRINTING, 10, 12),
+    properties: { on_cancel: 'The order aboard goes to reviewing and the printer to print servicing. With no order aboard, the printer leaves the floor.' },
+  },
   { role: ROLE.PRINT_SERVICING, title: 'Print servicing', form_schema: SERVICE_FORM, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
   { role: ROLE.GANTRY_SERVICING, title: 'Gantry servicing', form_schema: SERVICE_FORM, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
 ];
