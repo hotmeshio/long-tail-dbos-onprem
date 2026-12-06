@@ -2,20 +2,14 @@ import { Machines, createClient, type LTClient } from '@hotmeshio/long-tail';
 
 import { workflowBotId } from '../config/workflow-bot';
 import { OUTCOME, STATION_CLAIM_MINUTES, STATION_MESSAGE, STATION_STATUS } from '../modules/constants';
+import type { StationMessage } from '../floor/plate-request';
+import { loadConfig } from '../modules/config';
 import { botExternalIdOf } from './fleet';
 import { findNeed, releaseNeedOf, resolveNeedAs } from './needs';
 
 type Result = { status: number; data?: unknown; error?: string };
 
-/** A station's message, as the gateway hands it to a workflow. */
-export interface StationMessage {
-  rowId: string;
-  siteId: string;
-  lineId: string;
-  machineId: string;
-  ref?: string;
-  event: Record<string, unknown>;
-}
+export type { StationMessage } from '../floor/plate-request';
 
 interface Station {
   process: string;
@@ -30,7 +24,8 @@ async function siteClient(): Promise<LTClient> {
 }
 
 async function stationOf(message: StationMessage): Promise<Station> {
-  const { siteId, lineId, machineId } = message;
+  const { lineId, machineId } = message;
+  const siteId = message.siteId || loadConfig().siteId;
   const listed = await Machines.listMachines({ site: siteId, fleet: lineId, limit: Machines.MAX_MACHINE_PAGE });
   const machine = listed.machines.find((row) => row.machineId === machineId);
   if (!machine) throw new Error(`machine ${machineId} is not in fleet ${siteId}/${lineId}`);
@@ -69,6 +64,7 @@ export async function admitPlate(message: StationMessage, refuse = true): Promis
       files: need.metadata?.jobFiles ?? [],
     }
     : { status: STATION_STATUS.REJECTED, carrier_id: plateSerial, reason: 'no-open-need' };
+  if (!message.rowId) return need?.id ? { accepted: true, needId: need.id } : { accepted: false };
   const answered: Result = await lt.escalations.accumulate({ id: message.rowId, ...Machines.answerItem(answer, STATION_MESSAGE.JOB_CREATE) });
   if (answered.status >= 400) throw new Error(`answer station ${station.serialNumber}: ${answered.error ?? answered.status}`);
   return need?.id ? { accepted: true, needId: need.id } : { accepted: false };
@@ -101,6 +97,6 @@ export async function closePlate(message: StationMessage): Promise<{ needId: str
     await releaseNeedOf(needId);
     outcome = 'released';
   }
-  await lt.escalations.resolve({ id: message.rowId, resolverPayload: { needId, outcome } });
+  if (message.rowId) await lt.escalations.resolve({ id: message.rowId, resolverPayload: { needId, outcome } });
   return { needId, outcome };
 }

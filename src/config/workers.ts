@@ -1,6 +1,7 @@
 import type { LTStartConfig } from '@hotmeshio/long-tail';
 
 import { TASK_QUEUE, WORKFLOW } from '../modules/constants';
+import { PLATE_IN_INPUT_SCHEMA, PLATE_OUT_INPUT_SCHEMA } from './plate-forms';
 import { PROVISION_MACHINE_INPUT_SCHEMA } from './provision-form';
 
 const listed = (workflow: string, description: string, invocable = false, inputSchema?: Record<string, unknown>) => ({
@@ -17,8 +18,8 @@ export const workers: NonNullable<LTStartConfig['workers']> = [
   listed(WORKFLOW.PRINTER_TWIN, "A printer's twin: one escalation per state, plating to idling to printing to harvesting"),
   listed(WORKFLOW.GANTRY_TWIN, "The gantry's twin: waits for a stop, works it, closes the printer's need"),
   listed(WORKFLOW.STATION_TWIN, "A station's twin: running, servicing or offline; a fatal alarm returns the plate it held"),
-  listed(WORKFLOW.PLATE_IN, 'A plate arrived at a station: claims the order riding it and answers with the job', true),
-  listed(WORKFLOW.PLATE_OUT, 'A station finished a plate: closes the order need with the outcome', true),
+  listed(WORKFLOW.PLATE_IN, 'A plate arrived at a station: claims the order riding it and answers with the job', true, PLATE_IN_INPUT_SCHEMA),
+  listed(WORKFLOW.PLATE_OUT, 'A station finished a plate: closes the order need with the outcome', true, PLATE_OUT_INPUT_SCHEMA),
 ];
 
 export const WORKER_QUEUES = [...new Set(workers.map((worker) => worker.taskQueue))];
