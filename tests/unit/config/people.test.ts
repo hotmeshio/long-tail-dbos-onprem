@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const users = vi.hoisted(() => ({ listUsers: vi.fn(), createUser: vi.fn() }));
+const users = vi.hoisted(() => ({ listUsers: vi.fn(), createUser: vi.fn(), addUserRole: vi.fn() }));
 vi.mock('@hotmeshio/long-tail', () => ({ api: { users } }));
 
 import { people, seedPeople } from '../../../src/config/people';
@@ -12,6 +12,8 @@ describe('seedPeople', () => {
   beforeEach(() => {
     users.listUsers.mockReset();
     users.createUser.mockReset();
+    users.addUserRole.mockReset();
+    users.addUserRole.mockResolvedValue({ status: 201, data: {} });
     users.listUsers.mockResolvedValue({ status: 200, data: { users: [] } });
     users.createUser.mockResolvedValue({ status: 201, data: {} });
   });
@@ -26,7 +28,7 @@ describe('seedPeople', () => {
   });
 
   it('creates each missing person as a member of their queues', async () => {
-    const created = await seedPeople(PASSWORD);
+    const { created } = await seedPeople(PASSWORD);
     expect(created).toEqual(people.map((person) => person.externalId));
     expect(users.createUser).toHaveBeenCalledWith({
       external_id: 'pat-packer',
@@ -51,24 +53,49 @@ describe('seedPeople', () => {
     for (const [input] of users.createUser.mock.calls) expect(input).not.toHaveProperty('password');
   });
 
-  it('leaves a person who already exists', async () => {
+  const existing = (externalId: string, roles: string[]) => {
     users.listUsers.mockImplementation(async ({ search }: { search: string }) => ({
       status: 200,
-      data: { users: search === 'pat-packer' ? [{ external_id: 'pat-packer' }] : [] },
+      data: { users: search === externalId ? [{ id: 'held-id', external_id: externalId, roles: roles.map((role) => ({ role })) }] : [] },
     }));
-    const created = await seedPeople(PASSWORD);
+  };
+
+  it('leaves a person who already holds their queues', async () => {
+    existing('pat-packer', [ROLE.PACKAGE, ROLE.BIN]);
+    const { created, seated } = await seedPeople(PASSWORD);
     expect(created).not.toContain('pat-packer');
     expect(created).toHaveLength(people.length - 1);
+    expect(seated).toEqual([]);
+    expect(users.addUserRole).not.toHaveBeenCalled();
+  });
+
+  it('seats a person already on the site on the queues they have yet to join', async () => {
+    existing('olive-operator', ['line-operator', ROLE.PRINTING]);
+    const { created, seated } = await seedPeople(PASSWORD);
+    expect(seated).toEqual(['olive-operator']);
+    expect(created).not.toContain('olive-operator');
+    expect(users.addUserRole.mock.calls.map(([input]) => input)).toEqual([
+      { id: 'held-id', role: ROLE.REVIEWING, type: ROLE_TYPE.MEMBER },
+      ...[ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING].map((role) => ({
+        id: 'held-id', role, type: ROLE_TYPE.MEMBER, read_scope: ROLE_SCOPE.ALL, write_scope: ROLE_SCOPE.NONE,
+      })),
+    ]);
+  });
+
+  it('throws when a person cannot join a queue', async () => {
+    existing('pat-packer', [ROLE.PACKAGE]);
+    users.addUserRole.mockResolvedValue({ status: 500, error: 'boom' });
+    await expect(seedPeople(PASSWORD)).rejects.toThrow(`seat pat-packer on ${ROLE.BIN}: boom`);
   });
 
   it('matches the whole id, not a search hit that contains it', async () => {
     users.listUsers.mockResolvedValue({ status: 200, data: { users: [{ external_id: 'pat-packer-2' }] } });
-    expect(await seedPeople(PASSWORD)).toHaveLength(people.length);
+    expect((await seedPeople(PASSWORD)).created).toHaveLength(people.length);
   });
 
   it('skips a person another start created first', async () => {
     users.createUser.mockResolvedValueOnce({ status: 409, error: 'exists' });
-    const created = await seedPeople(PASSWORD);
+    const { created } = await seedPeople(PASSWORD);
     expect(created).toEqual(people.slice(1).map((person) => person.externalId));
   });
 

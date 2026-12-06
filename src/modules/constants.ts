@@ -194,6 +194,7 @@ export const LOG_EVENTS = {
   GANTRY_MOVE_FAILED: 'gantry.move.failed',
   MACHINE_PROVISIONED: 'site.machine.provisioned',
   FLEETS_RETIRED: 'site.fleets.retired',
+  ACCOUNTS_RETIRED: 'site.accounts.retired',
   ROLES_RETIRED: 'site.roles.retired',
   CONVEYOR_MOVED: 'floor.conveyor.moved',
   TWINS_STARTED: 'site.twins.started',
