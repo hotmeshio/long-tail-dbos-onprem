@@ -14,6 +14,7 @@ const LAUNCH_TYPE = 'EXTERNAL';
 const SERVICE_NAME = 'app';
 const WORK_VOLUME = 'work';
 const WORK_CONTAINER_PATH = '/work';
+const LOG_BUFFER = cdk.Size.mebibytes(25);
 const MOCK_FLOOR = {
   NAME: 'mock-floor',
   COMMAND: ['node', 'build/mock/main.js'],
@@ -28,6 +29,8 @@ export interface SiteStackProps extends cdk.StackProps {
   repository: ecr.IRepository;
   backupBucket: s3.IBucket;
   logGroups: logs.ILogGroup[];
+  /** Where the task's containers write their logs. */
+  appLogGroup: logs.ILogGroup;
   jwtSecret: secretsmanager.ISecret;
   adminPasswordSecret: secretsmanager.ISecret;
   natsTokenSecret: secretsmanager.ISecret;
@@ -76,6 +79,14 @@ export class SiteStack extends cdk.Stack {
     });
     taskDefinition.addVolume({ name: WORK_VOLUME, host: { sourcePath: config.workHostPath } });
 
+    // Non-blocking: a container keeps running while the link is down, and lines past the buffer are dropped.
+    const logTo = (streamPrefix: string) => ecs.LogDrivers.awsLogs({
+      logGroup: props.appLogGroup,
+      streamPrefix,
+      mode: ecs.AwsLogDriverMode.NON_BLOCKING,
+      maxBufferSize: LOG_BUFFER,
+    });
+
     const image = ecs.ContainerImage.fromEcrRepository(props.repository, config.imageTag);
     const container = taskDefinition.addContainer(SERVICE_NAME, {
       image,
@@ -111,8 +122,7 @@ export class SiteStack extends cdk.Stack {
         CLOUD_API_KEY: ecs.Secret.fromSecretsManager(props.cloudBotSecret, CLOUD_BOT_FIELD.API_KEY),
         CLOUD_BOT_ID: ecs.Secret.fromSecretsManager(props.cloudBotSecret, CLOUD_BOT_FIELD.BOT_ID),
       },
-      // Kept on the machine's disk; its log shipper forwards them when online.
-      logging: ecs.LogDrivers.jsonFile({ maxSize: '50m', maxFile: 5 }),
+      logging: logTo(SERVICE_NAME),
       // The agent restarts the app on the machine, with no call to AWS.
       enableRestartPolicy: true,
       stopTimeout: cdk.Duration.seconds(60),
@@ -133,7 +143,7 @@ export class SiteStack extends cdk.Stack {
           SPOOL_PRINTS: MOCK_FLOOR.SPOOL_PRINTS,
           STATION_SECONDS: MOCK_FLOOR.STATION_SECONDS,
         },
-        logging: ecs.LogDrivers.jsonFile({ maxSize: '10m', maxFile: 3 }),
+        logging: logTo(MOCK_FLOOR.NAME),
         enableRestartPolicy: true,
       });
     }

@@ -80,8 +80,12 @@ describe('SiteStack', () => {
     expect(secrets.CLOUD_BOT_ID).toContain(':botId::');
   });
 
-  it('keeps logs on the machine and restarts the app in place', () => {
-    expect(container.LogConfiguration).toMatchObject({ LogDriver: 'json-file', Options: { 'max-size': '50m', 'max-file': '5' } });
+  it('sends logs to the app log group without blocking and restarts the app in place', () => {
+    expect(container.LogConfiguration).toMatchObject({
+      LogDriver: 'awslogs',
+      Options: { 'awslogs-stream-prefix': 'app', mode: 'non-blocking', 'max-buffer-size': '26214400b' },
+    });
+    expect(JSON.stringify(container.LogConfiguration.Options['awslogs-group'])).toContain('appLogGroup');
     expect(container.RestartPolicy).toMatchObject({ Enabled: true });
   });
 
@@ -141,6 +145,10 @@ describe('SiteStack', () => {
       RestartPolicy: { Enabled: true },
     });
     expect(mock.Image).toEqual(app.Image);
+    expect(mock.LogConfiguration).toMatchObject({
+      LogDriver: 'awslogs',
+      Options: { 'awslogs-stream-prefix': 'mock-floor', mode: 'non-blocking' },
+    });
     expect(mock.Environment).toEqual(expect.arrayContaining([
       { Name: 'SITE_ID', Value: 'site-1' },
       { Name: 'MACHINE_MQTT_URL', Value: 'mqtt://127.0.0.1:1883' },

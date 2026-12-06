@@ -16,11 +16,11 @@ The site runs on a machine on the factory LAN. The CDK app in `deploy/cdk` creat
 
 | Runs as | Parts | Starts |
 |---|---|---|
-| Services on the machine | Postgres, NATS, Mosquitto, the log shipper, the backup timer | at boot, with or without internet |
+| Services on the machine | Postgres, NATS, Mosquitto, the backup timer | at boot, with or without internet |
 | ECS Anywhere service `app` | the Long Tail app from this repository | by the ECS agent; restarted in place by the agent when it exits |
 | Container `mock-floor` in the `app` task (optional) | the mock floor: a stand-in for every machine of the tutorial floor, from the same image as the app | with the app, when `SITE_MOCK_FLOOR` is `true` |
 
-The app shares the machine's network and reaches Postgres, NATS and Mosquitto on `127.0.0.1`. Files of claimed orders live in `/var/lib/onpremsite/work` on the machine, mounted at `/work`. The app's container logs stay on the machine's disk (50 MB x 5); the log shipper forwards them to CloudWatch when the link is up.
+The app shares the machine's network and reaches Postgres, NATS and Mosquitto on `127.0.0.1`. Files of claimed orders live in `/var/lib/onpremsite/work` on the machine, mounted at `/work`. Docker sends the logs of the app and the mock floor to the log group `/site/onpremsite/app`, in streams named `app/...` and `mock-floor/...`. It sends them in the background from a 25 MB buffer, so the containers keep running while the link is down, and lines beyond the buffer during an outage are dropped. `docker logs` on the machine shows the recent lines either way.
 
 The machine's role allows it to pull the image, read and write the backup bucket, write to the three log groups and read the five secrets.
 
