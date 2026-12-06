@@ -49,19 +49,3 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
-
-  # A stand-in printer and lens line from the site image, for a site with no real machines.
-  printer:
-    profiles: [mock]
-    image: ${SITE_IMAGE:-site-image-unset}
-    restart: always
-    network_mode: host
-    command: ["node", "build/mock/main.js"]
-    environment:
-      PRINTERS_FILE: fleets/printers.json
-      LENS_LINE_FILE: fleets/lens-line.json
-      MACHINE_MQTT_URL: mqtt://127.0.0.1:1883
-      PRINT_SECONDS: ${PRINT_SECONDS:-5}
-      STATION_SECONDS: ${STATION_SECONDS:-3}
-    depends_on:
-      mosquitto: { condition: service_healthy }

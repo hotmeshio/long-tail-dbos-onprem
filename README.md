@@ -103,14 +103,13 @@ The **Machines** page reads these escalations: each machine's state, what it is 
 
 ## Run it locally
 
-Copy `.env.example` to `.env`, then start the site and provision the floor:
+Copy `.env.example` to `.env`, then start the site:
 
 ```bash
 docker compose up -d --build
-docker compose exec -e SITE_URL=http://localhost:3000 app npm run floor:provision
 ```
 
-`floor:provision` invokes the `provisionMachine` workflow once per machine, one at a time. Each run adds the machine to its fleet and starts its twin. Run it once per database.
+With `SITE_FLOOR=tutorial`, the compose default, the site provisions the tutorial floor at start: it runs the `provisionMachine` workflow once per machine, one at a time, before it takes its first order. Each run adds the machine to its fleet and starts its twin; a machine already on the floor keeps its twin. `npm run floor:provision` does the same against a running site.
 
 | Service | Address | Override |
 |---|---|---|

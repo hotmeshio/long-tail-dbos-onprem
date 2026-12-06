@@ -18,6 +18,7 @@ env:
   SITE_ASSET_BASE_URL: ${{ vars.SITE_ASSET_BASE_URL }}
   SITE_OAUTH_ISSUER: ${{ vars.SITE_OAUTH_ISSUER }}
   SITE_ALARM_EMAIL: ${{ vars.SITE_ALARM_EMAIL }}
+  SITE_MOCK_FLOOR: ${{ vars.SITE_MOCK_FLOOR }}
   SITE_IMAGE_TAG: ${{ github.ref_name }}
 
 jobs:

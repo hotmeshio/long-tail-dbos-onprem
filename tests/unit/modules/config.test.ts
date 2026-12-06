@@ -144,3 +144,17 @@ describe('dbosSystemDatabaseUrl', () => {
     expect(dbosSystemDatabaseUrl(config)).toBe('postgresql://site%20user:p%40ss%2Fword@db:5433/site');
   });
 });
+
+describe('SITE_FLOOR', () => {
+  it('is unset by default', () => {
+    expect(load().floor).toBeUndefined();
+  });
+
+  it('names the floor to provision at start', () => {
+    expect(load({ SITE_FLOOR: 'tutorial' }).floor).toBe('tutorial');
+  });
+
+  it('throws for a floor the site does not know', () => {
+    expect(() => load({ SITE_FLOOR: 'attic' })).toThrow('SITE_FLOOR must be one of tutorial, got "attic"');
+  });
+});

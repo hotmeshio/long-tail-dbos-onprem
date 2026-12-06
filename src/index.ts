@@ -14,11 +14,13 @@ import { HttpCloudClient, configureCloud } from './lib/cloud-client';
 import { log } from './lib/logger';
 import { dbosSystemDatabaseUrl, loadConfig } from './modules/config';
 import { FLEET, LOG_EVENTS } from './modules/constants';
+import { floorMachines, provisionFloor } from './services/provision-floor';
 import { startAssetServer } from './services/asset-server';
 import { gantryCodec } from './fleets/gantry-codec';
 import { stationCodec } from './fleets/station-codec';
 import { dbosRuns } from './services/intake';
 import { makeGlassesWorkflow } from './workflows';
+import { provisionMachineWorkflow } from './workflows/provision-machine';
 
 try { require('dotenv/config'); } catch { /* env comes from the platform */ }
 
@@ -84,7 +86,13 @@ async function main(): Promise<void> {
   const assets = await startAssetServer(config.assets.workDir, config.assets.port);
   log(LOG_EVENTS.ASSETS_SERVING, { port: assets.port, workDir: config.assets.workDir });
 
-  // 7. Intake: the broker claims cloud orders and starts a run for each
+  // 7. The floor's machines, each with its twin, before any order moves
+  if (config.floor) {
+    const machines = await provisionFloor(floorMachines(config.floor), provisionMachineWorkflow);
+    log(LOG_EVENTS.FLOOR_PROVISIONED, { floor: config.floor, machines });
+  }
+
+  // 8. Intake: the broker claims cloud orders and starts a run for each
   configureIntake({
     cloud,
     runs: dbosRuns(makeGlassesWorkflow),
@@ -97,7 +105,7 @@ async function main(): Promise<void> {
   log(LOG_EVENTS.INTAKE_STARTED, { role: config.intake.role });
   log(LOG_EVENTS.SITE_STARTED, { port: config.port, siteId: config.siteId, brokers: brokers.map((broker) => broker.name) });
 
-  // 8. Stop taking work, then close in reverse order
+  // 9. Stop taking work, then close in reverse order
   const closers: Array<[string, () => Promise<unknown> | unknown]> = [
     ['assets', () => assets.close()],
     ['dbos', () => DBOS.shutdown()],

@@ -14,7 +14,14 @@ const LAUNCH_TYPE = 'EXTERNAL';
 const SERVICE_NAME = 'app';
 const WORK_VOLUME = 'work';
 const WORK_CONTAINER_PATH = '/work';
-const PRINTERS_FILE = 'fleets/printers.json';
+const MOCK_FLOOR = {
+  NAME: 'mock-floor',
+  COMMAND: ['node', 'build/mock/main.js'],
+  MEMORY_MIB: 128,
+  FLOOR: 'tutorial',
+  PRINT_SECONDS: '5',
+  STATION_SECONDS: '3',
+} as const;
 
 export interface SiteStackProps extends cdk.StackProps {
   repository: ecr.IRepository;
@@ -68,8 +75,9 @@ export class SiteStack extends cdk.Stack {
     });
     taskDefinition.addVolume({ name: WORK_VOLUME, host: { sourcePath: config.workHostPath } });
 
+    const image = ecs.ContainerImage.fromEcrRepository(props.repository, config.imageTag);
     const container = taskDefinition.addContainer(SERVICE_NAME, {
-      image: ecs.ContainerImage.fromEcrRepository(props.repository, config.imageTag),
+      image,
       memoryReservationMiB: config.memoryReservationMiB,
       portMappings: [{ containerPort: CONTAINER_PORT }, { containerPort: ASSET_PORT }],
       environment: {
@@ -82,16 +90,17 @@ export class SiteStack extends cdk.Stack {
         POSTGRES_DB: config.dbName,
         NATS_URL: config.natsUrl,
         NATS_WS_TARGET: config.natsWsUrl,
+        SITE_ID: config.siteId,
         DBOS__VMID: config.siteId,
         DBOS__APPVERSION: config.dbosAppVersion,
         CLOUD_URL: config.cloudUrl,
         WORK_DIR: WORK_CONTAINER_PATH,
         ASSET_PORT: String(ASSET_PORT),
         ASSET_BASE_URL: config.assetBaseUrl,
-        PRINTERS_FILE,
         MACHINE_TRANSPORT: 'mqtt',
         MACHINE_MQTT_URL: config.mqttUrl,
         ...(config.oauthIssuer ? { LT_OAUTH_ISSUER: config.oauthIssuer } : {}),
+        ...(config.mockFloor ? { SITE_FLOOR: MOCK_FLOOR.FLOOR } : {}),
       },
       secrets: {
         JWT_SECRET: ecs.Secret.fromSecretsManager(props.jwtSecret),
@@ -108,6 +117,24 @@ export class SiteStack extends cdk.Stack {
       stopTimeout: cdk.Duration.seconds(60),
     });
     container.addMountPoints({ sourceVolume: WORK_VOLUME, containerPath: WORK_CONTAINER_PATH, readOnly: false });
+
+    // The mock floor plays the machines from the same image as the app, so a release moves both.
+    if (config.mockFloor) {
+      taskDefinition.addContainer(MOCK_FLOOR.NAME, {
+        image,
+        essential: false,
+        memoryReservationMiB: MOCK_FLOOR.MEMORY_MIB,
+        command: [...MOCK_FLOOR.COMMAND],
+        environment: {
+          SITE_ID: config.siteId,
+          MACHINE_MQTT_URL: config.mqttUrl,
+          PRINT_SECONDS: MOCK_FLOOR.PRINT_SECONDS,
+          STATION_SECONDS: MOCK_FLOOR.STATION_SECONDS,
+        },
+        logging: ecs.LogDrivers.jsonFile({ maxSize: '10m', maxFile: 3 }),
+        enableRestartPolicy: true,
+      });
+    }
 
     // One machine with fixed ports: a deploy stops the running task, then starts the next.
     const service = new ecs.CfnService(this, 'AppService', {
