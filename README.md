@@ -36,7 +36,7 @@ The **Brokers** page on the dashboard lists each broker with its last pass and i
 4. **Print.** The order posts a need in `printing` with its printer model, filament and frame file. The printing broker binds it to an idle printer. The printer's twin sends the job over MQTT, the printer fetches the frame file from the site's asset server, and the need resolves with the plate the frame is on.
 5. **Harvest and plate.** The printer's twin posts a need in `harvesting`. The gantry broker sends the gantry, which lifts the plate onto the conveyor and sets a blank one. A printer with a bare bed posts a need in `plating` the same way.
 6. **Edge, mount, inspect.** The order posts a need in `edging` that names its plate. When the plate reaches the edger, the station scans it and the `plateIn` workflow claims the need by plate serial and answers with the job. When the station reports the end of its work, `plateOut` resolves the need as that station. Mounting and inspecting run the same way.
-7. **Pack.** The boxed order opens a `package` escalation and the destination's `bin` escalation collects it. A packer scans the package, then the bin.
+7. **Pack.** The boxed order opens a `package` escalation and the destination's `bin` escalation collects it. A packer scans the package, then the bin. A bin that closes while boxed orders for its destination still wait opens the next one for them.
 8. **Report.** The workflow resolves the cloud escalation by signal key (`production-<orderId>`) with a `ProductionOutcome`. While the cloud is out of reach it retries with capped backoff for as long as it takes.
 9. **Clean up.** The order's work directory is removed.
 

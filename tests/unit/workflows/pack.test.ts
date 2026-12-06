@@ -16,7 +16,7 @@ vi.mock('@dbos-inc/dbos-sdk', () => ({
 }));
 vi.mock('@hotmeshio/long-tail-dbos', () => ({ conditional: vi.fn() }));
 vi.mock('../../../src/lib/durable', () => ({ proxySteps: vi.fn((activities: unknown) => activities) }));
-vi.mock('../../../src/activities/bin', () => ({ binGeneration: vi.fn() }));
+vi.mock('../../../src/activities/bin', () => ({ binGeneration: vi.fn(), waitingPackages: vi.fn() }));
 
 const waits = conditional as unknown as Mock;
 const startWorkflow = DBOS.startWorkflow as unknown as Mock;

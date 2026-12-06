@@ -1,20 +1,44 @@
+import { DBOS } from '@dbos-inc/dbos-sdk';
 import { conditional } from '@hotmeshio/long-tail-dbos';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
-import { ESCALATION_SUBTYPE, ESCALATION_TYPE, ROLE, SHIP_VIA, TRIGGER, binWaitKey } from '../../../src/modules/constants';
-import { rollupBin } from '../../../src/workflows/rollup-bin';
+import * as binActivities from '../../../src/activities/bin';
+import { ESCALATION_SUBTYPE, ESCALATION_TYPE, ROLE, SHIP_VIA, TRIGGER, binWaitKey, binWorkflowId } from '../../../src/modules/constants';
+import { openBin, rollupBin, rollupBinWorkflow } from '../../../src/workflows/rollup-bin';
 import { scriptWaits, waitConfig } from '../../helpers/wait-script';
 
-vi.mock('@dbos-inc/dbos-sdk', () => ({ DBOS: { registerWorkflow: vi.fn((fn: unknown) => fn) } }));
+const startBin = vi.hoisted(() => vi.fn());
+vi.mock('@dbos-inc/dbos-sdk', () => ({
+  DBOS: { registerWorkflow: vi.fn((fn: unknown) => fn), startWorkflow: vi.fn(() => startBin) },
+}));
 vi.mock('@hotmeshio/long-tail-dbos', () => ({ conditional: vi.fn() }));
+vi.mock('../../../src/lib/durable', () => ({ proxySteps: vi.fn((activities: unknown) => activities) }));
+vi.mock('../../../src/activities/bin', () => ({ binGeneration: vi.fn(), waitingPackages: vi.fn() }));
 
 const waits = conditional as unknown as Mock;
+const startWorkflow = DBOS.startWorkflow as unknown as Mock;
+const binGeneration = vi.mocked(binActivities.binGeneration);
+const waitingPackages = vi.mocked(binActivities.waitingPackages);
 const input = { binKey: 'bin-7', fill: 'rollup-bin-7-g2', destination: 'Portland', max: 12, timeout: '4h' };
 const BIN = binWaitKey('bin-7');
 const ITEMS = [{ itemKey: 'A-1042' }, { itemKey: 'A-1043' }];
 
+const NEXT = binWorkflowId('bin-7', 3);
+
 beforeEach(() => {
-  waits.mockReset();
+  for (const mock of [waits, startWorkflow, startBin, binGeneration, waitingPackages]) mock.mockReset();
+  startWorkflow.mockReturnValue(startBin);
+  binGeneration.mockResolvedValue(3);
+  waitingPackages.mockResolvedValue(0);
+});
+
+describe('openBin', () => {
+  it('starts the current fill under its own workflow id and names it', async () => {
+    expect(await openBin(input)).toBe(NEXT);
+    expect(binGeneration).toHaveBeenCalledWith('bin-7');
+    expect(startWorkflow).toHaveBeenCalledWith(rollupBinWorkflow, { workflowID: NEXT });
+    expect(startBin).toHaveBeenCalledWith({ binKey: 'bin-7', fill: NEXT, destination: 'Portland', max: 12, timeout: '4h' });
+  });
 });
 
 describe('rollupBin', () => {
@@ -55,5 +79,20 @@ describe('rollupBin', () => {
   it('reports a bin that closed without shipping', async () => {
     scriptWaits(waits, { [BIN]: null });
     expect(await rollupBin(input)).toEqual({ binKey: 'bin-7', shipped: false });
+  });
+
+  it('opens the next fill when boxed orders still wait as it closes', async () => {
+    waitingPackages.mockResolvedValue(2);
+    scriptWaits(waits, { [BIN]: { $trigger: TRIGGER.COUNT, $accumulated: ITEMS } });
+    await rollupBin(input);
+    expect(waitingPackages).toHaveBeenCalledWith('bin-7');
+    expect(startBin).toHaveBeenCalledWith({ binKey: 'bin-7', fill: NEXT, destination: 'Portland', max: 12, timeout: '4h' });
+    expect(waits.mock.invocationCallOrder[0]).toBeLessThan(startBin.mock.invocationCallOrder[0]);
+  });
+
+  it('stays closed when no boxed order waits', async () => {
+    scriptWaits(waits, { [BIN]: { $trigger: TRIGGER.COUNT, $accumulated: ITEMS } });
+    await rollupBin(input);
+    expect(startWorkflow).not.toHaveBeenCalled();
   });
 });

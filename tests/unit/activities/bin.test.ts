@@ -5,7 +5,7 @@ const bot = vi.hoisted(() => ({ workflowBotId: vi.fn() }));
 vi.mock('@hotmeshio/long-tail', () => ({ api: { escalations } }));
 vi.mock('../../../src/config/workflow-bot', () => bot);
 
-import { binGeneration } from '../../../src/activities/bin';
+import { binGeneration, waitingPackages } from '../../../src/activities/bin';
 import { ESCALATION_STATUS, ESCALATION_SUBTYPE, ROLE } from '../../../src/modules/constants';
 
 const BIN_KEY = 'bin-7';
@@ -52,5 +52,27 @@ describe('binGeneration', () => {
   it('throws when the rows cannot be listed', async () => {
     escalations.listEscalations.mockResolvedValue({ status: 500, error: 'down' });
     await expect(binGeneration(BIN_KEY)).rejects.toThrow('list bin rows for bin-7: down');
+  });
+});
+
+describe('waitingPackages', () => {
+  beforeEach(() => {
+    escalations.listEscalations.mockReset();
+    bot.workflowBotId.mockReset();
+    bot.workflowBotId.mockResolvedValue(BOT_ID);
+  });
+
+  it('counts the pending package rows of that bin as the workflows bot', async () => {
+    scriptCounts(9, 4);
+    expect(await waitingPackages(BIN_KEY)).toBe(4);
+    expect(escalations.listEscalations).toHaveBeenCalledWith(
+      { role: ROLE.PACKAGE, subtype: ESCALATION_SUBTYPE.PACKAGE, facets: { binKey: BIN_KEY }, limit: 1, status: ESCALATION_STATUS.PENDING },
+      { userId: BOT_ID },
+    );
+  });
+
+  it('throws when the rows cannot be listed', async () => {
+    escalations.listEscalations.mockResolvedValue({ status: 500, error: 'down' });
+    await expect(waitingPackages(BIN_KEY)).rejects.toThrow('list package rows for bin-7: down');
   });
 });

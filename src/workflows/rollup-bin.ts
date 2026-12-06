@@ -1,15 +1,23 @@
 import { DBOS } from '@dbos-inc/dbos-sdk';
 import { conditional, type LTAccumulatorResult } from '@hotmeshio/long-tail-dbos';
 
-import { ESCALATION_SUBTYPE, ESCALATION_TYPE, ROLE, SHIP_VIA, TRIGGER, WORKFLOW, binWaitKey, type ShipVia } from '../modules/constants';
+import * as binActivities from '../activities/bin';
+import { proxySteps } from '../lib/durable';
+import { ESCALATION_SUBTYPE, ESCALATION_TYPE, ROLE, SHIP_VIA, TRIGGER, WORKFLOW, binWaitKey, binWorkflowId, type ShipVia } from '../modules/constants';
 
-export interface BinInput {
+const { binGeneration, waitingPackages } = proxySteps(binActivities);
+
+/** Where a bin goes and when it closes. */
+export interface BinPlan {
   binKey: string;
-  /** The fill this run holds; its package rows carry the same `binFill`. */
-  fill: string;
   destination: string;
   max: number;
   timeout: string;
+}
+
+export interface BinInput extends BinPlan {
+  /** The fill this run holds; its package rows carry the same `binFill`. */
+  fill: string;
 }
 
 type PackageV1 = { weight?: number };
@@ -23,9 +31,18 @@ export interface BinResult {
   orders?: string[];
 }
 
+/** Open the destination's current fill and name it. Opening an open fill joins it. */
+export async function openBin(plan: BinPlan): Promise<string> {
+  const { binKey, destination, max, timeout } = plan;
+  const fill = binWorkflowId(binKey, await binGeneration(binKey));
+  await DBOS.startWorkflow(rollupBinWorkflow, { workflowID: fill })({ binKey, fill, destination, max, timeout });
+  return fill;
+}
+
 /**
  * One open bin: a row that takes each boxed order scanned into it and closes
  * when it is full, at the carrier pickup, or when a shift lead ships it early.
+ * Boxed orders still waiting when it closes get the next fill.
  */
 export async function rollupBin(input: BinInput): Promise<BinResult> {
   const { binKey, fill, destination, max, timeout } = input;
@@ -38,6 +55,7 @@ export async function rollupBin(input: BinInput): Promise<BinResult> {
     accumulate: { max },
     timeout,
   });
+  if (await waitingPackages(binKey) > 0) await openBin(input);
   if (!bin) return { binKey, shipped: false };
   return {
     binKey,

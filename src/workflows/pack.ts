@@ -1,14 +1,9 @@
-import { DBOS } from '@dbos-inc/dbos-sdk';
 import { conditional, type LTAccumulatorResult } from '@hotmeshio/long-tail-dbos';
 
-import * as binActivities from '../activities/bin';
 import type { PackPlan } from '../activities/plan';
-import { proxySteps } from '../lib/durable';
-import { ESCALATION_SUBTYPE, ESCALATION_TYPE, ROLE, binWorkflowId, packageKey } from '../modules/constants';
+import { ESCALATION_SUBTYPE, ESCALATION_TYPE, ROLE, packageKey } from '../modules/constants';
 import type { StageResult } from './order-states';
-import { rollupBinWorkflow } from './rollup-bin';
-
-const { binGeneration } = proxySteps(binActivities);
+import { openBin } from './rollup-bin';
 
 /**
  * Box the order and wait for a packer to scan it into its destination's bin.
@@ -16,11 +11,10 @@ const { binGeneration } = proxySteps(binActivities);
  * while it is open.
  */
 export async function packOrder(orderId: string, plan: PackPlan): Promise<StageResult> {
-  const { binKey, destination, max, timeout } = plan;
+  const { binKey } = plan;
 
   // 1. The destination's bin is open
-  const fill = binWorkflowId(binKey, await binGeneration(binKey));
-  await DBOS.startWorkflow(rollupBinWorkflow, { workflowID: fill })({ binKey, fill, destination, max, timeout });
+  const fill = await openBin(plan);
 
   // 2. The boxed order waits for its scan into the bin
   const packed = await conditional<LTAccumulatorResult>(packageKey(orderId), {
