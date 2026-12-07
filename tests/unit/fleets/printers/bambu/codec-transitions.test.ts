@@ -80,4 +80,13 @@ describe('bambu codec: where one print ends and the next begins', () => {
     const codec = bambuCodec({ root: ROOT, fleet: FLEET });
     expect(jobEvents(report(codec, fullReport({ gcode_state: 'FINISH', mc_percent: 100 })))).toEqual(['arrived:U-0001', 'finished:U-0001']);
   });
+
+  it('reads a report of temperatures alone as telemetry, so a quiet printer still talks', () => {
+    const codec = bambuCodec({ root: ROOT, fleet: FLEET });
+    const seen = codec.decode(`${ROOT}/site-1/printers/${SERIAL}/report`, JSON.stringify({ print: { nozzle_temper: 24, bed_temper: 22, command: 'push_status', msg: 1, sequence_id: '7' } }));
+    expect(seen.map((s) => s.parsed?.kind)).toEqual(['telemetry']);
+    expect(seen[0].body?.body).toEqual({ readings: { nozzleC: 24, bedC: 22 } });
+    expect(seen.flatMap((s) => s.violations)).toEqual([]);
+    expect(codec.decode(`${ROOT}/site-1/printers/${SERIAL}/report`, JSON.stringify({ print: { wifi_signal: '-44dBm', command: 'push_status', msg: 1, sequence_id: '8' } }))).toEqual([]);
+  });
 });

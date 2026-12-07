@@ -17,6 +17,7 @@
  *   back to IDLE before FINISH              →   job withdrawn               resolved: withdrawn
  *   print_error set, then back to 0         →   alarm raised, cleared       paused / resumed items
  *   a full report (answers pushall)         →   snapshot                    (the gateway's view of the printer)
+ *   temperatures alone                      →   telemetry                   (the printer is still talking)
  *
  * Every report names its print in `subtask_name` (`<jobId>~<unitId>`, set by
  * the print request), and every acknowledgement carries the command's
@@ -170,6 +171,14 @@ export function reportReader(root: string) {
     return out;
   }
 
+  /** A report that changes nothing but the temperatures: telemetry, so the gateway still hears the printer. */
+  function readings(ident: MachineIdent, print: PrinterReport): Inspection[] {
+    const values = { nozzleC: print.nozzle_temper, bedC: print.bed_temper };
+    const known = Object.fromEntries(Object.entries(values).filter(([, v]) => typeof v === 'number'));
+    if (!Object.keys(known).length) return [];
+    return [message(ident, CHANNEL.TELEMETRY, { readings: known }, String(print.sequence_id ?? ''), JSON.stringify(known))];
+  }
+
   return {
     /** One message on the printer's report topic. */
     report(ident: MachineIdent, s: PrinterState, raw: string): Inspection[] {
@@ -181,7 +190,8 @@ export function reportReader(root: string) {
       if (print.command !== PRINTER_COMMAND.PUSH_STATUS) return reply(ident, print);
       Object.assign(s.report, print);
       const events = [...alarm(ident, s), ...job(ident, s, print)];
-      return isFullReport(print) ? [...events, ...snapshot(ident, s)] : events;
+      if (isFullReport(print)) return [...events, ...snapshot(ident, s)];
+      return events.length ? events : readings(ident, print);
     },
 
     /** The bridge's state: whether the printer is reachable. */

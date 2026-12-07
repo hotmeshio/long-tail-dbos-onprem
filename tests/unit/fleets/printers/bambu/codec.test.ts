@@ -61,10 +61,10 @@ describe('bambu codec: decode', () => {
     expect(bodies(seen)[0].jobs).toEqual([]);
   });
 
-  it('follows partial reports: progress when the percent moves, nothing for temperatures, the finish as arrival and finished', () => {
+  it('follows partial reports: progress when the percent moves, telemetry for temperatures alone, the finish as arrival and finished', () => {
     const codec = bambuCodec({ root: ROOT, fleet: FLEET });
     report(codec, fullReport());
-    expect(report(codec, partial({ nozzle_temper: 249.8, wifi_signal: '-45dBm' }))).toEqual([]);
+    expect(kinds(report(codec, partial({ nozzle_temper: 249.8, wifi_signal: '-45dBm' })))).toEqual(['telemetry']);
     const moved = report(codec, partial({ mc_percent: 60, mc_remaining_time: 26 }));
     expect(kinds(moved)).toEqual(['job:progress']);
     expect(bodies(moved)[0]).toMatchObject({ percent: 60, remainingSec: 1560 });
