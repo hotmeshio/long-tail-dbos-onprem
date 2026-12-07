@@ -34,12 +34,16 @@ const DESCRIPTION: Record<string, string> = {
   [ORDER_STEP.INSPECTING]: 'A plate ready for final inspection.',
 };
 
-/** Post the order's need for its current step and wait for a machine to end it. */
+/**
+ * Post the order's need for its current step and wait for a machine to end it.
+ * A station's need keeps every report the station makes on the plate.
+ */
 function postNeed(key: string, orderId: string, state: OrderState, plan: OrderPlan) {
   const priority = state.attempt > 1 ? REPRINT_PRIORITY : FIRST_PRIORITY;
-  const facets = state.step === ORDER_STEP.PRINTING
-    ? { ...plan.print }
-    : { plateSerial: state.plateSerial, jobFiles: plan.jobFiles };
+  const atStation = isAtStation(state.step);
+  const facets = atStation
+    ? { plateSerial: state.plateSerial, jobFiles: plan.jobFiles }
+    : { ...plan.print };
   return conditional<NeedResolution>(key, {
     role: state.step,
     type: ROW_TYPE.NEED,
@@ -50,6 +54,7 @@ function postNeed(key: string, orderId: string, state: OrderState, plan: OrderPl
     signalKey: key,
     withResolution: true,
     timeout: WAIT_TIMEOUT.OPERATOR,
+    ...(atStation ? { accumulate: {} } : {}),
   });
 }
 

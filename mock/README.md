@@ -82,7 +82,6 @@ A move answers twice under one `cmdId`: `accepted` with `preparing: true` at onc
 sequenceDiagram
   participant S as Site (gantryTwin via gateway)
   participant G as Mock gantry
-  participant F as Conveyor
   S->>G: cmd swap-plate {printer, plateSerial, reload}
   G-->>S: cmd/reply accepted, preparing
   G-->>S: report PLATE_PICKED
@@ -90,7 +89,7 @@ sequenceDiagram
   G-->>S: report BLANK_PLATE_PLACED
   G-->>S: cmd/reply completed {plateSerial: new blank}
   G-->>S: report ready_for_work
-  G->>F: the plate enters at the first station
+  Note over G: the plate rides CONVEYOR_SECONDS to the first station
 ```
 
 ## Stations
@@ -100,27 +99,29 @@ sequenceDiagram
 | It hears | It does |
 |---|---|
 | A plate arriving on the conveyor | Publishes `report/product_entry_scan` with a `ref` and the plate's serial, and waits for the answer |
-| `process_job_create` (`respondingTo` the scan's `ref`) | `ACCEPTED`: acknowledges, starts, works for `STATION_SECONDS`, reports the end with `PASS`, and passes the plate on. `REJECTED`: acknowledges the rejection and takes the plate off the conveyor |
+| `process_job_create` (`respondingTo` the scan's `ref`) | `ACCEPTED`: acknowledges, starts, works for `STATION_SECONDS`, reports the end with `PASS`, and passes the plate on. `REJECTED`: acknowledges the rejection and takes the plate off the conveyor. Up to `STATION_CAPACITY` plates are worked at once |
 | `product_entry_call` `{ carrier_id }` | Sets the named plate down at its entry, where it is scanned like any other |
 
 A plate that fails or faults stays at the station and is scanned again.
 
 ```mermaid
 sequenceDiagram
-  participant F as Conveyor
   participant T as Mock station
-  participant S as Site (plateIn, plateOut)
-  F->>T: plate arrives
+  participant S as Site (plateIn, plateNote, plateOut)
+  Note over S: the order's need for this station is already parked
+  Note over T: the plate arrives after CONVEYOR_SECONDS
   T-->>S: report product_entry_scan {ref, carrier_id}
+  Note over S: the scan claims the parked need
   S->>T: cmd process_job_create {respondingTo: ref, ACCEPTED, orderId}
   T-->>S: report process_job_create_ack
   T-->>S: report process_start
   T-->>S: report process_end {outcome: PASS}
   T-->>S: report product_exit
-  T->>F: plate passes to the next station
+  Note over S: the exit resolves the need; the order parks the next one
+  S->>T: cmd/event_receipt {message_ids}
 ```
 
-The conveyor ([`floor.ts`](floor.ts)) carries a plate from the gantry to `edging`, then `mounting`, then `inspecting`, then off the line.
+The conveyor ([`floor.ts`](floor.ts)) is no machine: it is the time a plate takes to ride from the gantry to `edging`, then `mounting`, then `inspecting`, then off the line. Each ride takes `CONVEYOR_SECONDS`.
 
 ## Mischief
 
@@ -129,6 +130,8 @@ Each of these makes one thing go wrong once, so every exception path of the site
 | Variable | Example | What happens |
 |---|---|---|
 | `PRINT_SECONDS`, `GANTRY_SECONDS`, `STATION_SECONDS` | `5`, `2`, `3` | How long a print, a move and a station job take |
+| `CONVEYOR_SECONDS` | `6` | How long a plate rides between machines; the floor takes about ten minutes |
+| `STATION_CAPACITY` | `2` | Plates each station works at once (1 by default) |
 | `SPOOL_PRINTS` | `8` | Prints per spool before `filament-out`; `0` is an endless spool |
 | `PRINTER_ALARMS` | `p1s-02:nozzle-clog@40` | That printer stops its first print at 40 percent with that alarm |
 | `GANTRY_REFUSES` | `1` | The gantry refuses that many moves before it takes one |

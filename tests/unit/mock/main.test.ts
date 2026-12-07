@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { floorFleets, oneMachine, parseCount, parseOrders, parsePrinterAlarms, spoolOf } from '../../../mock/main';
+import { floorFleets, oneMachine, parseCount, parseOrders, parsePrinterAlarms, parseSeconds, spoolOf } from '../../../mock/main';
 import { FLEET } from '../../../src/modules/constants';
 
 const fleets = floorFleets('site-9');
@@ -92,5 +92,19 @@ describe('oneMachine', () => {
 
   it('throws when no fleet has a machine of that process', () => {
     expect(() => oneMachine(['node', 'main', '--machine', 'x-1', '--process', 'weld'], fleets)).toThrow('no fleet has a weld machine');
+  });
+});
+
+describe('parseSeconds', () => {
+  it('reads an unset or empty value as the default, and any other as itself', () => {
+    expect(parseSeconds('CONVEYOR_SECONDS', undefined, 6)).toBe(6);
+    expect(parseSeconds('CONVEYOR_SECONDS', '', 6)).toBe(6);
+    expect(parseSeconds('CONVEYOR_SECONDS', '0', 6)).toBe(0);
+    expect(parseSeconds('CONVEYOR_SECONDS', '1.5', 6)).toBe(1.5);
+  });
+
+  it('throws on a negative or unreadable value', () => {
+    expect(() => parseSeconds('CONVEYOR_SECONDS', '-1', 6)).toThrow('CONVEYOR_SECONDS must be 0 or more seconds, got "-1"');
+    expect(() => parseSeconds('CONVEYOR_SECONDS', 'soon', 6)).toThrow('got "soon"');
   });
 });

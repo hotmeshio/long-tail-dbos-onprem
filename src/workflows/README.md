@@ -10,7 +10,8 @@ Every workflow here is a DBOS workflow, registered under a name from `WORKFLOW` 
 | [`twins/gantry/`](twins/gantry/) | `gantryTwin` | `gantryTwin` | Its state in `gantry` | The gantry broker, the gantry over MQTT, a person |
 | [`twins/station/`](twins/station/) | `stationTwin` | `stationTwin` | Its state in `stations` | The station over MQTT, a person |
 | [`plates/`](plates/) | `plateIn` | `plateIn` | Nothing: it answers a station's entry scan by claiming the plate's need | |
-| | `plateOut` | `plateOut` | Nothing: it resolves the plate's need with the station's outcome | |
+| | `plateNote` | `plateNote` | Nothing: it keeps a station's ack or start on the plate's need | |
+| | `plateOut` | `plateOut` | Nothing: it keeps a station's end or exit on the plate's need and settles the need | |
 | [`provisioning/`](provisioning/) | `provisionMachine` | `provisionMachine` | Nothing: it adds the machine to its fleet and starts its twin | |
 
 ## The order
@@ -54,7 +55,7 @@ A twin waiting for work is an offer: the printer in `idling` and the gantry in `
 
 ## Plates
 
-A station asks before it works. Its entry scan reaches the site as a request (see [`fleets/stations/codec.ts`](../fleets/stations/codec.ts)). [`plateIn`](plates/plate-in.ts) finds the order's need for that plate at that station, claims it for the station, and answers with the job. It asks again for twenty seconds when the plate arrives ahead of its order's need. [`plateOut`](plates/plate-out.ts) resolves the need with the station's outcome. A person can start either from the dashboard's Invoke page and speak for the station.
+A station asks before it works. Its entry scan reaches the site as a request (see [`fleets/stations/codec.ts`](../fleets/stations/codec.ts)). The order has parked its need for that station long before the plate arrives. [`plateIn`](plates/plate-in.ts) finds that need by plate, claims it for the station, keeps the scan and the job on it, and answers with the job. It asks again for twenty seconds when a plate does arrive ahead of its order's need. [`plateNote`](plates/plate-note.ts) keeps the station's ack and start on the need. [`plateOut`](plates/plate-out.ts) keeps the end and the exit: a fail resolves the need as failed, and the exit down the line resolves it as done. A person can start either from the dashboard's Invoke page and speak for the station.
 
 ## Provisioning
 

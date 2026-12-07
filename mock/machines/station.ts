@@ -18,6 +18,8 @@ export interface StationSettings extends MachineSettings {
   pauseOrders?: string[];
   /** Orders the station faults on once, mid-job. */
   faultOrders?: string[];
+  /** Plates the station works at once; one when unset. */
+  capacity?: number;
 }
 
 interface Visit { ref: string; carrierId: string }
@@ -27,11 +29,14 @@ interface Visit { ref: string; carrierId: string }
  * arrives and reports the scan; the answer to that report names the job. An
  * accepted plate is processed and passed on; a rejected one is taken off the
  * conveyor. A plate whose job failed or faulted stays, and is scanned again.
- * A plate the site calls for is set down at the station's entry.
+ * A plate the site calls for is set down at the station's entry. The station
+ * works up to `capacity` plates at once, each under its own scan.
  */
 export class MockStation extends MockMachine {
   private readonly visits = new Map<string, Visit>();
   private readonly seen = new Set<string>();
+  private readonly places: Promise<void>[];
+  private readonly load: number[];
 
   constructor(def: MachineDef, fleet: FleetDef, link: MachineLink, protected readonly settings: StationSettings, private readonly floor: Floor) {
     super(def, fleet, link, settings, {
@@ -40,7 +45,15 @@ export class MockStation extends MockMachine {
       done: LOG_EVENTS.STATION_JOB_DONE,
       failed: LOG_EVENTS.STATION_JOB_FAILED,
     });
+    const capacity = Math.max(1, settings.capacity ?? 1);
+    this.places = Array.from({ length: capacity }, () => Promise.resolve());
+    this.load = Array.from({ length: capacity }, () => 0);
     floor.join(def.process, (carrierId) => this.queue(() => this.scan(carrierId)));
+  }
+
+  override async idle(): Promise<void> {
+    await super.idle();
+    await Promise.all(this.places);
   }
 
   protected async dispatch(): Promise<Reply> {
@@ -53,7 +66,7 @@ export class MockStation extends MockMachine {
     const visit = this.visits.get(respondingTo ?? '') ?? [...this.visits.values()].find((each) => each.carrierId === args.carrier_id);
     if (!visit) return Promise.resolve({ status: REPLY_STATUS.REFUSED, reason: 'no plate waits for that answer', silent: true });
     this.visits.delete(visit.ref);
-    const after = async () => this.queue(() => this.run(visit, args));
+    const after = async () => this.occupy(() => this.run(visit, args));
     return Promise.resolve({ status: REPLY_STATUS.ACCEPTED, reason: `job for ${visit.carrierId}`, silent: true, after });
   }
 
@@ -69,6 +82,15 @@ export class MockStation extends MockMachine {
     this.work = this.work.then(step).catch((err) => {
       log(LOG_EVENTS.STATION_JOB_FAILED, { machineId: this.machineId, reason: err instanceof Error ? err.message : String(err) });
     });
+  }
+
+  /** Work a job in the least busy of the station's places. */
+  private occupy(step: () => Promise<void>): void {
+    const at = this.load.indexOf(Math.min(...this.load));
+    this.load[at] += 1;
+    this.places[at] = this.places[at].then(step).catch((err) => {
+      log(LOG_EVENTS.STATION_JOB_FAILED, { machineId: this.machineId, reason: err instanceof Error ? err.message : String(err) });
+    }).finally(() => { this.load[at] -= 1; });
   }
 
   private async scan(carrierId: string): Promise<void> {

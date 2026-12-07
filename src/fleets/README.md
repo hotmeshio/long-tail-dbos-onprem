@@ -22,10 +22,13 @@ A station asks before it works. [`routeReport`](stations/codec.ts) reads each st
 
 | Report | Becomes | Handled by |
 |---|---|---|
-| `product_entry_scan` | A request the site answers with `process_job_create` | The [`plateIn`](../workflows/plates/plate-in.ts) workflow |
-| `process_end` | A notice | The [`plateOut`](../workflows/plates/plate-out.ts) workflow |
-| `process_job_create_ack` with `result: REJECTED` | A notice | The `plateOut` workflow |
+| `product_entry_scan` | A request the site answers with `process_job_create`, under the scan's `ref` | The [`plateIn`](../workflows/plates/plate-in.ts) workflow |
+| `process_job_create_ack` with `result: ACCEPTED`, `process_start` | A notice kept on the plate's need | The [`plateNote`](../workflows/plates/plate-note.ts) workflow |
+| `process_end`, `product_exit` | A notice that settles the plate's need | The [`plateOut`](../workflows/plates/plate-out.ts) workflow |
+| `process_job_create_ack` with `result: REJECTED` | A notice that gives the need back | The `plateOut` workflow |
 | Anything else | The generic protocol's reading of it | The gateway |
+
+Each report names itself as `message_name` in the event the workflow reads. The site confirms every station report with one batched `cmd/event_receipt` listing the envelope ids it is done with.
 
 ## Identity
 
