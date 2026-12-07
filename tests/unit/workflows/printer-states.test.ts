@@ -34,8 +34,14 @@ describe('nextPrinterState', () => {
     expect(nextPrinterState(busy, { kind: 'bound', job: JOB })).toBe(busy);
   });
 
-  it('waits for the harvest after a good print and keeps its plate', () => {
-    expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'printed', ok: true })).toEqual(twin(HARVESTING, { orderId: 'A-1042' }));
+  it('waits for the harvest after a good print and keeps its plate and the order\'s print', () => {
+    expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'printed', ok: true }))
+      .toEqual(twin(HARVESTING, { job: JOB, orderId: 'A-1042' }));
+  });
+
+  it('keeps the order\'s print while the harvest is asked for again', () => {
+    const harvesting = twin(HARVESTING, { job: JOB, orderId: 'A-1042' });
+    expect(nextPrinterState(harvesting, { kind: 'again' })).toBe(harvesting);
   });
 
   it('goes to servicing after a failed print', () => {
@@ -49,7 +55,7 @@ describe('nextPrinterState', () => {
   });
 
   it('keeps the order aboard when trouble comes after the print', () => {
-    expect(nextPrinterState(twin(HARVESTING, { orderId: 'A-1042' }), { kind: 'trouble', code: 'harvest-cancelled' }))
+    expect(nextPrinterState(twin(HARVESTING, { job: JOB, orderId: 'A-1042' }), { kind: 'trouble', code: 'harvest-cancelled' }))
       .toEqual(twin(SERVICING, { orderId: 'A-1042', code: 'harvest-cancelled' }));
   });
 
@@ -69,7 +75,7 @@ describe('nextPrinterState', () => {
   });
 
   it('forgets the order and the trouble once it holds a blank plate', () => {
-    const harvesting = twin(HARVESTING, { orderId: 'A-1042' });
+    const harvesting = twin(HARVESTING, { job: JOB, orderId: 'A-1042' });
     expect(nextPrinterState(harvesting, { kind: 'plated', plateSerial: 'PLT-8' })).toEqual(twin(IDLING, { plateSerial: 'PLT-8' }));
     const servicing = twin(SERVICING, { orderId: 'A-1042', code: 'filament-out' });
     expect(nextPrinterState(servicing, { kind: 'serviced', plateSerial: PLATE })).toEqual(twin(IDLING));

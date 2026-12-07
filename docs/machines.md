@@ -60,7 +60,7 @@ The files come from the mock machines themselves. `tests/unit/docs/machine-strea
 | 6 | `job` | `started`, one per unit | |
 | 7 | `snapshot` | `mode: running` | |
 | 8 | `job` | `progress` at 25, 50 and 75 percent | The percent shows on `printing` |
-| 9 | `job` | `arrived`, one per unit | `printing` resolves; the order's need in `printing` resolves as this printer |
+| 9 | `job` | `arrived`, one per unit | `printing` resolves; the order's need in `printing` stays open until the plate is harvested |
 | 10 | `snapshot` | `mode: idle`, cycle count up | `harvesting` opens with the order id and the plate serial |
 
 The printer fetches the frame file from the URL in step 3 and checks it against the checksum before it starts.
@@ -102,7 +102,7 @@ An `offline` printer takes no orders, because the printing broker reads `idling`
 | 3 | `report/processing_event_occurred` | `event_code: PLATE_PICKED`, `event_sequence: 1`, the printer and the plate | |
 | 4 | `report/processing_event_occurred` | `event_code: PLATE_ON_CONVEYOR`, `event_sequence: 2` | |
 | 5 | `report/processing_event_occurred` | `event_code: BLANK_PLATE_PLACED`, `event_sequence: 3`, the printer and the new plate | |
-| 6 | `cmd/reply` | `completed` with `data.plateSerial`, the blank plate now on the bed | The printer's `harvesting` need resolves as the gantry; the printer goes to `idling` on that plate |
+| 6 | `cmd/reply` | `completed` with `data.plateSerial`, the blank plate now on the bed | The printer's `harvesting` need resolves as the gantry; the order's need in `printing` resolves as the printer with the harvested plate; the printer goes to `idling` on the blank one |
 | 7 | `report/ready_for_work` | `ready: true` and `position`, the printer the gantry stopped over | The gantry is `waiting` |
 
 A harvest is one visit: `swap-plate` lifts the printed plate onto the conveyor and sets a blank one on the same bed. `reload` is true unless the command says otherwise, and `reload: false` leaves the bed bare. A printer with a bare bed gets `load-plate`. The gantry reports each milestone of a move as it reaches it, numbered from 1 within the move, so the stream shows where the arm is between the two replies. A move sent while another runs is accepted with `queued` in its reason and starts when the arm is free.

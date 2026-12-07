@@ -15,6 +15,7 @@ export interface PrintJob {
 export interface PrinterTwinState {
   state: PrinterState;
   plateSerial: string | null;
+  /** The order's print, held from the bind until its plate is harvested. */
   job: PrintJob | null;
   /** The order whose print the printer last held. */
   orderId: string | null;
@@ -61,7 +62,7 @@ export function nextPrinterState(twin: PrinterTwinState, wake: PrinterWake): Pri
       return {
         ...twin,
         state: wake.ok ? PRINTER_STATE.HARVESTING : PRINTER_STATE.SERVICING,
-        job: null,
+        job: wake.ok ? twin.job : null,
         orderId: twin.job?.orderId ?? null,
         code: wake.ok ? null : wake.code ?? null,
       };
