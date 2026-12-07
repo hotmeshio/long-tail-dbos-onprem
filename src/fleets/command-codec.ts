@@ -4,7 +4,8 @@ import type { FleetCommand, FleetCommands } from '../types/fleet-commands';
 
 export type LineCodec = ReturnType<typeof Machines.genericCodec>;
 
-const argsSchema = ({ does, args = {}, required = [] }: FleetCommand): Record<string, unknown> =>
+/** A command's args as the JSON schema a row op declares. */
+export const argsSchema = ({ does, args = {}, required = [] }: FleetCommand): Record<string, unknown> =>
   ({ type: 'object', description: does, properties: args, required: [...required] });
 
 /** The generic wire, offering exactly the commands a family declares. */

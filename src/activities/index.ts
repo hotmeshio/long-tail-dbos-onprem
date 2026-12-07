@@ -5,3 +5,5 @@ export * as plates from './escalations/plates';
 export * as bin from './escalations/bin';
 export * as cloud from './cloud/report-outcome';
 export * as fleet from './machines/fleet';
+export * as printerFiles from './machines/printer-files';
+export * as printJob from './machines/print-job';

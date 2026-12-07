@@ -63,7 +63,6 @@ export abstract class MockMachine {
   private readonly bootId = randomUUID();
   private sessionId = randomUUID();
   private readonly replied = new Map<string, Reply>();
-  private readonly faulted = new Set<string>();
   private readonly alarms = new Map<string, { code: string; level: string; text: string; raisedAt: string }>();
   private commands: Promise<void> = Promise.resolve();
   private beats: NodeJS.Timeout[] = [];
@@ -125,20 +124,6 @@ export abstract class MockMachine {
   protected answerLater(cmdId: string, answer: Reply): Promise<void> {
     this.replied.set(cmdId, answer);
     return this.reply(cmdId, answer);
-  }
-
-  /** Run one job after the work already queued. */
-  protected schedule(job: MachineJob, run: () => Promise<void>): void {
-    this.work = this.work.then(run).catch((err) => {
-      log(this.events.failed, { jobId: job.jobId, reason: err instanceof Error ? err.message : String(err) });
-    });
-  }
-
-  /** Whether this job is the one a listed order faults on. Each order faults once. */
-  protected faults(job: MachineJob): boolean {
-    if (!this.settings.failOrders?.includes(job.orderRef) || this.faulted.has(job.orderRef)) return false;
-    this.faulted.add(job.orderRef);
-    return true;
   }
 
   protected openJobs(): MachineJob[] {

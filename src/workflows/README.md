@@ -53,6 +53,8 @@ A twin is a workflow that never ends. It keeps one escalation open for the state
 
 A twin waiting for work is an offer: the printer in `idling` and the gantry in `waiting`. A broker's bind resolves the offer with the job, and the twin wakes with it.
 
+A printer's twin, bound to an order, puts the frame file on the printer's SD card over FTPS (`stageOnPrinter`), parks the print job the gateway sends as Bambu's `print.project_file`, and watches that job until the printer finishes, gives up, or pauses with an error. A paused print waits in `print-servicing`: the person resumes it on the same printer, or says it cannot be saved and the order prints again elsewhere. The file comes off the card after the harvest (`clearFromPrinter`).
+
 ## Plates
 
 A station asks before it works. Its entry scan reaches the site as a request (see [`fleets/stations/codec.ts`](../fleets/stations/codec.ts)). The order has parked its need for that station long before the plate arrives. [`plateIn`](plates/plate-in.ts) finds that need by plate, claims it for the station, keeps the scan and the job on it, and answers with the job. It asks again for twenty seconds when a plate does arrive ahead of its order's need. [`plateNote`](plates/plate-note.ts) keeps the station's ack and start on the need. [`plateOut`](plates/plate-out.ts) keeps the end and the exit: a fail resolves the need as failed, and the exit down the line resolves it as done. A person can start either from the dashboard's Invoke page and speak for the station.

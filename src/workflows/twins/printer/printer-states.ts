@@ -2,13 +2,19 @@ import { PRINTER_STATE } from '../../../modules/constants';
 
 export type PrinterState = typeof PRINTER_STATE[keyof typeof PRINTER_STATE];
 
-/** The order a broker bound to an idle printer. */
+/** The order a broker bound to an idle printer, and where its print stands on the printer. */
 export interface PrintJob {
   needId: string;
   orderId: string;
   gcodeUrl: string;
   sha256: string;
   attempt: number;
+  /** The file on the printer's SD card, once staged over FTPS. */
+  file?: { name: string; url: string };
+  /** The print job sent to the printer, once parked. */
+  jobId?: string;
+  /** The printer paused this print with an error; a person decides its fate. */
+  paused?: boolean;
 }
 
 /** What a printer's twin remembers between states. */
@@ -32,7 +38,9 @@ export type PrinterWake =
   | { kind: 'online' }
   | { kind: 'trouble'; code?: string | null }
   | { kind: 'bound'; job: PrintJob }
-  | { kind: 'printed'; ok: boolean; code?: string | null }
+  | { kind: 'printed'; ok: boolean; code?: string | null; job?: PrintJob }
+  | { kind: 'paused'; code: string | null; job: PrintJob }
+  | { kind: 'resumed' }
   | { kind: 'serviced'; plateSerial: string | null };
 
 const blank = (plateSerial: string | null): PrinterTwinState =>
@@ -62,9 +70,13 @@ export function nextPrinterState(twin: PrinterTwinState, wake: PrinterWake): Pri
       return {
         ...twin,
         state: wake.ok ? PRINTER_STATE.HARVESTING : PRINTER_STATE.SERVICING,
-        job: wake.ok ? twin.job : null,
+        job: wake.ok ? wake.job ?? twin.job : null,
         orderId: twin.job?.orderId ?? null,
         code: wake.ok ? null : wake.code ?? null,
       };
+    case 'paused':
+      return { ...twin, state: PRINTER_STATE.SERVICING, job: { ...wake.job, paused: true }, orderId: wake.job.orderId, code: wake.code };
+    case 'resumed':
+      return twin.job ? { ...twin, state: PRINTER_STATE.PRINTING, job: { ...twin.job, paused: false }, code: null } : twin;
   }
 }

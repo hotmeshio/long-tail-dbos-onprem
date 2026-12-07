@@ -21,6 +21,8 @@ const { cancelNeedOf, resolveNeedAs, stamp } = proxySteps(needActivities);
 | | [`bin.ts`](escalations/bin.ts) | `binGeneration`: which fill of a bin is open. `waitingPackages`: boxed orders still waiting for a bin | `rollupBin` |
 | [`cloud/`](cloud/) | [`report-outcome.ts`](cloud/report-outcome.ts) | `reportOutcome`: resolve the cloud's escalation by signal key | `reportToCloud` |
 | [`machines/`](machines/) | [`fleet.ts`](machines/fleet.ts) | `addMachine` to its fleet. The module also exports `fleetRegistry`, which boot uses to retire fleets the code no longer declares | `provisionMachine` |
+| | [`printer-files.ts`](machines/printer-files.ts) | `stageOnPrinter` puts a print file on a printer's SD card over FTPS, `clearFromPrinter` takes it off | `printerTwin` |
+| | [`print-job.ts`](machines/print-job.ts) | `openPrintJob` parks the print job the gateway sends as `print.project_file` | `printerTwin` |
 
 [`index.ts`](index.ts) re-exports each module as a namespace (`activities.needs`, `activities.plates`, …) for reading and tooling. Workflows import the module file itself, so `proxySteps` wraps exactly that module's exports.
 

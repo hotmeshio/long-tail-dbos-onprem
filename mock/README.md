@@ -8,7 +8,7 @@ mock/
   floor.ts             the conveyor the stations share
   machines/
     machine.ts         what every machine does on the wire
-    printer.ts         a Bambu P1S
+    printer.ts         a Bambu P1S: its reports, requests and SD card over FTPS
     gantry.ts          the plate gantry over the printer row
     station.ts         a conveyor station: edging, mounting, inspecting
 ```
@@ -37,32 +37,30 @@ Every message rides in an envelope signed with the machine's identity (site, fle
 
 ## Printer
 
-[`printer.ts`](machines/printer.ts) plays a P1S. It keeps every rule a printer keeps on the wire, and stands in time for the print itself.
+[`printer.ts`](machines/printer.ts) plays a Bambu P1S as the site meets it through the bridge, after long-tail-mqtt-printer's simulated printer. It speaks Bambu's own JSON on `.../request` and `.../report`, says `1` or `0` on `.../bridge`, and serves its SD card ([`printer-card.ts`](machines/printer-card.ts)) over implicit FTPS on the port `BAMBU_FTPS_PORTS` gives it, user `bblp`, the code in `BAMBU_ACCESS_CODES`.
 
 | It hears | It does |
 |---|---|
-| `dispatch` with a job, its units and an artifact `{ url, sha256 }` | Fetches the file from the site's asset server and checks its hash, then answers `accepted` and publishes `job queued`. A bad file answers `failed`; a missing field answers `refused` |
-| `pause`, `resume` | Holds the running print under the warning `print-paused`, then carries on |
-| `stop` | Withdraws the running job under the warning `print-stopped` |
-| `print-speed`, `chamber-light` | Sets the speed or the light and answers with the new value |
-| `cancel`, `snapshot` | Withdraws an open job; publishes its snapshot |
+| FTPS `STOR cache/<name>` | Keeps the file's name, size and sha256 on its card; `DELE` forgets it |
+| `pushing.pushall` | A full `push_status` report |
+| `print.project_file` naming a file on its card | Acks under the request's `sequence_id`, names the job (`subtask_name`), heats and levels (`stg_cur` 2, 1, 7), lays eight layers and reports `FINISH`. Busy, it refuses with `err_code` 84033544; a file not on its card is refused |
+| `print.pause`, `print.resume`, `print.stop` | `PAUSE`; `RUNNING` with `print_error` cleared; `FAILED` |
+| `print.print_speed`, `system.ledctrl` | Acks, as a P1S does |
 
-A print runs `PRINT_SECONDS`, reporting `progress` at 25, 50 and 75 percent, then `arrived`. Each printer's spool lasts `SPOOL_PRINTS` prints; the print after the last one stops at half way with the alarm `filament-out`, the job is withdrawn, and the spool is reloaded a cycle later. The printers start one print apart into their spools, so they run out one at a time.
+A print runs `PRINT_SECONDS`. Each printer's spool lasts `SPOOL_PRINTS` prints; the print after the last one pauses at half way with `print_error` 134184977 (`07FF-8011`), and a resume reloads the spool. Between changes it sends only the fields that changed, and its temperatures every 30 seconds, as a P1S keeps reporting.
 
 ```mermaid
 sequenceDiagram
-  participant S as Site (printerTwin via gateway)
-  participant P as Mock printer
-  participant A as Asset server
-  S->>P: cmd dispatch {jobId, units, artifact}
-  P->>A: GET frame file
-  P->>P: check sha256
-  P-->>S: job queued
-  P-->>S: cmd/reply accepted
-  P-->>S: job started
-  P-->>S: job progress 25, 50, 75
-  P-->>S: job arrived
-  P-->>S: snapshot (retained)
+  participant S as Site (printerTwin, gateway)
+  participant P as Mock P1S
+  S->>P: FTPS STOR cache/A-1042-1.gcode.3mf
+  P-->>S: 226
+  S->>P: request print.project_file {sequence_id, url: file:///sdcard/cache/A-1042-1.gcode.3mf}
+  P-->>S: report ack {sequence_id, result: success}
+  P-->>S: report push_status subtask_name, RUNNING, stg_cur 2 1 7
+  P-->>S: report push_status mc_percent, layer_num
+  P-->>S: report push_status FINISH
+  S->>P: FTPS DELE cache/A-1042-1.gcode.3mf (after the harvest)
 ```
 
 ## Gantry
@@ -133,7 +131,7 @@ Each of these makes one thing go wrong once, so every exception path of the site
 | `CONVEYOR_SECONDS` | `6` | How long a plate rides between machines; the floor takes about ten minutes |
 | `STATION_CAPACITY` | `2` | Plates each station works at once (1 by default) |
 | `SPOOL_PRINTS` | `8` | Prints per spool before `filament-out`; `0` is an endless spool |
-| `PRINTER_ALARMS` | `p1s-02:nozzle-clog@40` | That printer stops its first print at 40 percent with that alarm |
+| `PRINTER_ALARMS` | `p1s-02:0300-8008@40` | That printer pauses its first print at 40 percent with that `print_error` (or `filament-out`) |
 | `GANTRY_REFUSES` | `1` | The gantry refuses that many moves before it takes one |
 | `GANTRY_EMPTY_BEDS` | `1` | That many pickups fail with `no-part-on-bed` |
 | `STATION_FAILS` | `inspect-01:A-1044` | That station fails that order's plate once |

@@ -1,201 +1,233 @@
-import { createHash } from 'node:crypto';
+import type { Server } from 'node:net';
 
-import { Machines, type FleetDef, type MachineDef, type MachineLink } from '@hotmeshio/long-tail';
+import { Machines, type FleetDef, type MachineDef, type MachineIdent, type MachineLink } from '@hotmeshio/long-tail';
 
 import { log } from '../../src/lib/logger';
-import { LIGHT_MODE, LOG_EVENTS, PRINT_PAUSED, PRINT_SPEED, PRINT_STOPPED, PRINTER_OP, type PrintSpeed } from '../../src/modules/constants';
-import { JOB_STATUS, MockMachine, sleep, type MachineJob, type MachineSettings, type Reply } from './machine';
+import { BAMBU_CHANNEL, PRINTER_COMMAND, PRINT_STATE } from '../../src/fleets/printers/bambu';
+import { LOG_EVENTS } from '../../src/modules/constants';
+import { fullReport } from './full-report';
+import { serveCard, type CardTls, type StoredFile } from './printer-card';
 
-const { JOB_EVENT, LEVEL, OP, REPLY_STATUS, TRANSFER_FAILURE } = Machines;
+const { QOS } = Machines;
 
-const ARTIFACT_TIMEOUT_MS = 5_000;
-const PROGRESS_STEPS = 4;
 export const FILAMENT_OUT = 'filament-out';
+/** `print_error` for the external spool running out (07FF-8011). */
+export const RUNOUT = 134184977;
+/** `err_code` for a print the printer refuses while busy. */
+const BUSY_CODE = 84033544;
+const BUSY_STATES: readonly string[] = [PRINT_STATE.PREPARE, PRINT_STATE.RUNNING, PRINT_STATE.PAUSE];
+/** `stg_cur` before the first layer: heatbed preheating, auto bed leveling, heating hotend. */
+const PREP_STAGES = [2, 1, 7];
+const IDLE_STAGE = 255;
+const LAYERS = 8;
 const RUNOUT_PERCENT = 50;
+const ACK_OK = { reason: 'success', result: 'success' };
+/** A P1S keeps reporting its temperatures; the mock sends them this often when nothing else changed. */
+const HEARTBEAT_MS = 30_000;
 
-/** The alarm a printer raises partway through its first job. */
+/** The error a printer raises partway through its first print: `filament-out`, or a code such as `0300-8008`. */
 export interface PrinterAlarm { code: string; percent: number }
 
-export interface PrinterSettings extends MachineSettings {
+export interface PrinterSettings {
+  topicRoot: string;
+  /** How long one print takes, preparation included. */
+  cycleMs: number;
   alarm?: PrinterAlarm;
-  /** Prints one spool lasts. The print after the last one runs out partway, then the spool is reloaded. Unset, the spool never ends. */
+  /** Prints one spool lasts; the print after the last runs out partway. Unset, the spool never ends. */
   spoolPrints?: number;
-  /** Prints left on the spool the printer starts with. Defaults to a full spool. */
   spoolLeft?: number;
+  /** The printer's SD card over FTPS. */
+  card: { port: number; code: string; tls: CardTls };
+  /** Temperatures on a timer; tests turn it off. */
+  heartbeats?: boolean;
+}
+
+/** A `print_error` from its written form: `07FF-8011` → 134184977. */
+export function printErrorOf(code: string): number {
+  if (code === FILAMENT_OUT) return RUNOUT;
+  const hex = code.replace('-', '');
+  if (!/^[0-9A-Fa-f]{8}$/.test(hex)) throw new Error(`a printer alarm is filament-out or a code such as 0300-8008, got "${code}"`);
+  return parseInt(hex, 16);
 }
 
 /**
- * A printer that speaks the machine protocol and prints nothing: it takes a
- * dispatched job, checks the file it was pointed at, reports progress, and
- * reports each unit arrived when the job is done. Set to alarm, it stops its
- * first job partway, gives the job up, and clears the alarm a cycle later.
- * Given a spool, it runs out of filament the same way each time the spool ends.
- * It takes the commands a P1S takes: pause, resume and stop for the running
- * print, the print speed and the chamber light.
+ * A Bambu P1S, as the site meets it through the bridge: its reports on
+ * `.../report`, its requests on `.../request`, and the bridge's `.../bridge`
+ * (1 or 0) for whether it is reachable. Its SD card takes files over FTPS. A
+ * print request names a file on the card; the printer acks it, names the job,
+ * heats and levels (`stg_cur`), lays its layers, and finishes. Between full
+ * reports it sends only what changed. An error pauses the print until it is
+ * resumed or stopped. After long-tail-mqtt-printer (src/sim/printer.ts).
  */
-export class MockPrinter extends MockMachine {
+export class MockPrinter {
+  readonly ident: MachineIdent;
+  readonly card = new Map<string, StoredFile>();
+  private report: Record<string, any> = { gcode_state: PRINT_STATE.IDLE, stg_cur: IDLE_STAGE, mc_percent: 0, mc_remaining_time: 0, layer_num: 0, total_layer_num: LAYERS, subtask_name: '', gcode_file: '', print_error: 0, nozzle_temper: 24, nozzle_target_temper: 0, bed_temper: 22, bed_target_temper: 0 };
+  private seq = 1_000;
+  private timer?: NodeJS.Timeout;
   private alarmed = false;
   private spoolLeft: number | undefined;
-  private hold: { released: Promise<void>; release: () => void } | null = null;
-  private speed: PrintSpeed = PRINT_SPEED.STANDARD;
-  private light: string = LIGHT_MODE.ON;
+  private server?: Server;
+  private work: Promise<void> = Promise.resolve();
+  private beat?: NodeJS.Timeout;
 
-  constructor(def: MachineDef, fleet: FleetDef, link: MachineLink, protected readonly settings: PrinterSettings) {
-    super(def, fleet, link, settings, {
-      online: LOG_EVENTS.PRINTER_ONLINE,
-      queued: LOG_EVENTS.PRINTER_JOB_QUEUED,
-      done: LOG_EVENTS.PRINTER_JOB_DONE,
-      failed: LOG_EVENTS.PRINTER_JOB_FAILED,
-    });
+  constructor(private readonly def: MachineDef, fleet: FleetDef, private readonly link: MachineLink, private readonly settings: PrinterSettings) {
+    this.ident = Machines.identOf(fleet, def.machineId);
     this.spoolLeft = settings.spoolLeft ?? settings.spoolPrints;
   }
 
-  protected async dispatch(args: Record<string, any>): Promise<Reply> {
-    const { jobId, orderRef, recipe, units, artifact } = args;
-    if (!jobId || !recipe?.id || !Array.isArray(units) || !units.length) {
-      return { status: REPLY_STATUS.REFUSED, reason: 'missing jobId, recipe or units' };
+  get machineId(): string {
+    return this.def.machineId;
+  }
+
+  get state(): Record<string, any> {
+    return { ...this.report };
+  }
+
+  /** The port the SD card is served on. */
+  get cardPort(): number {
+    const address = this.server?.address();
+    return typeof address === 'object' && address ? address.port : this.settings.card.port;
+  }
+
+  async start(): Promise<void> {
+    // 1. The SD card over FTPS
+    this.server = await serveCard(this.settings.card.port, this.settings.card.tls, this.settings.card.code, this.card);
+
+    // 2. The bridge's state, with its will, then the printer's requests
+    const will = { topic: this.topic(BAMBU_CHANNEL.BRIDGE), payload: '0', retain: true };
+    await this.link.connect({ clientId: Machines.clientIdOf(this.ident), will, onRestored: () => void this.publishBridge() });
+    await this.link.subscribe(this.topic(BAMBU_CHANNEL.REQUEST), (msg) => this.enqueue(String(msg.payload)));
+    await this.publishBridge();
+    if (this.settings.heartbeats) this.beat = setInterval(() => void this.change({ nozzle_temper: this.report.nozzle_temper ?? 24, bed_temper: this.report.bed_temper ?? 22 }), HEARTBEAT_MS);
+    log(LOG_EVENTS.PRINTER_ONLINE, { machineId: this.machineId, ftpsPort: this.settings.card.port });
+  }
+
+  async stop(): Promise<void> {
+    if (this.timer) clearInterval(this.timer);
+    if (this.beat) clearInterval(this.beat);
+    this.server?.close();
+    if (!this.link.connected) return;
+    await this.link.publish(this.topic(BAMBU_CHANNEL.BRIDGE), '0', { qos: QOS.RELIABLE, retain: true });
+    await this.link.disconnect(true);
+  }
+
+  /** Resolves when every request received so far is handled. */
+  async idle(): Promise<void> {
+    await this.work;
+  }
+
+  private enqueue(raw: string): void {
+    this.work = this.work.then(() => this.receive(JSON.parse(raw))).catch((err) => {
+      log(LOG_EVENTS.PRINTER_JOB_FAILED, { machineId: this.machineId, reason: err instanceof Error ? err.message : String(err) });
+    });
+  }
+
+  private async receive(req: Record<string, any>): Promise<void> {
+    if (req.pushing?.command === PRINTER_COMMAND.PUSH_ALL) {
+      return this.send(fullReport({ ...this.report, sequence_id: String(this.seq++) }));
     }
-    if (this.jobs.has(jobId)) return { status: REPLY_STATUS.ACCEPTED, reason: 'job already queued' };
-    if (!artifact?.url || !artifact?.sha256) return { status: REPLY_STATUS.REFUSED, reason: 'missing artifact' };
-    const problem = await this.checkArtifact(artifact);
-    if (problem) {
-      log(LOG_EVENTS.PRINTER_JOB_FAILED, { jobId, reason: problem });
-      return { status: REPLY_STATUS.FAILED, reason: problem };
+    if (req.system?.command === PRINTER_COMMAND.LED_CONTROL) {
+      return this.send({ system: { sequence_id: req.system.sequence_id, command: PRINTER_COMMAND.LED_CONTROL, led_node: req.system.led_node, led_mode: req.system.led_mode, ...ACK_OK } });
     }
-    const job: MachineJob = { jobId, orderRef, recipe, units, from: args.from ?? null, status: JOB_STATUS.QUEUED };
-    this.jobs.set(jobId, job);
-    await this.publishUnits(job, JOB_EVENT.QUEUED);
-    await this.publishSnapshot();
-    log(LOG_EVENTS.PRINTER_JOB_QUEUED, { jobId, units: units.length });
-    this.schedule(job, () => this.print(job));
-    return { status: REPLY_STATUS.ACCEPTED, reason: `queued ${jobId}` };
-  }
-
-  protected command(op: string, args: Record<string, any>): Promise<Reply> | null {
-    switch (op) {
-      case OP.PAUSE: return this.pause();
-      case OP.RESUME: return this.resume();
-      case OP.STOP: return this.stopPrint();
-      case PRINTER_OP.PRINT_SPEED: return this.setSpeed(args.level);
-      case PRINTER_OP.CHAMBER_LIGHT: return this.setLight(args.mode);
-      default: return null;
-    }
-  }
-
-  private running(): MachineJob | undefined {
-    return this.openJobs().find((job) => job.status === JOB_STATUS.RUNNING);
-  }
-
-  /** Hold the running print at its next step, under a warning that lasts as long as the pause. */
-  private async pause(): Promise<Reply> {
-    const job = this.running();
-    if (!job) return { status: REPLY_STATUS.REFUSED, reason: 'no print running' };
-    if (this.hold) return { status: REPLY_STATUS.ACCEPTED, reason: `${job.jobId} already paused` };
-    let release = () => {};
-    const released = new Promise<void>((resolve) => { release = resolve; });
-    this.hold = { released, release };
-    await this.raiseAlarm(PRINT_PAUSED, PRINT_PAUSED, LEVEL.WARNING, `${job.jobId} paused`);
-    return { status: REPLY_STATUS.ACCEPTED, reason: `paused ${job.jobId}` };
-  }
-
-  private async resume(): Promise<Reply> {
-    const job = this.running();
-    if (!job || !this.hold) return { status: REPLY_STATUS.REFUSED, reason: 'no paused print' };
-    await this.letGo();
-    return { status: REPLY_STATUS.ACCEPTED, reason: `resumed ${job.jobId}` };
-  }
-
-  /** End the running print: the job is given up under a warning, and the printer waits to be serviced. */
-  private async stopPrint(): Promise<Reply> {
-    const job = this.running();
-    if (!job) return { status: REPLY_STATUS.REFUSED, reason: 'no print running' };
-    this.jobs.delete(job.jobId);
-    await this.letGo();
-    return {
-      status: REPLY_STATUS.ACCEPTED,
-      reason: `stopped ${job.jobId}`,
-      after: async () => this.schedule(job, () => this.giveUp(job, PRINT_STOPPED, LEVEL.WARNING)),
-    };
-  }
-
-  private async letGo(): Promise<void> {
-    if (!this.hold) return;
-    this.hold.release();
-    this.hold = null;
-    await this.clearAlarm(PRINT_PAUSED);
-  }
-
-  private async setSpeed(level: unknown): Promise<Reply> {
-    const speeds: readonly unknown[] = Object.values(PRINT_SPEED);
-    if (!speeds.includes(level)) return { status: REPLY_STATUS.REFUSED, reason: `unknown speed ${String(level)}` };
-    this.speed = level as PrintSpeed;
-    return { status: REPLY_STATUS.ACCEPTED, reason: `speed ${this.speed}`, data: { level: this.speed } };
-  }
-
-  private async setLight(mode: unknown): Promise<Reply> {
-    if (mode !== LIGHT_MODE.ON && mode !== LIGHT_MODE.OFF) return { status: REPLY_STATUS.REFUSED, reason: `unknown light mode ${String(mode)}` };
-    this.light = mode;
-    return { status: REPLY_STATUS.ACCEPTED, reason: `chamber light ${mode}`, data: { mode } };
-  }
-
-  /** The file is fetched and hashed before the job is accepted. Returns what is wrong with it, or null. */
-  private async checkArtifact(artifact: { url: string; sha256: string }): Promise<string | null> {
-    try {
-      const response = await fetch(artifact.url, { signal: AbortSignal.timeout(ARTIFACT_TIMEOUT_MS) });
-      if (!response.ok) return `artifact fetch ${response.status}`;
-      const sha256 = createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex');
-      return sha256 === artifact.sha256 ? null : 'artifact checksum mismatch';
-    } catch (err) {
-      return `artifact fetch failed: ${err instanceof Error ? err.message : String(err)}`;
+    const p = req.print;
+    if (!p) return;
+    switch (p.command) {
+      case PRINTER_COMMAND.PROJECT_FILE: return this.startPrint(p);
+      case PRINTER_COMMAND.PAUSE:
+        await this.ack(p);
+        return this.change({ gcode_state: PRINT_STATE.PAUSE });
+      case PRINTER_COMMAND.RESUME:
+        await this.ack(p);
+        if (this.report.print_error === RUNOUT) this.spoolLeft = this.settings.spoolPrints;
+        return this.change({ gcode_state: PRINT_STATE.RUNNING, print_error: 0 });
+      case PRINTER_COMMAND.STOP:
+        await this.ack(p);
+        if (this.timer) clearInterval(this.timer);
+        log(LOG_EVENTS.PRINTER_JOB_FAILED, { machineId: this.machineId, job: this.report.subtask_name, reason: 'stopped' });
+        return this.change({ gcode_state: PRINT_STATE.FAILED, stg_cur: IDLE_STAGE, print_error: 0 });
+      case PRINTER_COMMAND.PRINT_SPEED:
+        await this.ack(p);
+        return this.change({ spd_lvl: Number(p.param) });
+      default:
+        return undefined;
     }
   }
 
-  private async print(job: MachineJob): Promise<void> {
-    if (!this.jobs.has(job.jobId)) return;
-    job.status = JOB_STATUS.RUNNING;
-    await this.publishUnits(job, JOB_EVENT.STARTED);
-    await this.publishSnapshot();
-    for (let step = 1; step <= PROGRESS_STEPS; step++) {
-      await sleep(this.settings.cycleMs / PROGRESS_STEPS);
-      await this.hold?.released;
-      if (!this.jobs.has(job.jobId)) return;
-      const percent = Math.round((step / PROGRESS_STEPS) * 100);
-      if (step < PROGRESS_STEPS) await this.publishUnits(job, JOB_EVENT.PROGRESS, { percent });
-      const code = this.stoppedBy(percent);
-      if (code) return this.giveUp(job, code);
-    }
-    job.status = JOB_STATUS.DONE;
-    if (this.faults(job)) {
-      await this.publishUnits(job, JOB_EVENT.TRANSFER_FAILED, { failure: TRANSFER_FAILURE.JAM });
-      await this.publishSnapshot();
-      log(LOG_EVENTS.PRINTER_JOB_FAILED, { jobId: job.jobId, reason: TRANSFER_FAILURE.JAM });
-      return;
-    }
-    this.cycles += job.units.length;
-    if (this.spoolLeft !== undefined) this.spoolLeft--;
-    await this.publishUnits(job, JOB_EVENT.ARRIVED, { peer: job.from });
-    await this.publishSnapshot();
-    log(LOG_EVENTS.PRINTER_JOB_DONE, { jobId: job.jobId, units: job.units.length });
+  private async startPrint(p: Record<string, any>): Promise<void> {
+    // 1. Busy, or the file is not on the card: refused
+    const refuse = (fields: Record<string, unknown>) => this.send({ print: { sequence_id: p.sequence_id, command: p.command, param: p.param, ...fields } });
+    if (BUSY_STATES.includes(this.report.gcode_state)) return refuse({ err_code: BUSY_CODE });
+    const name = String(p.url ?? '').split('/').pop() ?? '';
+    if (!this.card.has(name)) return refuse({ result: 'fail', reason: `${name} is not on the SD card` });
+
+    // 2. Accepted: the job is named first, while the state still shows the last job's end
+    await this.ack(p);
+    log(LOG_EVENTS.PRINTER_JOB_QUEUED, { machineId: this.machineId, job: p.subtask_name, file: name });
+    await this.change({ subtask_name: p.subtask_name, gcode_file: name });
+    const prep = PREP_STAGES.filter((stage) => stage !== 1 || p.bed_levelling !== false);
+    const tickMs = Math.max(20, Math.round(this.settings.cycleMs / (PREP_STAGES.length + LAYERS)));
+    const minutesLeft = (layers: number) => Math.ceil((layers * tickMs) / 60_000);
+    await this.change({ gcode_state: PRINT_STATE.RUNNING, stg_cur: prep.shift(), mc_percent: 0, mc_remaining_time: minutesLeft(LAYERS), layer_num: 0, total_layer_num: LAYERS, print_error: 0 });
+
+    // 3. Heat, level, then lay the layers; an error pauses the print where it strikes
+    let layer = 0;
+    if (this.timer) clearInterval(this.timer);
+    this.timer = setInterval(() => {
+      if (this.report.gcode_state !== PRINT_STATE.RUNNING) return;
+      if (prep.length) return void this.change({ stg_cur: prep.shift() });
+      const percent = Math.round(((layer + 1) / LAYERS) * 100);
+      const error = this.errorAt(percent);
+      if (error) return void this.raise(error);
+      layer += 1;
+      if (layer >= LAYERS) return void this.finish();
+      void this.change({ stg_cur: 0, mc_percent: percent, mc_remaining_time: minutesLeft(LAYERS - layer), layer_num: layer });
+    }, tickMs);
   }
 
-  /** The alarm that stops the print at this percent, or null. */
-  private stoppedBy(percent: number): string | null {
+  /** The error that strikes at this percent, or null: the configured alarm once, or the spool's end. */
+  private errorAt(percent: number): number | null {
     const { alarm } = this.settings;
     if (alarm && !this.alarmed && percent >= alarm.percent) {
       this.alarmed = true;
-      return alarm.code;
+      return printErrorOf(alarm.code);
     }
-    return this.spoolLeft === 0 && percent >= RUNOUT_PERCENT ? FILAMENT_OUT : null;
+    return this.spoolLeft === 0 && percent >= RUNOUT_PERCENT ? RUNOUT : null;
   }
 
-  private async giveUp(job: MachineJob, code: string, level: string = LEVEL.CRITICAL): Promise<void> {
-    this.jobs.delete(job.jobId);
-    await this.raiseAlarm(code, code, level, `${code} during ${job.jobId}`);
-    await this.publishUnits(job, JOB_EVENT.WITHDRAWN, { reason: code });
-    await this.publishSnapshot();
-    log(LOG_EVENTS.PRINTER_JOB_FAILED, { jobId: job.jobId, reason: code });
-    await sleep(this.settings.cycleMs);
-    if (code === FILAMENT_OUT) this.spoolLeft = this.settings.spoolPrints;
-    await this.clearAlarm(code);
+  private async raise(error: number): Promise<void> {
+    log(LOG_EVENTS.PRINTER_JOB_FAILED, { machineId: this.machineId, job: this.report.subtask_name, printError: error, state: PRINT_STATE.PAUSE });
+    await this.change({ gcode_state: PRINT_STATE.PAUSE, print_error: error });
+  }
+
+  private async finish(): Promise<void> {
+    if (this.timer) clearInterval(this.timer);
+    if (this.spoolLeft !== undefined) this.spoolLeft -= 1;
+    await this.change({ gcode_state: PRINT_STATE.FINISH, stg_cur: IDLE_STAGE, mc_percent: 100, mc_remaining_time: 0, layer_num: LAYERS });
+    log(LOG_EVENTS.PRINTER_JOB_DONE, { machineId: this.machineId, job: this.report.subtask_name });
+  }
+
+  private ack(p: Record<string, any>): Promise<void> {
+    return this.send({ print: { sequence_id: p.sequence_id, command: p.command, param: p.param ?? '', ...ACK_OK } });
+  }
+
+  /** A partial push_status: only the fields that changed. */
+  private change(fields: Record<string, unknown>): Promise<void> {
+    Object.assign(this.report, fields);
+    return this.send({ print: { ...fields, command: PRINTER_COMMAND.PUSH_STATUS, msg: 1, sequence_id: String(this.seq++) } });
+  }
+
+  /** The bridge carries a printer's reports at QoS 0. */
+  private async send(body: Record<string, unknown>): Promise<void> {
+    if (!this.link.connected) return;
+    await this.link.publish(this.topic(BAMBU_CHANNEL.REPORT), JSON.stringify(body), { qos: QOS.BEST_EFFORT, retain: false });
+  }
+
+  private publishBridge(): Promise<void> {
+    return this.link.publish(this.topic(BAMBU_CHANNEL.BRIDGE), '1', { qos: QOS.RELIABLE, retain: true });
+  }
+
+  private topic(channel: string): string {
+    return Machines.machineTopic(this.settings.topicRoot, this.ident, channel);
   }
 }

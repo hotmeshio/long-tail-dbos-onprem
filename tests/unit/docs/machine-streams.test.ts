@@ -5,16 +5,14 @@ import { Floor } from '../../../mock/floor';
 import { MockGantry } from '../../../mock/machines/gantry';
 import { FLEET, GANTRY_OP } from '../../../src/modules/constants';
 import { spyOnLog } from '../../helpers/log-spy';
-import { TOPIC_ROOT, dispatchArgs, makePrinterHarness, stubArtifact } from '../../helpers/printer-harness';
+import { TOPIC_ROOT, makePrinterHarness, projectFile } from '../../helpers/printer-harness';
 import { floorFleet, makeStationHarness, STATION_TOPIC_ROOT } from '../../helpers/station-harness';
 import { recordStream } from '../../helpers/stream-recorder';
 
 const STREAMS = '../../../docs/machine-streams';
-const { OP } = Machines;
 
 beforeEach(() => {
   spyOnLog();
-  stubArtifact();
 });
 
 afterEach(() => {
@@ -22,41 +20,50 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function printerStream(settings: Parameters<typeof makePrinterHarness>[0], jobs: string[]): Promise<string> {
+/** A mock P1S taking requests on its bridged topic, with its report stream recorded. */
+async function printerStream(settings: Parameters<typeof makePrinterHarness>[0], play: (rig: ReturnType<typeof makePrinterHarness>) => Promise<void>): Promise<string> {
   const rig = makePrinterHarness(settings);
   const stream = recordStream(rig.broker, TOPIC_ROOT, rig.fleet.siteId, rig.fleet.fleetId);
   await rig.printer.start();
-  for (const jobId of jobs) {
-    rig.send(OP.DISPATCH, dispatchArgs({ jobId }), `cmd-${jobId}`);
-    await rig.settle();
-  }
+  rig.stage();
+  await play(rig);
   await rig.printer.stop();
   return stream.json();
 }
 
+const resume = { print: { sequence_id: 'cmd-resume', command: 'resume', param: '' } };
+
 describe('the machine streams in docs/machine-streams', () => {
-  it('printer: comes online, prints one job, goes offline', async () => {
-    await expect(await printerStream({}, ['A-1042-print'])).toMatchFileSnapshot(`${STREAMS}/printer-print.json`);
+  it('printer: answers pushall, prints the file on its card, and finishes', async () => {
+    const json = await printerStream({}, async (rig) => {
+      rig.ask({ pushing: { sequence_id: 'cmd-snapshot', command: 'pushall' } });
+      await rig.settle();
+      rig.ask(projectFile());
+      await rig.until('FINISH');
+    });
+    await expect(json).toMatchFileSnapshot(`${STREAMS}/printer-print.json`);
   });
 
-  it('printer: runs out of filament partway through a job', async () => {
-    await expect(await printerStream({ spoolPrints: 1, spoolLeft: 0 }, ['A-1043-print'])).toMatchFileSnapshot(`${STREAMS}/printer-filament-out.json`);
+  it('printer: runs out of filament partway, pauses, and finishes once resumed', async () => {
+    const json = await printerStream({ spoolPrints: 1, spoolLeft: 0 }, async (rig) => {
+      rig.ask(projectFile());
+      await rig.until('PAUSE');
+      rig.ask(resume);
+      await rig.until('FINISH');
+    });
+    await expect(json).toMatchFileSnapshot(`${STREAMS}/printer-filament-out.json`);
   });
 
   it('printer: is paused, resumed, then stopped by hand', async () => {
-    const rig = makePrinterHarness({ cycleMs: 600 });
-    const stream = recordStream(rig.broker, TOPIC_ROOT, rig.fleet.siteId, rig.fleet.fleetId);
-    const beat = () => new Promise((done) => setTimeout(done, 15));
-    await rig.printer.start();
-    rig.send(OP.DISPATCH, dispatchArgs({ jobId: 'A-1044-print' }), 'cmd-A-1044-print');
-    await beat();
-    for (const op of [OP.PAUSE, OP.RESUME, OP.STOP]) {
-      rig.send(op, {}, `cmd-${op}`);
-      await beat();
-    }
-    await rig.settle();
-    await rig.printer.stop();
-    await expect(stream.json()).toMatchFileSnapshot(`${STREAMS}/printer-pause-stop.json`);
+    const json = await printerStream({ cycleMs: 600 }, async (rig) => {
+      rig.ask(projectFile());
+      await rig.settle(60);
+      for (const command of ['pause', 'resume', 'stop']) {
+        rig.ask({ print: { sequence_id: `cmd-${command}`, command, param: '' } });
+        await rig.settle(20);
+      }
+    });
+    await expect(json).toMatchFileSnapshot(`${STREAMS}/printer-pause-stop.json`);
   });
 
   it('gantry: swaps a printed plate for a blank one, then plates a bare bed', async () => {

@@ -6,7 +6,7 @@ Every fleet here speaks the generic line protocol (`line/v1/{site}/{fleet}/{seri
 
 | Fleet | Commands | Codec |
 |---|---|---|
-| [`printers/`](printers/) | [`commands.ts`](printers/commands.ts): the protocol's `pause`, `resume`, `stop`, plus `print-speed` and `chamber-light` | [`codec.ts`](printers/codec.ts): the generic wire with those commands |
+| [`printers/`](printers/) | [`commands.ts`](printers/commands.ts): `pause`, `resume`, `cancel`, plus `print-speed` and `chamber-light` | [`codec.ts`](printers/codec.ts): Bambu's own requests and reports ([`bambu/`](printers/bambu/), ported from long-tail-mqtt-printer), bridged from each printer's broker |
 | [`gantry/`](gantry/) | [`commands.ts`](gantry/commands.ts): `load-plate`, `unload-plate`, `swap-plate`, `comm-check` | [`codec.ts`](gantry/codec.ts): the generic wire with those commands |
 | [`stations/`](stations/) | [`commands.ts`](stations/commands.ts): `product_entry_call`, `process_job_create` | [`codec.ts`](stations/codec.ts): the generic wire, plus `routeReport` |
 
