@@ -34,7 +34,7 @@ The **Brokers** page on the dashboard lists each broker with its last pass and i
 2. **Stage.** The site downloads the files named `frame` and `prescription` through signed links into `WORK_DIR/<escalationId>/` and verifies each checksum.
 3. **Start.** The `makeGlasses` workflow starts with the cloud escalation id as its workflow id, so each order has one run.
 4. **Print.** The order posts a need in `printing` with its printer model, filament and frame file. The printing broker binds it to an idle printer. The printer's twin sends the job over MQTT, the printer fetches the frame file from the site's asset server, and the need resolves with the plate the frame is on.
-5. **Harvest and plate.** The printer's twin posts a need in `harvesting`. The gantry broker sends the gantry, which lifts the plate onto the conveyor and sets a blank one. A printer with a bare bed posts a need in `plating` the same way.
+5. **Harvest and plate.** The printer's twin posts a need in `harvesting`. The gantry broker sends the gantry, which lifts the plate onto the conveyor and sets a blank one in a single visit. A printer with a bare bed posts a need in `plating` the same way.
 6. **Edge, mount, inspect.** The order posts a need in `edging` that names its plate. When the plate reaches the edger, the station scans it and the `plateIn` workflow claims the need by plate serial and answers with the job. When the station reports the end of its work, `plateOut` resolves the need as that station. Mounting and inspecting run the same way.
 7. **Pack.** The boxed order opens a `package` escalation and the destination's `bin` escalation collects it. A packer scans the package, then the bin. A bin that closes while boxed orders for its destination still wait opens the next one for them.
 8. **Report.** The workflow resolves the cloud escalation by signal key (`production-<orderId>`) with a `ProductionOutcome`. While the cloud is out of reach it retries with capped backoff for as long as it takes.
@@ -49,6 +49,7 @@ The **Brokers** page on the dashboard lists each broker with its last pass and i
 | A station faults while holding a plate | Its twin ends the need as lost and the order prints again |
 | A printer raises an alarm or runs out of filament | Its twin moves to `print-servicing` with the alarm code; a person signs the machine back |
 | The gantry cannot move | Its twin moves to `gantry-servicing`; a person works the `harvesting` and `plating` needs meanwhile |
+| The gantry finds no part on the bed | The move fails with `code: no-part-on-bed`; the printer's `harvesting` need is posted again and the gantry's twin moves to `gantry-servicing` with that code |
 | A printer or the gantry drops off the network | Its twin moves to `offline`, holds its plate and takes no work; it returns to work by itself when the machine is seen again, and moves to servicing with `code: offline` after `MACHINE_OFFLINE_GRACE` (one hour) |
 | A twin's run fails | The site cancels the escalations that run left open and starts a new twin from the machine's definition, in the machine's first state; a machine whose twin fails again within five minutes waits for a person to provision it |
 | A plate reaches a station ahead of its order's need | `plateIn` asks again for twenty seconds, then answers the station |
@@ -102,7 +103,7 @@ The tutorial floor (`src/floor/tutorial-floor.ts`) is three printers in a row, a
 | `gantry` | `gantry-01` | `gantryTwin` |
 | `stations` | `edge-01`, `mount-01`, `inspect-01` | `stationTwin` |
 
-A fleet is declared when its first machine is provisioned, and its gateway is the bridge between the MQTT broker and Long Tail. The gantry and the stations each have a codec (`src/fleets/`) that names the commands and messages their line speaks.
+A fleet is declared when its first machine is provisioned, and its gateway is the bridge between the MQTT broker and Long Tail. Each fleet has a codec (`src/fleets/`) that names the commands its machines take and the messages they send; [docs/machines.md](docs/machines.md#commands-sent-by-hand) lists them.
 
 | Printer state | Ends when |
 |---|---|
@@ -137,7 +138,7 @@ With `SITE_FLOOR=tutorial`, the compose default, the site provisions the tutoria
 | NATS | localhost:4822 | `NATS_HOST_PORT` |
 | MQTT | localhost:1893 | `MQTT_HOST_PORT` |
 
-The compose file includes a mock floor that plays every machine over MQTT: a printer finishes a job in `PRINT_SECONDS`, the gantry a move in `GANTRY_SECONDS` and a station a job in `STATION_SECONDS`. Each printer's spool lasts `SPOOL_PRINTS` prints (8), then the printer raises `filament-out` and waits in `print-servicing`. Each of these raises trouble once: `PRINTER_ALARMS=p1s-02:nozzle-clog@40`, `GANTRY_REFUSES=1`, `STATION_FAILS=inspect-01:A-1044`, `STATION_PAUSES=mount-01:A-1043`, `STATION_FAULTS=edge-01:A-1045`.
+The compose file includes a mock floor that plays every machine over MQTT: a printer finishes a job in `PRINT_SECONDS`, the gantry a move in `GANTRY_SECONDS` and a station a job in `STATION_SECONDS`. Each printer's spool lasts `SPOOL_PRINTS` prints (8), then the printer raises `filament-out` and waits in `print-servicing`. Each of these raises trouble once: `PRINTER_ALARMS=p1s-02:nozzle-clog@40`, `GANTRY_REFUSES=1`, `GANTRY_EMPTY_BEDS=1`, `STATION_FAILS=inspect-01:A-1044`, `STATION_PAUSES=mount-01:A-1043`, `STATION_FAULTS=edge-01:A-1045`.
 
 To take orders from a cloud, start the cloud stack (`docker compose up -d --build` in `long-tail-temporal-cloud`), run `npm run site-key` there, and set `CLOUD_API_KEY` and `CLOUD_BOT_ID` in `.env` from its output. The site reaches the cloud at `http://host.docker.internal:3600`. With the cloud away the intake broker logs each pass and the floor runs seeded orders.
 
@@ -199,7 +200,7 @@ src/
   brokers/                 printing, gantry and intake: read the queues, ask a policy, bind
   policy/                  the decisions, as pure functions
   floor/tutorial-floor.ts  the machines the tutorial floor runs
-  fleets/                  the gantry's and the stations' codecs
+  fleets/                  each fleet's commands and codec: printers, gantry, stations
   services/                intake (claim, stage, start), the asset server, the story orders
   lib/                     typed clients for the cloud API and the site's own API
   workflows/               the order, the twins, plates in and out, provisioning, pack, report

@@ -79,9 +79,28 @@ export const WORKFLOW = {
   PLATE_OUT: 'plateOut',
 } as const;
 
-/** What the gantry is asked: take a printed frame's plate off a printer onto the conveyor, or set a blank plate on one. */
-export const GANTRY_OP = { UNLOAD_PLATE: 'unload-plate', LOAD_PLATE: 'load-plate' } as const;
+/**
+ * What the gantry is asked: take a printed frame's plate off a printer onto the
+ * conveyor, set a blank plate on one, do both in one visit, or say it is there.
+ */
+export const GANTRY_OP = { UNLOAD_PLATE: 'unload-plate', LOAD_PLATE: 'load-plate', SWAP_PLATE: 'swap-plate', COMM_CHECK: 'comm-check' } as const;
+/** The report the gantry publishes at each milestone of a move. */
+export const GANTRY_REPORT = 'processing_event_occurred';
+/** The report the gantry publishes when it is free to take a move. */
+export const GANTRY_READY_REPORT = 'ready_for_work';
+/** Why a pickup failed, and why a move failed when the gantry gave no code. */
+export const GANTRY_FAIL = { NO_PART_ON_BED: 'no-part-on-bed', MOVE_FAILED: 'gantry-move-failed' } as const;
+export const GANTRY_EVENT = { PLATE_PICKED: 'PLATE_PICKED', PLATE_ON_CONVEYOR: 'PLATE_ON_CONVEYOR', BLANK_PLATE_PLACED: 'BLANK_PLATE_PLACED' } as const;
 export type GantryOp = typeof GANTRY_OP[keyof typeof GANTRY_OP];
+
+/** What a printer is asked beyond the line protocol's control ops. */
+export const PRINTER_OP = { PRINT_SPEED: 'print-speed', CHAMBER_LIGHT: 'chamber-light' } as const;
+export const PRINT_SPEED = { SILENT: 'silent', STANDARD: 'standard', SPORT: 'sport', LUDICROUS: 'ludicrous' } as const;
+export type PrintSpeed = typeof PRINT_SPEED[keyof typeof PRINT_SPEED];
+export const LIGHT_MODE = { ON: 'on', OFF: 'off' } as const;
+/** The alarm a printer holds while its print is paused, and why a stopped print was given up. */
+export const PRINT_PAUSED = 'print-paused';
+export const PRINT_STOPPED = 'print-stopped';
 
 /** The states a printer's twin watches it in. */
 export const PRINTER_STATE = {
@@ -278,7 +297,11 @@ export const STATION_MESSAGE = {
   PROCESS_END: 'process_end',
   PRODUCT_EXIT: 'product_exit',
 } as const;
-export const STATION_STATUS = { READ: 'READ', ACCEPTED: 'ACCEPTED', REJECTED: 'REJECTED', PASS: 'PASS', FAIL: 'FAIL' } as const;
+export const STATION_STATUS = { READ: 'READ', ACCEPTED: 'ACCEPTED', REJECTED: 'REJECTED', COMPLETED: 'COMPLETED', PASS: 'PASS', FAIL: 'FAIL' } as const;
+/** Why a plate left a station: passed on down the line, or taken off by hand. */
+export const DEPARTURE_REASON = { NORMAL_TRANSFER: 'NORMAL_TRANSFER', MANUAL_REMOVAL: 'MANUAL_REMOVAL' } as const;
+/** Why the site turns a scanned plate away. */
+export const NO_OPEN_NEED = 'no-open-need';
 export const ALARM_LEVEL = { PAUSED: 'warning', FATAL: 'critical' } as const;
 
 export const BROKER = { PRINTING: 'printing', GANTRY: 'gantry', INTAKE: 'intake' } as const;

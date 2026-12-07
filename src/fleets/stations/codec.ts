@@ -1,8 +1,9 @@
-import { Machines, type FleetDef } from '@hotmeshio/long-tail';
+import type { FleetDef } from '@hotmeshio/long-tail';
 
-import { STATION_MESSAGE, STATION_STATUS, WORKFLOW } from '../modules/constants';
+import { STATION_MESSAGE, STATION_STATUS, WORKFLOW } from '../../modules/constants';
+import { commandCodec, type LineCodec } from '../command-codec';
+import { STATION_COMMANDS } from './commands';
 
-type LineCodec = ReturnType<typeof Machines.genericCodec>;
 type Inspection = ReturnType<LineCodec['decode']>[number];
 
 const REPORT = 'report';
@@ -16,7 +17,7 @@ export function routeReport(inspection: Inspection): Inspection {
   if (parsed.key === STATION_MESSAGE.ENTRY_SCAN) {
     return { ...inspection, answer: { op: STATION_MESSAGE.JOB_CREATE, ref, workflow: { type: WORKFLOW.PLATE_IN } } };
   }
-  const refused = parsed.key === STATION_MESSAGE.JOB_CREATE_ACK && body.status === STATION_STATUS.REJECTED;
+  const refused = parsed.key === STATION_MESSAGE.JOB_CREATE_ACK && body.result === STATION_STATUS.REJECTED;
   if (parsed.key === STATION_MESSAGE.PROCESS_END || refused) {
     return { ...inspection, notice: { ref, kind: parsed.key, workflow: { type: WORKFLOW.PLATE_OUT } } };
   }
@@ -30,7 +31,7 @@ export function routeReport(inspection: Inspection): Inspection {
  */
 export function stationCodec(root: string): (fleet: FleetDef) => LineCodec {
   return (fleet) => {
-    const base = Machines.genericCodec({ root, line: fleet, rowOps: [{ op: STATION_MESSAGE.JOB_CREATE }, { op: STATION_MESSAGE.ENTRY_CALL }] });
+    const base = commandCodec(root, fleet, STATION_COMMANDS);
     const codec: LineCodec = Object.create(base);
     codec.decode = (topic, payload, retained) => base.decode(topic, payload, retained).map(routeReport);
     return codec;

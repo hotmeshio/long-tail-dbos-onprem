@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Machines, type FleetDef, type MachineDef, type MachineLink } from '@hotmeshio/long-tail';
 
 import { log } from '../src/lib/logger';
-import { ALARM_LEVEL, LOG_EVENTS, STATION_MESSAGE, STATION_STATUS } from '../src/modules/constants';
+import { ALARM_LEVEL, DEPARTURE_REASON, LOG_EVENTS, STATION_MESSAGE, STATION_STATUS } from '../src/modules/constants';
 import type { Floor } from './floor';
 import { MockMachine, sleep, type MachineSettings, type Reply } from './machine';
 
@@ -25,7 +25,7 @@ interface Visit { ref: string; carrierId: string }
 /**
  * A conveyor station that asks before it works. It scans each plate that
  * arrives and reports the scan; the answer to that report names the job. An
- * accepted plate is processed and passed on; a rejected one leaves the
+ * accepted plate is processed and passed on; a rejected one is taken off the
  * conveyor. A plate whose job failed or faulted stays, and is scanned again.
  * A plate the site calls for is set down at the station's entry.
  */
@@ -80,14 +80,18 @@ export class MockStation extends MockMachine {
   private async run(visit: Visit, args: Record<string, any>): Promise<void> {
     // 1. Acknowledge the answer; a rejected plate leaves the conveyor
     const tag = { ref: visit.ref, carrier_id: visit.carrierId };
-    const status = args.status === STATION_STATUS.REJECTED ? STATION_STATUS.REJECTED : STATION_STATUS.ACCEPTED;
-    await this.publishReport(STATION_MESSAGE.JOB_CREATE_ACK, { ...tag, status });
-    if (status === STATION_STATUS.REJECTED) return;
+    const orderId: string = args.orderId ?? args.orderRef ?? args.units?.[0]?.unitId ?? visit.carrierId;
+    const job = { ...tag, process_job_id: args.process_job_id ?? `${orderId}-${this.def.process}` };
+    if (args.status === STATION_STATUS.REJECTED) {
+      await this.publishReport(STATION_MESSAGE.JOB_CREATE_ACK, { ...job, result: STATION_STATUS.REJECTED, reason_code: args.reason ?? null });
+      await this.publishReport(STATION_MESSAGE.PRODUCT_EXIT, { ...job, departure_reason: DEPARTURE_REASON.MANUAL_REMOVAL });
+      return;
+    }
+    await this.publishReport(STATION_MESSAGE.JOB_CREATE_ACK, { ...job, result: STATION_STATUS.ACCEPTED, reason_code: null });
 
     // 2. Work the job, pausing or faulting where told to
-    const orderId: string = args.orderId ?? args.orderRef ?? args.units?.[0]?.unitId ?? visit.carrierId;
     log(LOG_EVENTS.STATION_JOB_QUEUED, { machineId: this.machineId, orderId, carrierId: visit.carrierId });
-    await this.publishReport(STATION_MESSAGE.PROCESS_START, { ...tag, order_id: orderId });
+    await this.publishReport(STATION_MESSAGE.PROCESS_START, { ...job, order_id: orderId });
     if (this.once(STATION_ALARM.PAUSED, this.settings.pauseOrders, orderId)) await this.alarm(STATION_ALARM.PAUSED, ALARM_LEVEL.PAUSED, orderId);
     await sleep(this.settings.cycleMs);
     if (this.once(STATION_ALARM.FAULT, this.settings.faultOrders, orderId)) {
@@ -100,7 +104,8 @@ export class MockStation extends MockMachine {
     const failed = this.once(STATION_STATUS.FAIL, this.settings.failOrders, orderId);
     this.cycles += 1;
     await this.publishReport(STATION_MESSAGE.PROCESS_END, {
-      ...tag, order_id: orderId,
+      ...job, order_id: orderId,
+      execution_status: STATION_STATUS.COMPLETED,
       outcome: failed ? STATION_STATUS.FAIL : STATION_STATUS.PASS,
       fail_reason_code: failed ? this.def.rejectReason : null,
     });
@@ -110,7 +115,7 @@ export class MockStation extends MockMachine {
       await sleep(this.settings.cycleMs);
       return this.scan(visit.carrierId);
     }
-    await this.publishReport(STATION_MESSAGE.PRODUCT_EXIT, { ...tag, order_id: orderId });
+    await this.publishReport(STATION_MESSAGE.PRODUCT_EXIT, { ...job, order_id: orderId, departure_reason: DEPARTURE_REASON.NORMAL_TRANSFER });
     log(LOG_EVENTS.STATION_JOB_DONE, { machineId: this.machineId, orderId });
     this.floor.pass(visit.carrierId, this.def.process);
   }

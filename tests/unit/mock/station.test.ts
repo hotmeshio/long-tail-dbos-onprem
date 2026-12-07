@@ -2,7 +2,7 @@ import { Machines } from '@hotmeshio/long-tail';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { STATION_ALARM } from '../../../mock/station';
-import { STATION_MESSAGE, STATION_STATUS } from '../../../src/modules/constants';
+import { DEPARTURE_REASON, NO_OPEN_NEED, STATION_MESSAGE, STATION_STATUS } from '../../../src/modules/constants';
 import { spyOnLog } from '../../helpers/log-spy';
 import { jobAnswer, makeStationHarness, type StationHarness } from '../../helpers/station-harness';
 
@@ -12,6 +12,7 @@ const EDGE = 'edge-01';
 const MOUNT = 'mount-01';
 const INSPECT = 'inspect-01';
 const PLATE = 'PL-7';
+const JOB = 'A-1042-edging';
 
 let rig: StationHarness;
 
@@ -42,24 +43,32 @@ describe('MockStation', () => {
     const { ref } = rig.reports(EDGE, ENTRY_SCAN)[0];
     await rig.answer(EDGE);
     expect(rig.reported(EDGE)).toEqual([ENTRY_SCAN, JOB_CREATE_ACK, PROCESS_START, PROCESS_END, PRODUCT_EXIT]);
-    expect(rig.reports(EDGE, JOB_CREATE_ACK)).toEqual([{ ref, carrier_id: PLATE, status: STATION_STATUS.ACCEPTED }]);
-    expect(rig.reports(EDGE, PROCESS_END)).toEqual([{ ref, carrier_id: PLATE, order_id: 'A-1042', outcome: STATION_STATUS.PASS, fail_reason_code: null }]);
+    const job = { ref, carrier_id: PLATE, process_job_id: JOB };
+    expect(rig.reports(EDGE, JOB_CREATE_ACK)).toEqual([{ ...job, result: STATION_STATUS.ACCEPTED, reason_code: null }]);
+    expect(rig.reports(EDGE, PROCESS_START)).toEqual([{ ...job, order_id: 'A-1042' }]);
+    expect(rig.reports(EDGE, PROCESS_END)).toEqual([{
+      ...job, order_id: 'A-1042', execution_status: STATION_STATUS.COMPLETED, outcome: STATION_STATUS.PASS, fail_reason_code: null,
+    }]);
+    expect(rig.reports(EDGE, PRODUCT_EXIT)).toEqual([{ ...job, order_id: 'A-1042', departure_reason: DEPARTURE_REASON.NORMAL_TRANSFER }]);
     expect(rig.replies(EDGE)).toEqual([]);
     expect(rig.reports(MOUNT, ENTRY_SCAN)).toEqual([expect.objectContaining({ carrier_id: PLATE })]);
     expect(rig.retained(EDGE, CHANNEL.SNAPSHOT)).toMatchObject({ cycles: 1 });
   });
 
-  it('carries a plate down the whole line', async () => {
+  it('carries a plate down the whole line, and reports a job under the id it was sent', async () => {
     await open();
-    for (const machineId of [EDGE, MOUNT, INSPECT]) await rig.answer(machineId);
+    for (const machineId of [EDGE, MOUNT]) await rig.answer(machineId);
+    await rig.answer(INSPECT, { process_job_id: 'pj-090312' });
+    expect(rig.reports(INSPECT, PROCESS_END)[0]).toMatchObject({ process_job_id: 'pj-090312' });
     expect(rig.reported(INSPECT)).toEqual([ENTRY_SCAN, JOB_CREATE_ACK, PROCESS_START, PROCESS_END, PRODUCT_EXIT]);
   });
 
-  it('acknowledges a rejected plate and passes nothing on', async () => {
+  it('acknowledges a rejected plate with the reason, reports it taken off, and passes nothing on', async () => {
     await open();
-    await rig.answer(EDGE, { status: STATION_STATUS.REJECTED });
-    expect(rig.reported(EDGE)).toEqual([ENTRY_SCAN, JOB_CREATE_ACK]);
-    expect(rig.reports(EDGE, JOB_CREATE_ACK)[0]).toMatchObject({ status: STATION_STATUS.REJECTED });
+    await rig.answer(EDGE, { status: STATION_STATUS.REJECTED, reason: NO_OPEN_NEED });
+    expect(rig.reported(EDGE)).toEqual([ENTRY_SCAN, JOB_CREATE_ACK, PRODUCT_EXIT]);
+    expect(rig.reports(EDGE, JOB_CREATE_ACK)[0]).toMatchObject({ result: STATION_STATUS.REJECTED, reason_code: NO_OPEN_NEED });
+    expect(rig.reports(EDGE, PRODUCT_EXIT)[0]).toMatchObject({ carrier_id: PLATE, departure_reason: DEPARTURE_REASON.MANUAL_REMOVAL });
     expect(rig.reports(MOUNT, ENTRY_SCAN)).toEqual([]);
   });
 

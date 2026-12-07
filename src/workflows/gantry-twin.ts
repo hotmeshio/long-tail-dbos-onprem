@@ -4,7 +4,7 @@ import { conditional } from '@hotmeshio/long-tail-dbos';
 
 import * as needActivities from '../activities/needs';
 import { proxySteps } from '../lib/durable';
-import { GANTRY_OP, GANTRY_STATE, OFFLINE_CODE, OUTCOME, ROLE, ROW_TYPE, STOP_KIND, WORKFLOW, twinWorkflowId } from '../modules/constants';
+import { GANTRY_FAIL, GANTRY_OP, GANTRY_STATE, OFFLINE_CODE, OUTCOME, ROLE, ROW_TYPE, STOP_KIND, WORKFLOW, twinWorkflowId } from '../modules/constants';
 import { nextGantryState, type GantryState, type GantryStopJob, type GantryTwinState, type GantryWake } from './gantry-states';
 import { registerTwin } from './twin-restart';
 import { ALARM, ALARM_ITEM, OFFLINE, PRESENCE_ITEM, RECONNECT, wakeKind, type WatchWake } from './twin-watch';
@@ -86,7 +86,7 @@ async function awaitReconnect(key: string, input: GantryTwinInput, twin: GantryT
   return { kind: 'again' };
 }
 
-/** One command to the gantry. The reply is null when the move did not complete. */
+/** One command to the gantry, and its last reply. Null when none came in time. */
 async function move(key: string, input: GantryTwinInput, op: string, args: Record<string, unknown>, orderId: string | null): Promise<Machines.CommandResolution | null> {
   const row = Machines.commandRow(targetOf(input), op, args);
   const reply = await conditional<Machines.CommandResolution>(key, {
@@ -96,33 +96,32 @@ async function move(key: string, input: GantryTwinInput, op: string, args: Recor
     signalKey: key,
     timeout: input.moveTimeout,
   });
-  const completed = reply && reply.accepted !== false && reply.status === Machines.COMMAND_STATUS.COMPLETED;
-  return completed ? reply : null;
+  return reply || null;
 }
 
-/** Take the finished plate off the printer, leave a blank one, and resolve the printer's need as the gantry. */
+/**
+ * One visit to the printer, then its need resolves as the gantry. A harvest is
+ * one swap: the finished plate comes off and, when the stop asks for a reload,
+ * a blank one goes on. A bare bed gets a load alone.
+ */
 async function awaitMoves(key: string, input: GantryTwinInput, twin: GantryTwinState): Promise<GantryWake> {
   const stop = twin.stop;
   if (!stop) return { kind: 'moved', ok: false };
-  const printer = stop.serialNumber;
-  let moved = 0;
-  let failed = false;
-  let loaded: string | null = null;
+  const at = { printer: stop.serialNumber, position: stop.position };
+  const harvest = stop.kind === STOP_KIND.HARVEST;
+  const reply = harvest
+    ? await move(`${key}-swap`, input, GANTRY_OP.SWAP_PLATE, { ...at, plateSerial: stop.plateSerial, reload: stop.reload }, stop.orderId)
+    : await move(`${key}-load`, input, GANTRY_OP.LOAD_PLATE, at, null);
 
-  if (stop.kind === STOP_KIND.HARVEST) {
-    const unloaded = await move(`${key}-unload`, input, GANTRY_OP.UNLOAD_PLATE, { printer, position: stop.position, plateSerial: stop.plateSerial }, stop.orderId);
-    if (unloaded) moved++; else failed = true;
-  }
-  if (!failed && (stop.reload || stop.kind === STOP_KIND.PLATE)) {
-    const reloaded = await move(`${key}-load`, input, GANTRY_OP.LOAD_PLATE, { printer, position: stop.position }, null);
-    const plateSerial = (reloaded?.data as { plateSerial?: string } | undefined)?.plateSerial;
-    if (reloaded && plateSerial) { moved++; loaded = plateSerial; } else failed = true;
-  }
+  const completed = Boolean(reply) && reply?.accepted !== false && reply?.status === Machines.COMMAND_STATUS.COMPLETED;
+  const loaded = (reply?.data as { plateSerial?: string } | undefined)?.plateSerial ?? null;
+  const ok = completed && (Boolean(loaded) || (harvest && !stop.reload));
+  const code = ok ? null : reply?.code ?? GANTRY_FAIL.MOVE_FAILED;
 
-  await resolveNeedAs(input.botExternalId, stop.needId, moved > 0
+  await resolveNeedAs(input.botExternalId, stop.needId, completed
     ? { outcome: OUTCOME.DONE, plateSerial: loaded, gantry: input.serialNumber }
-    : { outcome: OUTCOME.FAILED, code: 'gantry-move-failed', gantry: input.serialNumber });
-  return { kind: 'moved', ok: !failed };
+    : { outcome: OUTCOME.FAILED, code, gantry: input.serialNumber });
+  return { kind: 'moved', ok, code };
 }
 
 /** A person clears the gantry. */

@@ -20,8 +20,7 @@ import { FLEET, LOG_EVENTS, PLATFORM_ROLES } from './modules/constants';
 import { floorMachines, provisionFloor } from './services/provision-floor';
 import { retireStaleAccounts, retireStaleFleets, retireStaleRoles } from './services/retire-stale';
 import { startAssetServer } from './services/asset-server';
-import { gantryCodec } from './fleets/gantry-codec';
-import { stationCodec } from './fleets/station-codec';
+import { fleetCodecs } from './fleets';
 import { dbosRuns } from './services/intake';
 import { makeGlassesWorkflow } from './workflows';
 import { provisionMachineWorkflow } from './workflows/provision-machine';
@@ -57,10 +56,7 @@ async function main(): Promise<void> {
     search,
     workers,
     brokers,
-    machines: { fleets: [], codecs: {
-      [`${config.siteId}/${FLEET.STATIONS}`]: stationCodec(root),
-      [`${config.siteId}/${FLEET.GANTRY}`]: gantryCodec(root),
-    } },
+    machines: { fleets: [], codecs: fleetCodecs(config.siteId, root) },
     branding: { themes: [midnightTheme] },
   });
   configureLongTail(await workflowConnection());

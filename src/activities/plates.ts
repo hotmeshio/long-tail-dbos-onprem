@@ -1,7 +1,7 @@
 import { Machines, createClient, type LTClient } from '@hotmeshio/long-tail';
 
 import { workflowBotId } from '../config/workflow-bot';
-import { FLEET, OUTCOME, STATION_CLAIM_MINUTES, STATION_MESSAGE, STATION_STATUS } from '../modules/constants';
+import { FLEET, NO_OPEN_NEED, OUTCOME, STATION_CLAIM_MINUTES, STATION_MESSAGE, STATION_STATUS } from '../modules/constants';
 import type { StationMessage } from '../floor/plate-request';
 import { loadConfig } from '../modules/config';
 import { botExternalIdOf } from './fleet';
@@ -59,11 +59,12 @@ export async function admitPlate(message: StationMessage, refuse = true): Promis
     ? {
       status: STATION_STATUS.ACCEPTED,
       carrier_id: plateSerial,
-      job_id: `${need.metadata?.orderId}-${station.process}`,
+      process_job_id: `${need.metadata?.orderId}-${station.process}`,
+      process_type: station.process,
       orderId: need.metadata?.orderId,
       files: need.metadata?.jobFiles ?? [],
     }
-    : { status: STATION_STATUS.REJECTED, carrier_id: plateSerial, reason: 'no-open-need' };
+    : { status: STATION_STATUS.REJECTED, carrier_id: plateSerial, reason: NO_OPEN_NEED };
   if (!message.rowId) return need?.id ? { accepted: true, needId: need.id } : { accepted: false };
   const answered: Result = await lt.escalations.accumulate({ id: message.rowId, ...Machines.answerItem(answer, STATION_MESSAGE.JOB_CREATE) });
   if (answered.status >= 400) throw new Error(`answer station ${station.serialNumber}: ${answered.error ?? answered.status}`);

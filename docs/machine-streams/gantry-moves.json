@@ -43,6 +43,24 @@
     }
   },
   {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/gantry-01/report/ready_for_work",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "gantry",
+        "machine": "gantry-01"
+      },
+      "body": {
+        "ready": true,
+        "position": null
+      }
+    }
+  },
+  {
     "direction": "to machine",
     "topic": "line/v1/site-1/gantry/gantry-01/cmd",
     "payload": {
@@ -55,11 +73,13 @@
         "machine": "gantry-01"
       },
       "body": {
-        "cmdId": "cmd-unload",
-        "op": "unload-plate",
+        "cmdId": "cmd-swap",
+        "op": "swap-plate",
         "args": {
-          "printer": "p1s-01",
-          "plateSerial": "PL-0001"
+          "printer": "PRN-001",
+          "position": 1,
+          "plateSerial": "PL-004821",
+          "reload": true
         }
       }
     }
@@ -77,10 +97,70 @@
         "machine": "gantry-01"
       },
       "body": {
-        "cmdId": "cmd-unload",
+        "cmdId": "cmd-swap",
         "status": "accepted",
-        "reason": "unload-plate at p1s-01",
+        "reason": "swap-plate at PRN-001",
         "preparing": true
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/gantry-01/report/processing_event_occurred",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "gantry",
+        "machine": "gantry-01"
+      },
+      "body": {
+        "event_code": "PLATE_PICKED",
+        "event_sequence": 1,
+        "printer": "PRN-001",
+        "plateSerial": "PL-004821"
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/gantry-01/report/processing_event_occurred",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "gantry",
+        "machine": "gantry-01"
+      },
+      "body": {
+        "event_code": "PLATE_ON_CONVEYOR",
+        "event_sequence": 2,
+        "printer": "PRN-001",
+        "plateSerial": "PL-004821"
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/gantry-01/report/processing_event_occurred",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "gantry",
+        "machine": "gantry-01"
+      },
+      "body": {
+        "event_code": "BLANK_PLATE_PLACED",
+        "event_sequence": 3,
+        "printer": "PRN-001",
+        "plateSerial": "PL-004822"
       }
     }
   },
@@ -121,9 +201,30 @@
         "machine": "gantry-01"
       },
       "body": {
-        "cmdId": "cmd-unload",
+        "cmdId": "cmd-swap",
         "status": "completed",
-        "reason": "unload-plate PL-0001 at p1s-01 done"
+        "reason": "swap-plate PL-004821 at PRN-001 done",
+        "data": {
+          "plateSerial": "PL-004822"
+        }
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/gantry-01/report/ready_for_work",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "gantry",
+        "machine": "gantry-01"
+      },
+      "body": {
+        "ready": true,
+        "position": "PRN-001"
       }
     }
   },
@@ -143,7 +244,8 @@
         "cmdId": "cmd-load",
         "op": "load-plate",
         "args": {
-          "printer": "p1s-01"
+          "printer": "PRN-002",
+          "position": 2
         }
       }
     }
@@ -163,8 +265,28 @@
       "body": {
         "cmdId": "cmd-load",
         "status": "accepted",
-        "reason": "load-plate at p1s-01",
+        "reason": "load-plate at PRN-002",
         "preparing": true
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/gantry-01/report/processing_event_occurred",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "gantry",
+        "machine": "gantry-01"
+      },
+      "body": {
+        "event_code": "BLANK_PLATE_PLACED",
+        "event_sequence": 1,
+        "printer": "PRN-002",
+        "plateSerial": "PL-004822"
       }
     }
   },
@@ -207,10 +329,28 @@
       "body": {
         "cmdId": "cmd-load",
         "status": "completed",
-        "reason": "load-plate PL-0002 at p1s-01 done",
+        "reason": "load-plate PL-004822 at PRN-002 done",
         "data": {
-          "plateSerial": "PL-0002"
+          "plateSerial": "PL-004822"
         }
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/gantry-01/report/ready_for_work",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "gantry",
+        "machine": "gantry-01"
+      },
+      "body": {
+        "ready": true,
+        "position": "PRN-002"
       }
     }
   },

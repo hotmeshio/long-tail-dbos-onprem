@@ -30,7 +30,7 @@ export type GantryWake =
   | { kind: 'online' }
   | { kind: 'trouble'; code?: string | null }
   | { kind: 'bound'; stop: GantryStopJob }
-  | { kind: 'moved'; ok: boolean }
+  | { kind: 'moved'; ok: boolean; code?: string | null }
   | { kind: 'serviced' };
 
 /** The gantry's next state. Null ends the twin. */
@@ -53,7 +53,7 @@ export function nextGantryState(twin: GantryTwinState, wake: GantryWake): Gantry
         state: wake.ok ? GANTRY_STATE.WAITING : GANTRY_STATE.SERVICING,
         position: twin.stop?.position ?? twin.position,
         stop: null,
-        code: null,
+        code: wake.ok ? null : wake.code ?? null,
       };
     case 'serviced':
       return { ...twin, state: GANTRY_STATE.WAITING, stop: null, code: null };
