@@ -66,19 +66,18 @@ const accountBook = (listed: ListedAccount[]) => ({
 });
 
 describe('isStaleBot', () => {
-  it('keeps the bots of a declared fleet', () => {
-    expect(isStaleBot('machine-site-1-printers-PRN-003', FLOOR)).toBe(false);
+  it('keeps the account of a declared fleet', () => {
+    expect(isStaleBot('line-controller-site-1-printers', FLOOR)).toBe(false);
     expect(isStaleBot('line-controller-site-1-stations', FLOOR)).toBe(false);
   });
 
-  it('names the bots of a fleet the site no longer declares', () => {
-    expect(isStaleBot('machine-site-1-print-1-PRN-003', FLOOR)).toBe(true);
-    expect(isStaleBot('machine-site-1-finish-1-trim-02', FLOOR)).toBe(true);
+  it('names the account of a fleet the site no longer declares', () => {
+    expect(isStaleBot('line-controller-site-1-print-1', FLOOR)).toBe(true);
     expect(isStaleBot('line-controller-site-1-cell-1', FLOOR)).toBe(true);
   });
 
   it('keeps every other bot', () => {
-    for (const externalId of ['dbos-workflows', 'lt-system', 'mcp-service', 'broker-gantry', 'machine-site-2-print-1-PRN-001']) {
+    for (const externalId of ['dbos-workflows', 'lt-system', 'mcp-service', 'broker-gantry', 'line-controller-site-2-print-1']) {
       expect(isStaleBot(externalId, FLOOR)).toBe(false);
     }
   });
@@ -87,13 +86,13 @@ describe('isStaleBot', () => {
 describe('retireStaleAccounts', () => {
   it('removes the bots of retired fleets and keeps the rest', async () => {
     const registry = accountBook([
-      bot('machine-site-1-printers-PRN-001', ['printers']),
-      bot('machine-site-1-print-1-PRN-001', ['printer-fleet']),
+      bot('line-controller-site-1-printers', ['printers']),
+      bot('line-controller-site-1-print-1', ['printer-fleet']),
       bot('line-controller-site-1-line-1', ['mount-cell']),
       bot('broker-printing', ['printer-fleet']),
     ]);
     expect(await retireStaleAccounts(FLOOR, registry)).toEqual({
-      removed: ['machine-site-1-print-1-PRN-001', 'line-controller-site-1-line-1'],
+      removed: ['line-controller-site-1-print-1', 'line-controller-site-1-line-1'],
       released: [],
     });
     expect(registry.removeAccount).toHaveBeenCalledTimes(2);

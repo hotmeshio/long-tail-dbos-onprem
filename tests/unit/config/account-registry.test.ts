@@ -7,7 +7,7 @@ vi.mock('@hotmeshio/long-tail', () => ({ api: { users, botAccounts } }));
 import { accountRegistry } from '../../../src/config/account-registry';
 
 const PAGE = 100;
-const BOT = { id: 'b1', externalId: 'machine-site-1-print-1-PRN-001', bot: true, roles: ['printer-fleet'] };
+const BOT = { id: 'b1', externalId: 'line-controller-site-1-print-1', bot: true, roles: ['printer-fleet'] };
 const PERSON = { id: 'u1', externalId: 'fay-fitter', bot: false, roles: ['fitter'] };
 
 describe('accountRegistry', () => {

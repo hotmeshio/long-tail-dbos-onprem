@@ -30,7 +30,7 @@ export async function provisionMachine(input: MachineRequest | { data: MachineRe
 
   // 1. The machine joins its fleet
   const added = await addMachine(fleetId, machine);
-  const { siteId, machineId, serialNumber, botExternalId, attributes } = added;
+  const { siteId, machineId, serialNumber, fleetAccount, attributes } = added;
   const position = Number(attributes.position ?? 0);
 
   // 2. A running twin keeps the machine
@@ -38,7 +38,7 @@ export async function provisionMachine(input: MachineRequest | { data: MachineRe
   if (running) return { machineId, serialNumber, twin: workflowID, started: false };
 
   // 3. Its twin starts
-  const base = { siteId, fleetId, machineId, serialNumber, botExternalId, generation };
+  const base = { siteId, fleetId, machineId, serialNumber, fleetAccount, generation };
   if (fleetId === FLEET.PRINTERS) {
     await DBOS.startWorkflow(printerTwinWorkflow, { workflowID })({
       ...base,

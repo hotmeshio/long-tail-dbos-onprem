@@ -20,7 +20,7 @@ export interface GantryTwinInput {
   fleetId: string;
   machineId: string;
   serialNumber: string;
-  botExternalId: string;
+  fleetAccount: string;
   position: number;
   moveTimeout: string;
   generation?: number;
@@ -42,7 +42,7 @@ async function awaitStop(key: string, input: GantryTwinInput, twin: GantryTwinSt
       ...row.metadata,
       serialNumber: input.serialNumber,
       signalKey: key,
-      botExternalId: input.botExternalId,
+      fleetAccount: input.fleetAccount,
       position: twin.position,
     },
     signalKey: key,
@@ -118,7 +118,7 @@ async function awaitMoves(key: string, input: GantryTwinInput, twin: GantryTwinS
   const ok = completed && (Boolean(loaded) || (harvest && !stop.reload));
   const code = ok ? null : reply?.code ?? GANTRY_FAIL.MOVE_FAILED;
 
-  await resolveNeedAs(input.botExternalId, stop.needId, completed
+  await resolveNeedAs(input.fleetAccount, stop.needId, completed
     ? { outcome: OUTCOME.DONE, plateSerial: loaded, gantry: input.serialNumber }
     : { outcome: OUTCOME.FAILED, code, gantry: input.serialNumber });
   return { kind: 'moved', ok, code };

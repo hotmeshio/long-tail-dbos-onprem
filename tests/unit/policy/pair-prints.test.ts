@@ -17,7 +17,7 @@ const need = (id: string, overrides: Partial<PrintNeed> = {}): PrintNeed => ({
 
 const printer = (serialNumber: string, overrides: Partial<IdlePrinter> = {}): IdlePrinter => ({
   signalKey: `twin-${serialNumber}`,
-  botExternalId: `bot-${serialNumber}`,
+  fleetAccount: `bot-${serialNumber}`,
   serialNumber,
   printerModel: 'P1S',
   filament: 'PLA',

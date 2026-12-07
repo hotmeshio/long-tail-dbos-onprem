@@ -26,11 +26,11 @@ function clientFor(userId: string): LTClient {
   return client;
 }
 
-/** The client that acts as a machine: its bot when it has one, else the workflow bot. */
-async function machineClient(botExternalId: string): Promise<LTClient> {
-  const listed = ok<{ bots?: Bot[] } | Bot[]>('list bots', await api.botAccounts.listBots({ search: botExternalId, limit: PAGE }));
+/** The client that acts as a fleet: its account when it has one, else the workflow bot. */
+async function fleetClient(fleetAccount: string): Promise<LTClient> {
+  const listed = ok<{ bots?: Bot[] } | Bot[]>('list bots', await api.botAccounts.listBots({ search: fleetAccount, limit: PAGE }));
   const bots = Array.isArray(listed) ? listed : listed.bots ?? [];
-  const bot = bots.find((candidate) => candidate.external_id === botExternalId);
+  const bot = bots.find((candidate) => candidate.external_id === fleetAccount);
   return clientFor(bot?.id ?? await workflowBotId());
 }
 
@@ -39,9 +39,9 @@ export async function stamp(): Promise<string> {
   return new Date().toISOString();
 }
 
-/** Resolve a need as the machine that served it. False when the need had already ended. */
-export async function resolveNeedAs(botExternalId: string, needId: string, payload: Record<string, unknown>): Promise<boolean> {
-  const lt = await machineClient(botExternalId);
+/** Resolve a need as the fleet whose machine served it. False when the need had already ended. */
+export async function resolveNeedAs(fleetAccount: string, needId: string, payload: Record<string, unknown>): Promise<boolean> {
+  const lt = await fleetClient(fleetAccount);
   const result: Result = await lt.escalations.resolve({ id: needId, resolverPayload: payload });
   return result.status < 400;
 }
@@ -73,8 +73,8 @@ export async function cancelNeedOf(orderId: string, roles: string[]): Promise<bo
 }
 
 /** A machine that faulted loses the work it holds: every pending need it claimed on the role ends as lost. */
-export async function loseNeedsOf(role: string, serialNumber: string, botExternalId: string, code: string): Promise<number> {
-  const lt = await machineClient(botExternalId);
+export async function loseNeedsOf(role: string, serialNumber: string, fleetAccount: string, code: string): Promise<number> {
+  const lt = await fleetClient(fleetAccount);
   const found = ok<unknown>('search needs', await lt.escalations.searchByFacets({
     role,
     status: ESCALATION_STATUS.PENDING,

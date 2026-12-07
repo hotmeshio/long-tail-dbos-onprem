@@ -19,7 +19,7 @@ const printer = (n: number, overrides: Partial<BrokerRow> = {}): BrokerRow => ({
   id: `offer-${n}`,
   signal_key: `twin-p1s-0${n}`,
   created_at: `2026-01-01T00:00:0${n}Z`,
-  metadata: { botExternalId: `bot-${n}`, serialNumber: `PRN-00${n}`, ...FITS },
+  metadata: { fleetAccount: `bot-${n}`, serialNumber: `PRN-00${n}`, ...FITS },
   ...overrides,
 });
 
