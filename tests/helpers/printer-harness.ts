@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { Machines } from '@hotmeshio/long-tail';
 
-import { MockPrinter, type PrinterSettings } from '../../mock/printer';
+import { MockPrinter, type PrinterSettings } from '../../mock/machines/printer';
 import { FRAME_BYTES, sha256Of } from './order-fixtures';
 import { stubFetch } from './fetch-stub';
 import { floorFleet } from './station-harness';

@@ -2,7 +2,7 @@ import { Machines } from '@hotmeshio/long-tail';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Floor } from '../../../mock/floor';
-import { MockGantry } from '../../../mock/gantry';
+import { MockGantry } from '../../../mock/machines/gantry';
 import { FLEET, GANTRY_OP } from '../../../src/modules/constants';
 import { spyOnLog } from '../../helpers/log-spy';
 import { TOPIC_ROOT, dispatchArgs, makePrinterHarness, stubArtifact } from '../../helpers/printer-harness';

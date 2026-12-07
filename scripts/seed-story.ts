@@ -3,7 +3,7 @@ import { DBOSClient } from '@dbos-inc/dbos-sdk';
 import { log } from '../src/lib/logger';
 import { dbosSystemDatabaseUrl, loadConfig } from '../src/modules/config';
 import { LOG_EVENTS, TASK_QUEUE, WORKFLOW } from '../src/modules/constants';
-import type { ProductionRuns } from '../src/services/intake';
+import type { ProductionRuns } from '../src/brokers/cloud-intake';
 import { seedStory } from '../src/services/story';
 
 try { require('dotenv/config'); } catch { /* env comes from the platform */ }

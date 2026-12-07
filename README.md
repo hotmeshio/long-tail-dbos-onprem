@@ -4,11 +4,62 @@ The Acme Eyeglass production site: Long Tail on DBOS, on the factory network. It
 
 A customer orders a pair of glasses. The cloud reviews the prescription, takes the order and advertises it to the `production` role. This site reaches the cloud over outbound HTTPS, claims the order as the bot `site-1`, and downloads its frame file and prescription at claim time. From there the order runs on the factory LAN as a DBOS workflow that posts one need at a time: an escalation in the queue of the step the order is waiting for. Machines post what they offer the same way. Brokers bind a need to an offer, the machine does the work and resolves the need, and the order moves to its next step. The last step resolves the cloud's wait, and the cloud books the carrier. An order in progress continues through an internet outage and through a restart of the site.
 
-The cloud half lives in [long-tail-temporal-cloud](https://github.com/hotmeshio/long-tail-temporal-cloud).
+The cloud half lives in [long-tail-temporal-cloud](https://github.com/hotmeshio/long-tail-temporal-cloud). The handoff between the two is told in [The queue is the network edge](https://hotmesh.io/blog/the-queue-is-the-network-edge).
 
-## Needs, offers and brokers
+## Learn from this repo
 
-Every wait on the floor is an escalation, and every queue is a role.
+This repo is a working site and a tutorial. Each principle below lives in one place in the code, and each has a post or a doc that teaches it.
+
+| Principle | Where it lives | Read more |
+|---|---|---|
+| [Every wait is an escalation](#every-wait-is-an-escalation) | [`src/workflows/order/`](src/workflows/order/) | [Reviewer steps in](https://hotmesh.io/blog/reviewer-steps-in), [Concepts](https://hotmesh.io/docs/start/concepts/) |
+| [A twin keeps one row open per machine](#a-twin-keeps-one-row-open-per-machine) | [`src/workflows/twins/`](src/workflows/twins/) | [It's Alive: digital twins](https://hotmesh.io/blog/its-alive-introducing-digital-twins), [Machines](https://hotmesh.io/docs/build/machines/) |
+| [The codec is the form](#the-codec-is-the-form) | [`src/fleets/`](src/fleets/) | [The codec is the form](https://hotmesh.io/blog/the-codec-is-the-form) |
+| [Brokers pair needs with offers](#brokers-pair-needs-with-offers) | [`src/brokers/`](src/brokers/) | [Your queue is a market](https://hotmesh.io/blog/your-queue-is-a-market) |
+| [The queue is the network edge](#the-queue-is-the-network-edge) | [`src/brokers/cloud-intake/`](src/brokers/cloud-intake/) | [The queue is the network edge](https://hotmesh.io/blog/the-queue-is-the-network-edge) |
+| [People, machines and agents resolve the same rows](#people-machines-and-agents-resolve-the-same-rows) | [`src/config/`](src/config/), [`mock/`](mock/) | [Machines resolve rows too](https://hotmesh.io/blog/machines-resolve-rows-too), [A barcode is an API call](https://hotmesh.io/blog/a-barcode-is-an-api-call) |
+| [Code owns the configuration](#code-owns-the-configuration) | [`src/config/`](src/config/) | [Forms](https://hotmesh.io/docs/reference/forms/) |
+
+To read the code in order, start at [`src/README.md`](src/README.md). To run everything on one laptop, go to [Run the full simulation](#run-the-full-simulation).
+
+## The repo
+
+```
+src/                         the site: Long Tail on DBOS
+  index.ts                   boot: DBOS, Long Tail, brokers, machine gateways
+  workflows/                 durable workflows, by what they follow
+    order/                   one order, one need at a time, to the pack bench and the cloud report
+    twins/                   one never-ending workflow per machine: printer, gantry, station
+    plates/                  a station asks about a plate, the site answers
+    provisioning/            add a machine to its fleet and start its twin
+  activities/                the checkpointed steps the workflows call
+    order/                   read the plan, verify and clean the order's files
+    escalations/             find, resolve, release and cancel needs; plates; bins
+    cloud/                   report the outcome to the cloud
+    machines/                add a machine to its fleet
+  brokers/                   read the queues, ask a policy, bind
+    printing/                orders to idle printers (policy: pair-prints)
+    gantry/                  the free gantry to the next printer (policy: next-stop)
+    cloud-intake/            claim cloud orders on a loop, stage their files, start their runs
+  fleets/                    each fleet's commands and codec: printers, gantry, stations
+  floor/                     the tutorial floor, and the requests a person makes for a machine or a plate
+  config/                    roles, forms, scan schemes, search, people, workers, the workflow bot
+  services/                  asset server, floor provisioning, stale cleanup, the story orders
+  lib/                       typed clients for the cloud API and the site's own API, DBOS helpers
+  modules/                   config (env) and constants
+  types/                     the order and outcome shapes shared with the cloud
+mock/                        the other side of the wire: printers, gantry, stations, conveyor
+scripts/                     npm run floor:provision, npm run seed:story
+docs/                        machines on the wire, recorded message streams, provisioning a host
+deploy/                      AWS (CDK) and the site machine's services
+tests/unit/                  one test file per module, mirroring src/ and mock/
+```
+
+Each folder with a README tells its part: [workflows](src/workflows/README.md), [activities](src/activities/README.md), [brokers](src/brokers/README.md), [cloud intake](src/brokers/cloud-intake/README.md), [fleets](src/fleets/README.md), [mock floor](mock/README.md).
+
+## Every wait is an escalation
+
+An order on this site is a DBOS workflow, [`makeGlasses`](src/workflows/order/make-glasses.ts). It posts one need at a time: an escalation in the queue of the step it is waiting for. Whoever serves that step resolves the escalation, and the workflow wakes with the answer. The machine that serves it, the person who steps in and the agent that packs all end the same row.
 
 | Term | What it is | Example |
 |---|---|---|
@@ -18,17 +69,7 @@ Every wait on the floor is an escalation, and every queue is a role.
 | Broker | A function Long Tail runs when an escalation changes on the queues it reads; it pairs needs with offers under a policy | `printing`, `gantry`, `intake` |
 | Bind | One atomic call that claims the need for the machine and resolves the machine's offer with the job | `lt.escalations.bind` |
 
-The site runs three brokers (`src/brokers/`). Each reads the queues, asks a policy for a decision, and binds. The policies are pure functions in `src/policy/`.
-
-| Broker | Wakes on | What it does | Policy |
-|---|---|---|---|
-| `printing` | `printing`, `printers` | Binds each order that needs a frame to an idle printer of the same model and filament | The most urgent order chooses first, a reprint ahead of a first print, and takes the printer idle longest (`pair-prints.ts`) |
-| `gantry` | `harvesting`, `plating`, `gantry` | Sends the free gantry to one printer | It heads for the printer waiting longest and serves the nearest printer on the way (`next-stop.ts`) |
-| `intake` | Every 15 seconds | Claims this site's orders from the cloud, stages their files and starts a run for each | One atomic claim per pass |
-
-The **Brokers** page on the dashboard lists each broker with its last pass and its counts.
-
-## How an order moves
+### How an order moves
 
 1. **Claim.** The intake broker calls `POST /api/escalations/claim-by-facets` on the cloud, one atomic call per pass. One site holds each order.
 2. **Stage.** The site downloads the files named `frame` and `prescription` through signed links into `WORK_DIR/<escalationId>/` and verifies each checksum.
@@ -39,6 +80,10 @@ The **Brokers** page on the dashboard lists each broker with its last pass and i
 7. **Pack.** The boxed order opens a `package` escalation and the destination's `bin` escalation collects it. A packer scans the package, then the bin. A bin that closes while boxed orders for its destination still wait opens the next one for them.
 8. **Report.** The workflow resolves the cloud escalation by signal key (`production-<orderId>`) with a `ProductionOutcome`. While the cloud is out of reach it retries with capped backoff for as long as it takes.
 9. **Clean up.** The order's work directory is removed.
+
+[`src/workflows/README.md`](src/workflows/README.md) lists every workflow, what it waits on and who ends the wait.
+
+### When something goes wrong
 
 | Situation | What the site does |
 |---|---|
@@ -59,9 +104,66 @@ The **Brokers** page on the dashboard lists each broker with its last pass and i
 | The site restarts mid-order | DBOS resumes the run from its last completed step |
 | The cloud stopped waiting (expired or cancelled) | A `shift-lead` escalation records that the order closed without a report |
 
-## Roles and queues
+## A twin keeps one row open per machine
 
-Each role owns its form and list schema. The workflow bot `dbos-workflows` opens the orders' escalations, and each fleet's machines act as the fleet's one account, `line-controller-{site}-{fleet}`; an escalation names its machine in `serialNumber`.
+Every machine has a twin: a DBOS workflow in [`src/workflows/twins/`](src/workflows/twins/) that keeps one escalation open for the state the machine is in. The fleet's gateway hears the machine over MQTT and wakes the twin when the state ends. Every escalation carries the machine's `serialNumber`, so a machine's history is one facet search.
+
+The tutorial floor ([`src/floor/tutorial-floor.ts`](src/floor/tutorial-floor.ts)) is three printers in a row, a gantry over them and three stations on a conveyor, in three fleets:
+
+| Fleet | Machines | Twin |
+|---|---|---|
+| `printers` | `p1s-01` to `p1s-03` (`PRN-001` to `PRN-003`) | `printerTwin` |
+| `gantry` | `gantry-01` | `gantryTwin` |
+| `stations` | `edge-01`, `mount-01`, `inspect-01` | `stationTwin` |
+
+| Printer state | Ends when |
+|---|---|
+| `plating` | The gantry or a person sets a blank plate |
+| `idling` | The printing broker binds an order to it, or the printer goes offline |
+| `printing` | The job finishes or stops |
+| `harvesting` | The gantry or a person lifts the plate off |
+| `print-servicing` | A person signs the machine back |
+| `offline` | The printer is seen again and idles on the plate it held, or the grace period runs out and it moves to `print-servicing` |
+
+Each state is a pure function in a `*-states.ts` file beside its twin (for example [`printer-states.ts`](src/workflows/twins/printer/printer-states.ts)), so the whole state machine reads and tests without DBOS.
+
+The **Machines** page reads these escalations: each machine's state, what it is working on, and its history, newest first. At start the site retires every fleet, floor role and machine account that its code no longer declares, and seats each person on the queues declared for them, so the Machines page, the Pace Board and the user list show the current floor.
+
+A twin that ends in an error is restarted by the site ([`src/workflows/twins/twin-restart.ts`](src/workflows/twins/twin-restart.ts)). The new twin takes the next generation of the machine's workflow id and begins as a newly provisioned machine does: a printer asks for a plate in `plating`. The site logs `site.twin.failed` with the error and `site.twin.restarted` with the new workflow id.
+
+## The codec is the form
+
+A form translates an escalation for a person. A codec translates the same escalation for a machine. Each fleet has a codec in [`src/fleets/`](src/fleets/) that names the commands its machines take and the messages they send. The dashboard builds each command form from the same declaration, and the gateway checks a command's args against it before it sends.
+
+A fleet is declared when its first machine is provisioned, and its gateway is the bridge between the MQTT broker and Long Tail. Each fleet's machines act as the fleet's one account, `line-controller-{site}-{fleet}`; an escalation names its machine in `serialNumber`.
+
+[`src/fleets/README.md`](src/fleets/README.md) walks each codec. [Machines on the wire](docs/machines.md) lists the MQTT topics, the commands sent by hand, and the full message stream of each machine's lifecycle.
+
+## Brokers pair needs with offers
+
+The site runs three brokers ([`src/brokers/`](src/brokers/)). Each reads the queues, asks a policy for a decision, and binds. Each policy is a pure function beside its broker.
+
+| Broker | Wakes on | What it does | Policy |
+|---|---|---|---|
+| `printing` | `printing`, `printers` | Binds each order that needs a frame to an idle printer of the same model and filament | The most urgent order chooses first, a reprint ahead of a first print, and takes the printer idle longest ([`pair-prints.ts`](src/brokers/printing/pair-prints.ts)) |
+| `gantry` | `harvesting`, `plating`, `gantry` | Sends the free gantry to one printer | It heads for the printer waiting longest and serves the nearest printer on the way ([`next-stop.ts`](src/brokers/gantry/next-stop.ts)) |
+| `intake` | Every 15 seconds | Claims this site's orders from the cloud, stages their files and starts a run for each | One atomic claim per pass |
+
+The **Brokers** page on the dashboard lists each broker with its last pass and its counts.
+
+## The queue is the network edge
+
+The site makes every connection. The intake broker ([`src/brokers/cloud-intake/`](src/brokers/cloud-intake/)) reaches out to the cloud every 15 seconds over HTTPS, claims the orders advertised to `production` in one atomic call, stages their files, and starts one `makeGlasses` run per order, with the cloud escalation id as the workflow id. The order's last step resolves the cloud's wait by signal key. While the link is down, the floor keeps working and the report retries until it lands.
+
+[`src/brokers/cloud-intake/README.md`](src/brokers/cloud-intake/README.md) walks one pass.
+
+## People, machines and agents resolve the same rows
+
+A machine resolves a need over MQTT through its fleet's gateway. A person resolves the same need from the dashboard, a form or a scan. An agent resolves it over MCP. The order's workflow wakes the same way for each.
+
+### Roles and queues
+
+Each role owns its form and list schema. The workflow bot `dbos-workflows` opens the orders' escalations.
 
 | Role | An escalation is | Ended by |
 |---|---|---|
@@ -78,7 +180,9 @@ Each role owns its form and list schema. The workflow bot `dbos-workflows` opens
 | `bin` | One open bin per destination | Filling up, or Ship via |
 | `shift-lead` | An order the cloud stopped waiting for | Lee, with an acknowledgement |
 
-The site creates one member per human queue at startup: Uma (plates), Sam (servicing), Olive (reviewer), Pat (packer) and Lee (shift lead). Set `PEOPLE_PASSWORD` and they can sign in.
+The site creates one member per human queue at startup ([`src/config/people.ts`](src/config/people.ts)): Uma (plates), Sam (servicing), Olive (reviewer), Pat (packer) and Lee (shift lead). Set `PEOPLE_PASSWORD` and they can sign in.
+
+### The reviewer steps in
 
 Olive is the reviewer. She works `reviewing` and holds a seat on every queue a machine works (`printing`, `plating`, `harvesting`, `edging`, `mounting`, `inspecting`), so she can step in on any order at any step. Cancel is her way to bring an order to `reviewing`:
 
@@ -87,40 +191,31 @@ Olive is the reviewer. She works `reviewing` and holds a seat on every queue a m
 3. She opens it there and chooses the next step: print again, edging, mounting, inspecting, packing, or scrap.
 4. The workflow calls the plate to the station of that step (`product_entry_call`) and posts a need there. The station brings the plate in, scans it, and works it as it does any other.
 
-Scan schemes: `11` badge, `12` package (`12:0:A-1042`), `13` bin (`13:0:bin-7`), `21` printer (`21:1:PRN-001`), `22` plate. Scanning a package holds it and names its bin; scanning that bin places it. Scanning a printer opens what it waits on a person for. Scanning a plate shows the order riding it and offers the reviewer **Send to reviewing**.
+### Scans
+
+Scan schemes ([`src/config/scan-schemes.ts`](src/config/scan-schemes.ts)): `11` badge, `12` package (`12:0:A-1042`), `13` bin (`13:0:bin-7`), `21` printer (`21:1:PRN-001`), `22` plate. Scanning a package holds it and names its bin; scanning that bin places it. Scanning a printer opens what it waits on a person for. Scanning a plate shows the order riding it and offers the reviewer **Send to reviewing**.
 
 The Pace Board follows an order through Printing, Harvesting, Edging, Mounting, Inspecting and Packaging.
 
 The search bar in the header finds every escalation of an order by `orderId`, including each printer, gantry and station escalation that worked it, of a machine by `serialNumber`, of a plate by `plateSerial` and of a bin by `binKey`, newest first.
 
-## The machines and their twins
+### An agent packs
 
-The tutorial floor (`src/floor/tutorial-floor.ts`) is three printers in a row, a gantry over them and three stations on a conveyor, in three fleets:
+Packing is a person's step, and an agent takes it the same way a person does. On the demo site, Claude signs in to the site's MCP endpoint ([remote access and MCP sign-in](docs/provision-machine.md#6-remote-access-and-mcp-sign-in)) and works the `package` queue:
 
-| Fleet | Machines | Twin |
-|---|---|---|
-| `printers` | `p1s-01` to `p1s-03` (`PRN-001` to `PRN-003`) | `printerTwin` |
-| `gantry` | `gantry-01` | `gantryTwin` |
-| `stations` | `edge-01`, `mount-01`, `inspect-01` | `stationTwin` |
+1. `find_escalations` with `role: package`, `status: pending` lists the boxed orders and the bin each one names.
+2. `execute_scan_code` with `12:0:<orderId>` holds the package, exactly as Pat's scanner does.
+3. `execute_scan_code` with `13:0:<binKey>`, passing the held package back as `subject`, places it in its bin.
 
-A fleet is declared when its first machine is provisioned, and its gateway is the bridge between the MQTT broker and Long Tail. Each fleet has a codec (`src/fleets/`) that names the commands its machines take and the messages they send; [docs/machines.md](docs/machines.md#commands-sent-by-hand) lists them.
+The scans run the rules in `scan-schemes.ts`, so the agent's scan and Pat's scan write the same rows, and the order's workflow wakes the same way for both.
 
-| Printer state | Ends when |
-|---|---|
-| `plating` | The gantry or a person sets a blank plate |
-| `idling` | The printing broker binds an order to it, or the printer goes offline |
-| `printing` | The job finishes or stops |
-| `harvesting` | The gantry or a person lifts the plate off |
-| `print-servicing` | A person signs the machine back |
-| `offline` | The printer is seen again and idles on the plate it held, or the grace period runs out and it moves to `print-servicing` |
+## Code owns the configuration
 
-The **Machines** page reads these escalations: each machine's state, what it is working on, and its history, newest first. At start the site retires every fleet, floor role and machine account that its code no longer declares, and seats each person on the queues declared for them, so the Machines page, the Pace Board and the user list show the current floor.
+The roles, forms, list schemas, scan schemes, search, people and workers are owned by code: every boot applies [`src/config/`](src/config/) to the site's database. The machine registry owns the fleets, so a provisioned machine stays across restarts.
 
-A twin that ends in an error is restarted by the site (`src/workflows/twin-restart.ts`). The new twin takes the next generation of the machine's workflow id and begins as a newly provisioned machine does: a printer asks for a plate in `plating`. The site logs `site.twin.failed` with the error and `site.twin.restarted` with the new workflow id.
+## Run the full simulation
 
-[Machines on the wire](docs/machines.md) lists the MQTT topics and the full message stream of each machine's lifecycle.
-
-## Run it locally
+One laptop runs the whole floor: the site, a mock of every machine, and seeded orders.
 
 Copy `.env.example` to `.env`, then start the site:
 
@@ -138,19 +233,27 @@ With `SITE_FLOOR=tutorial`, the compose default, the site provisions the tutoria
 | NATS | localhost:4822 | `NATS_HOST_PORT` |
 | MQTT | localhost:1893 | `MQTT_HOST_PORT` |
 
-The compose file includes a mock floor that plays every machine over MQTT: a printer finishes a job in `PRINT_SECONDS`, the gantry a move in `GANTRY_SECONDS` and a station a job in `STATION_SECONDS`. Each printer's spool lasts `SPOOL_PRINTS` prints (8), then the printer raises `filament-out` and waits in `print-servicing`. Each of these raises trouble once: `PRINTER_ALARMS=p1s-02:nozzle-clog@40`, `GANTRY_REFUSES=1`, `GANTRY_EMPTY_BEDS=1`, `STATION_FAILS=inspect-01:A-1044`, `STATION_PAUSES=mount-01:A-1043`, `STATION_FAULTS=edge-01:A-1045`.
+### The mock floor
 
-To take orders from a cloud, start the cloud stack (`docker compose up -d --build` in `long-tail-temporal-cloud`), run `npm run site-key` there, and set `CLOUD_API_KEY` and `CLOUD_BOT_ID` in `.env` from its output. The site reaches the cloud at `http://host.docker.internal:3600`. With the cloud away the intake broker logs each pass and the floor runs seeded orders.
+The compose file includes a mock floor ([`mock/`](mock/README.md)) that plays every machine over MQTT: a printer finishes a job in `PRINT_SECONDS`, the gantry a move in `GANTRY_SECONDS` and a station a job in `STATION_SECONDS`. Each printer's spool lasts `SPOOL_PRINTS` prints (8), then the printer raises `filament-out` and waits in `print-servicing`. Each of these raises trouble once: `PRINTER_ALARMS=p1s-02:nozzle-clog@40`, `GANTRY_REFUSES=1`, `GANTRY_EMPTY_BEDS=1`, `STATION_FAILS=inspect-01:A-1044`, `STATION_PAUSES=mount-01:A-1043`, `STATION_FAULTS=edge-01:A-1045`.
 
-## Seed the story
+### Orders
 
-`npm run seed:story` starts four orders, `A-1042` to `A-1045`, with the cloud out of the picture:
+Orders come from one of two places.
+
+**Seeded.** `npm run seed:story` starts four orders, `A-1042` to `A-1045`, with the cloud out of the picture:
 
 ```bash
 docker compose exec app npm run seed:story
 ```
 
 Each order starts as a `makeGlasses` run with the workflow id `story-<orderId>`, and the brokers, machines and twins take it from there. Four orders share three printers, so one waits in `printing` for the first printer to come back to `idling`. Every order ends in `package` with one `bin` open, waiting for Pat. An order that already has a run keeps it, so the script is safe to run again. It runs where the app runs, because the app serves the staged files from `WORK_DIR`.
+
+**From a cloud.** Start the cloud stack (`docker compose up -d --build` in `long-tail-temporal-cloud`), run `npm run site-key` there, and set `CLOUD_API_KEY` and `CLOUD_BOT_ID` in `.env` from its output. The site reaches the cloud at `http://host.docker.internal:3600`, and the intake broker claims each order the cloud advertises. With the cloud away the intake broker logs each pass and the floor runs seeded orders.
+
+### Packing
+
+Every order ends in `package`. Scan it into its bin on the **Scan** page as in [Walk an order through](#walk-an-order-through), or let an agent pack over MCP as in [An agent packs](#an-agent-packs).
 
 ## Walk an order through
 
@@ -162,11 +265,11 @@ Each order starts as a `makeGlasses` run with the workflow id `story-<orderId>`,
 
 ## Stand in for a station
 
-A person can speak for a station. On the dashboard, open Invoke and choose Plate In or Plate Out. Plate In asks for the station and the plate serial, and admits the plate when the order on it has a need at that station. Plate Out asks for the same two fields and an outcome: Passed resolves the need and moves the order on, Failed resolves it as failed with the reason given, and Refused gives the need back to its queue. `src/floor/plate-request.ts` turns the form into the message a station sends.
+A person can speak for a station. On the dashboard, open Invoke and choose Plate In or Plate Out. Plate In asks for the station and the plate serial, and admits the plate when the order on it has a need at that station. Plate Out asks for the same two fields and an outcome: Passed resolves the need and moves the order on, Failed resolves it as failed with the reason given, and Refused gives the need back to its queue. [`src/floor/plate-request.ts`](src/floor/plate-request.ts) turns the form into the message a station sends.
 
 ## Add a machine
 
-Machines join a running site. On the dashboard, open Invoke and choose Provision Machine. The form asks for the fleet and the machine id, then the fields that fleet uses: a printer's position, model and filament, or a station's process and recipe. `src/floor/machine-request.ts` fills in the rest of the definition for each kind. The fleet's gateway takes the machine on at once and its twin starts. A new printer posts a need in `plating`, the gantry sets its plate, and it joins the printers on offer.
+Machines join a running site. On the dashboard, open Invoke and choose Provision Machine. The form asks for the fleet and the machine id, then the fields that fleet uses: a printer's position, model and filament, or a station's process and recipe. [`src/floor/machine-request.ts`](src/floor/machine-request.ts) fills in the rest of the definition for each kind. The fleet's gateway takes the machine on at once and its twin starts. A new printer posts a need in `plating`, the gantry sets its plate, and it joins the printers on offer.
 
 Play a new printer on the mock floor, under the serial number given at provisioning:
 
@@ -192,37 +295,14 @@ The site runs on a machine on the factory LAN, registered with AWS through ECS A
 
 [deploy/README.md](deploy/README.md) covers the stacks, the secrets and the first deploy. [docs/provision-machine.md](docs/provision-machine.md) takes a fresh Ubuntu host, or a Linux VM on a Mac, to a running site.
 
-## Layout
-
-```
-src/
-  index.ts                 boot: DBOS, Long Tail, brokers, machine gateways
-  brokers/                 printing, gantry and intake: read the queues, ask a policy, bind
-  policy/                  the decisions, as pure functions
-  floor/tutorial-floor.ts  the machines the tutorial floor runs
-  fleets/                  each fleet's commands and codec: printers, gantry, stations
-  services/                intake (claim, stage, start), the asset server, the story orders
-  lib/                     typed clients for the cloud API and the site's own API
-  workflows/               the order, the twins, plates in and out, provisioning, pack, report
-  activities/              the steps the workflows call
-  config/                  roles, scan schemes, search, people, workers, workflow bot
-  modules/                 config (env) and constants
-  types/                   the order and outcome shapes shared with the cloud
-mock/                      mock printers, gantry, stations and the conveyor
-scripts/provision-floor.ts npm run floor:provision
-scripts/seed-story.ts      npm run seed:story
-deploy/cdk/                AWS side of the site: registry, cluster, role, secrets, backups, logs
-deploy/machine/            Site machine: provisioning, registration, the services beside the app
-```
-
-The roles and scan schemes are owned by code: every boot applies `src/config/` to the site's database. The machine registry owns the fleets, so a provisioned machine stays across restarts.
-
 ## Tests
 
 ```bash
 npm test            # unit, mocked
 npm run typecheck
 ```
+
+The tests mirror the source tree: `tests/unit/workflows/twins/printer/printer-states.test.ts` tests `src/workflows/twins/printer/printer-states.ts`, and `tests/unit/mock/machines/printer.test.ts` tests `mock/machines/printer.ts`.
 
 ## Configuration
 

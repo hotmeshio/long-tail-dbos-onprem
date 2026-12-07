@@ -1,0 +1,27 @@
+# Activities
+
+An activity is a step: a function that reaches outside the workflow (the database, the cloud, the disk) and whose result DBOS checkpoints. On a replay the workflow reads the checkpointed result instead of running the step again.
+
+A workflow turns a whole module into steps with `proxySteps` from [`lib/durable.ts`](../lib/durable.ts):
+
+```ts
+import * as needActivities from '../../activities/escalations/needs';
+
+const { cancelNeedOf, resolveNeedAs, stamp } = proxySteps(needActivities);
+```
+
+`proxySteps` wraps every function the module exports and names each step after its export. That is why each file here is one module of steps, and why an export's name stays stable: it is the step's name in the history of every run in flight.
+
+| Folder | Module | Steps | Called by |
+|---|---|---|---|
+| [`order/`](order/) | [`plan.ts`](order/plan.ts) | `planOrder`: read the site's settings once per order, as a step, so a replay sees the values the order started with | `makeGlasses` |
+| | [`assets.ts`](order/assets.ts) | `verifyAssets`: check each staged file against its checksum and size. `cleanWorkDir`: remove the order's files once its outcome is settled | `makeGlasses` |
+| [`escalations/`](escalations/) | [`needs.ts`](escalations/needs.ts) | `resolveNeedAs` a fleet, `releaseNeedOf`, `findNeed`, `cancelNeedOf` (sends the order to reviewing), `loseNeedsOf` a faulted machine, `stamp` the time | The twins |
+| | [`plates.ts`](escalations/plates.ts) | `admitPlate` at a station, `callPlate` to a station, `closePlate` with the station's outcome | `plateIn`, `plateOut`, `makeGlasses` |
+| | [`bin.ts`](escalations/bin.ts) | `binGeneration`: which fill of a bin is open. `waitingPackages`: boxed orders still waiting for a bin | `rollupBin` |
+| [`cloud/`](cloud/) | [`report-outcome.ts`](cloud/report-outcome.ts) | `reportOutcome`: resolve the cloud's escalation by signal key | `reportToCloud` |
+| [`machines/`](machines/) | [`fleet.ts`](machines/fleet.ts) | `addMachine` to its fleet. The module also exports `fleetRegistry`, which boot uses to retire fleets the code no longer declares | `provisionMachine` |
+
+[`index.ts`](index.ts) re-exports each module as a namespace (`activities.needs`, `activities.plates`, …) for reading and tooling. Workflows import the module file itself, so `proxySteps` wraps exactly that module's exports.
+
+The steps act on the site's own Long Tail as the workflow bot ([`config/workflow-bot.ts`](../config/workflow-bot.ts)), or as a fleet's account when they resolve work a machine did.

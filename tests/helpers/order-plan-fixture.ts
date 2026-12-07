@@ -1,4 +1,4 @@
-import type { OrderPlan } from '../../src/activities/plan';
+import type { OrderPlan } from '../../src/activities/order/plan';
 import { FRAME_BYTES, FRAME_NAME, sha256Of } from './order-fixtures';
 
 type PrintPlan = OrderPlan['print'];
