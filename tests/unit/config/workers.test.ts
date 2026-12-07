@@ -1,5 +1,5 @@
-import { PLATE_IN_INPUT_SCHEMA, PLATE_OUT_INPUT_SCHEMA } from '../../../src/config/plate-forms';
-import { PROVISION_MACHINE_INPUT_SCHEMA } from '../../../src/config/provision-form';
+import { PLATE_IN_INPUT_SCHEMA, PLATE_OUT_INPUT_SCHEMA } from '../../../src/config/forms/plate-forms';
+import { PROVISION_MACHINE_INPUT_SCHEMA } from '../../../src/config/forms/provision-form';
 import { describe, expect, it } from 'vitest';
 
 import { WORKER_QUEUES, workers } from '../../../src/config/workers';

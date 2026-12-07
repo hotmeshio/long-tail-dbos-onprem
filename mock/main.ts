@@ -4,10 +4,7 @@ import { tutorialFloor } from '../src/floor/tutorial-floor';
 import { log } from '../src/lib/logger';
 import { LOG_EVENTS, PROCESS } from '../src/modules/constants';
 import { Floor } from './floor';
-import { MockGantry } from './gantry';
-import type { MachineSettings, MockMachine } from './machine';
-import { MockPrinter, type PrinterAlarm } from './printer';
-import { MockStation } from './station';
+import { MockGantry, MockPrinter, MockStation, type MachineSettings, type MockMachine, type PrinterAlarm } from './machines';
 
 try { require('dotenv/config'); } catch { /* env comes from the platform */ }
 

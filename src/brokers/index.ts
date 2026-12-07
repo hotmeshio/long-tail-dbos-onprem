@@ -1,11 +1,11 @@
 import type { LTBrokerConfig } from '@hotmeshio/long-tail';
 
 import { BROKER, ROLE } from '../modules/constants';
-import { matchPrinting } from './match-printing';
-import { pullOrders } from './pull-orders';
-import { sequenceGantry } from './sequence-gantry';
+import { pullOrders } from './cloud-intake';
+import { sequenceGantry } from './gantry';
+import { matchPrinting } from './printing';
 
-export { configureIntake } from './pull-orders';
+export { configureIntake } from './cloud-intake';
 
 const INTAKE_EVERY = '15s';
 

@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { Machines, type FleetDef } from '@hotmeshio/long-tail';
 
 import { Floor } from '../../mock/floor';
-import type { MockMachine } from '../../mock/machine';
-import { MockStation, type StationSettings } from '../../mock/station';
+import type { MockMachine } from '../../mock/machines/machine';
+import { MockStation, type StationSettings } from '../../mock/machines/station';
 import { tutorialFloor } from '../../src/floor/tutorial-floor';
 import { FLEET, STATION_MESSAGE, STATION_STATUS, type FleetId } from '../../src/modules/constants';
 

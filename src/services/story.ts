@@ -4,7 +4,7 @@ import { log } from '../lib/logger';
 import { assetPath, hashFile, orderDir } from '../lib/work-dir';
 import { ASSET, LOG_EVENTS, productionKey, storyRunId, type AssetAlias } from '../modules/constants';
 import type { Eye, MakeGlassesInput, StagedAsset } from '../types/production';
-import type { ProductionRuns } from './intake';
+import type { ProductionRuns } from '../brokers/cloud-intake';
 
 /** The orders the story starts, in the order they join the printing queue. */
 export const storyOrders: string[] = ['A-1042', 'A-1043', 'A-1044', 'A-1045'];

@@ -1,7 +1,7 @@
 import { Machines } from '@hotmeshio/long-tail';
 
 import { Floor } from '../../mock/floor';
-import { MockGantry, type GantrySettings } from '../../mock/gantry';
+import { MockGantry, type GantrySettings } from '../../mock/machines/gantry';
 import { FLEET, GANTRY_READY_REPORT, GANTRY_REPORT, PROCESS } from '../../src/modules/constants';
 import { spyOnLog } from './log-spy';
 import { floorFleet } from './station-harness';

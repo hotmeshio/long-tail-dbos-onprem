@@ -1,8 +1,8 @@
 import type { LTStartConfig } from '@hotmeshio/long-tail';
 
 import { TASK_QUEUE, WORKFLOW } from '../modules/constants';
-import { PLATE_IN_INPUT_SCHEMA, PLATE_OUT_INPUT_SCHEMA } from './plate-forms';
-import { PROVISION_MACHINE_INPUT_SCHEMA } from './provision-form';
+import { PLATE_IN_INPUT_SCHEMA, PLATE_OUT_INPUT_SCHEMA } from './forms/plate-forms';
+import { PROVISION_MACHINE_INPUT_SCHEMA } from './forms/provision-form';
 
 const listed = (workflow: string, description: string, invocable = false, inputSchema?: Record<string, unknown>) => ({
   taskQueue: TASK_QUEUE,

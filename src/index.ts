@@ -3,28 +3,21 @@ import { Machines, midnightTheme, start } from '@hotmeshio/long-tail';
 import { configureLongTail } from '@hotmeshio/long-tail-dbos';
 import { dbosProvider } from '@hotmeshio/long-tail-dbos/provider';
 
+import { fleetRegistry } from './activities/machines/fleet';
 import { brokers, configureIntake } from './brokers';
-import { accountRegistry } from './config/account-registry';
-import { people, seedPeople } from './config/people';
-import { roleRegistry } from './config/role-registry';
-import { roles } from './config/roles';
-import { scanSchemes } from './config/scan-schemes';
-import { search } from './config/search';
-import { WORKER_QUEUES, workers } from './config/workers';
-import { workflowConnection } from './config/workflow-bot';
+import { dbosRuns } from './brokers/cloud-intake';
+import {
+  WORKER_QUEUES, accountRegistry, people, roleRegistry, roles, scanSchemes, search, seedPeople, workers, workflowConnection,
+} from './config';
+import { fleetCodecs } from './fleets';
 import { HttpCloudClient, configureCloud } from './lib/cloud-client';
 import { log } from './lib/logger';
 import { dbosSystemDatabaseUrl, loadConfig } from './modules/config';
-import { fleetRegistry } from './activities/fleet';
 import { FLEET, LOG_EVENTS, PLATFORM_ROLES } from './modules/constants';
+import { startAssetServer } from './services/asset-server';
 import { floorMachines, provisionFloor } from './services/provision-floor';
 import { retireStaleAccounts, retireStaleFleets, retireStaleRoles } from './services/retire-stale';
-import { startAssetServer } from './services/asset-server';
-import { fleetCodecs } from './fleets';
-import { dbosRuns } from './services/intake';
-import { makeGlassesWorkflow } from './workflows';
-import { provisionMachineWorkflow } from './workflows/provision-machine';
-import { holdTwinRestarts } from './workflows/twin-restart';
+import { holdTwinRestarts, makeGlassesWorkflow, provisionMachineWorkflow } from './workflows';
 
 try { require('dotenv/config'); } catch { /* env comes from the platform */ }
 

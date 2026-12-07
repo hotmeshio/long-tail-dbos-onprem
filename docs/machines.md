@@ -1,6 +1,6 @@
 # Machines on the wire
 
-Every machine on the floor speaks MQTT. The site's fleet gateways listen on the broker, and each machine's twin turns what the gateway hears into the escalation the dashboard shows. The mock floor (`mock/`) plays each machine with the same messages a real one sends, so a floor with no hardware runs the whole story.
+Every machine on the floor speaks MQTT. The site's fleet gateways listen on the broker, and each machine's twin turns what the gateway hears into the escalation the dashboard shows. The mock floor ([`mock/`](../mock/README.md)) plays each machine with the same messages a real one sends, so a floor with no hardware runs the whole story.
 
 This page covers the topics, each machine's lifecycle message by message, the commands a person sends a machine by hand, how provisioning ties a machine to the program that plays it, and how to add a printer.
 
@@ -188,7 +188,7 @@ src/fleets/
     commands.ts         what a station may be sent
     codec.ts            also routes a station's reports to plateIn and plateOut
 src/types/fleet-commands.ts   the shape of a command
-mock/printer.ts, mock/gantry.ts, mock/station.ts   the machine's side of each command
+mock/machines/printer.ts, gantry.ts, station.ts   the machine's side of each command
 docs/machine-streams/   the recorded stream of each lifecycle
 ```
 
