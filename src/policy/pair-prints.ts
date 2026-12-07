@@ -14,7 +14,7 @@ export interface PrintNeed {
 /** A printer with a blank plate, on offer. */
 export interface IdlePrinter {
   signalKey: string;
-  botExternalId: string;
+  fleetAccount: string;
   serialNumber: string;
   printerModel: string;
   filament: string;

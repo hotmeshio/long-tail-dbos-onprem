@@ -20,7 +20,7 @@ const needOf = (row: BrokerRow): PrintNeed => ({
 
 const printerOf = (row: BrokerRow): IdlePrinter => ({
   signalKey: String(row.signal_key ?? row.metadata?.signalKey ?? ''),
-  botExternalId: String(row.metadata?.botExternalId ?? ''),
+  fleetAccount: String(row.metadata?.fleetAccount ?? ''),
   serialNumber: String(row.metadata?.serialNumber ?? ''),
   printerModel: String(row.metadata?.printerModel ?? ''),
   filament: String(row.metadata?.filament ?? ''),
@@ -45,7 +45,7 @@ export async function matchPrinting({ lt, signal }: BrokerContext): Promise<Brok
         signalKey: printer.signalKey,
         payload: { needId: need.id, orderId: need.orderId, gcodeUrl: need.gcodeUrl, sha256: need.sha256, attempt: need.attempt },
       },
-      assignee: printer.botExternalId,
+      assignee: printer.fleetAccount,
     });
     if ((result as { data?: { bound?: boolean } }).data?.bound) matched++;
   }

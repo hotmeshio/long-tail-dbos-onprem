@@ -1,3 +1,5 @@
+import { Machines } from '@hotmeshio/long-tail';
+
 /** The fleets a site has in its registry, and the way to retire one. */
 export interface FleetRegistry {
   listFleetIds(): Promise<string[]>;
@@ -19,7 +21,7 @@ export interface RoleRegistry {
   hideRole(role: string): Promise<void>;
 }
 
-/** An account as the site holds it: a machine's bot, a line controller, or a person. */
+/** An account as the site holds it: a fleet's account or a person. */
 export interface ListedAccount {
   id: string;
   externalId: string;
@@ -60,14 +62,10 @@ export async function retireStaleFleets(declared: readonly string[], registry: F
   return stale;
 }
 
-/** True for the bot of a machine or line controller whose fleet the site no longer declares. */
+/** True for the account of a fleet the site no longer declares. */
 export function isStaleBot(externalId: string, floor: DeclaredFloor): boolean {
-  const controller = `line-controller-${floor.siteId}-`;
-  if (externalId.startsWith(controller)) return !floor.fleets.includes(externalId.slice(controller.length));
-  const machine = `machine-${floor.siteId}-`;
-  if (!externalId.startsWith(machine)) return false;
-  const address = externalId.slice(machine.length);
-  return !floor.fleets.some((fleetId) => address.startsWith(`${fleetId}-`));
+  const account = Machines.controllerName(floor.siteId, '');
+  return externalId.startsWith(account) && !floor.fleets.includes(externalId.slice(account.length));
 }
 
 /**

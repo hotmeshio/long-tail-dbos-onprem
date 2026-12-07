@@ -53,7 +53,7 @@ export async function sequenceGantry({ lt, signal }: BrokerContext): Promise<Bro
         orderId: facets.orderId ?? null,
       },
     },
-    assignee: String(gantry.metadata?.botExternalId ?? ''),
+    assignee: String(gantry.metadata?.fleetAccount ?? ''),
   });
   const sent = (result as { data?: { bound?: boolean } }).data?.bound ? 1 : 0;
   return { counts: { free: 1, stops: stops.length, sent } };

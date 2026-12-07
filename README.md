@@ -61,7 +61,7 @@ The **Brokers** page on the dashboard lists each broker with its last pass and i
 
 ## Roles and queues
 
-Each role owns its form and list schema. The workflow bot `dbos-workflows` opens the orders' escalations, and each machine acts as its own bot.
+Each role owns its form and list schema. The workflow bot `dbos-workflows` opens the orders' escalations, and each fleet's machines act as the fleet's one account, `line-controller-{site}-{fleet}`; an escalation names its machine in `serialNumber`.
 
 | Role | An escalation is | Ended by |
 |---|---|---|

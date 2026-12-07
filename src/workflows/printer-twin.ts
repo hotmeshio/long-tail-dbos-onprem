@@ -25,7 +25,7 @@ export interface PrinterTwinInput {
   fleetId: string;
   machineId: string;
   serialNumber: string;
-  botExternalId: string;
+  fleetAccount: string;
   printerModel: string;
   filament: string;
   position: number;
@@ -81,7 +81,7 @@ async function awaitOrder(key: string, input: PrinterTwinInput, twin: PrinterTwi
       ...row.metadata,
       ...facetsOf(input),
       signalKey: key,
-      botExternalId: input.botExternalId,
+      fleetAccount: input.fleetAccount,
       printerModel: input.printerModel,
       filament: input.filament,
       plateSerial: twin.plateSerial,
@@ -157,7 +157,7 @@ async function awaitPrint(key: string, input: PrinterTwinInput, twin: PrinterTwi
   const timedOut = wakeKind(receipt) === 'timeout' || !receipt;
   const ok = !timedOut && !receipt.errorCode && receipt.received !== false;
   const code = ok ? null : timedOut ? 'print-timeout' : latestAlarm(receipt).code ?? receipt.errorCode ?? 'print-failed';
-  await resolveNeedAs(input.botExternalId, needId, ok
+  await resolveNeedAs(input.fleetAccount, needId, ok
     ? { outcome: OUTCOME.DONE, plateSerial: twin.plateSerial, serialNumber: input.serialNumber }
     : { outcome: OUTCOME.FAILED, code, serialNumber: input.serialNumber });
   return { kind: 'printed', ok, code };

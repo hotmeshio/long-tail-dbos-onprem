@@ -10,7 +10,7 @@ const PAGE = 50;
 const gantry = (overrides: Partial<BrokerRow> = {}): BrokerRow => ({
   id: 'offer-gantry',
   signal_key: 'twin-gantry-01',
-  metadata: { serialNumber: 'GAN-001', botExternalId: 'bot-gantry', position: 1 },
+  metadata: { serialNumber: 'GAN-001', fleetAccount: 'bot-gantry', position: 1 },
   ...overrides,
 });
 

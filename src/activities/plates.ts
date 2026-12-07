@@ -4,7 +4,6 @@ import { workflowBotId } from '../config/workflow-bot';
 import { FLEET, NO_OPEN_NEED, OUTCOME, STATION_CLAIM_MINUTES, STATION_MESSAGE, STATION_STATUS } from '../modules/constants';
 import type { StationMessage } from '../floor/plate-request';
 import { loadConfig } from '../modules/config';
-import { botExternalIdOf } from './fleet';
 import { findNeed, releaseNeedOf, resolveNeedAs } from './needs';
 
 type Result = { status: number; data?: unknown; error?: string };
@@ -14,7 +13,7 @@ export type { StationMessage } from '../floor/plate-request';
 interface Station {
   process: string;
   serialNumber: string;
-  botExternalId: string;
+  fleetAccount: string;
 }
 
 let client: LTClient | undefined;
@@ -30,7 +29,7 @@ async function stationOf(message: StationMessage): Promise<Station> {
   const machine = listed.machines.find((row) => row.machineId === machineId);
   if (!machine) throw new Error(`machine ${machineId} is not in fleet ${siteId}/${lineId}`);
   const serialNumber = machine.address ?? machineId;
-  return { process: machine.process, serialNumber, botExternalId: botExternalIdOf(siteId, lineId, serialNumber) };
+  return { process: machine.process, serialNumber, fleetAccount: Machines.controllerName(siteId, lineId) };
 }
 
 const plateOf = (event: Record<string, unknown>) => String(event.carrier_id ?? event.plateSerial ?? '');
@@ -48,7 +47,7 @@ export async function admitPlate(message: StationMessage, refuse = true): Promis
     key: 'plateSerial',
     value: plateSerial,
     restrictRoles: [station.process],
-    assignee: station.botExternalId,
+    assignee: station.fleetAccount,
     durationMinutes: STATION_CLAIM_MINUTES,
     metadata: { serialNumber: station.serialNumber },
   });
@@ -104,11 +103,11 @@ export async function closePlate(message: StationMessage): Promise<{ needId: str
   const needId = await findNeed(station.process, { plateSerial });
   let outcome = 'none';
   if (needId && event.outcome === STATION_STATUS.PASS) {
-    await resolveNeedAs(station.botExternalId, needId, { outcome: OUTCOME.DONE, plateSerial, serialNumber: station.serialNumber });
+    await resolveNeedAs(station.fleetAccount, needId, { outcome: OUTCOME.DONE, plateSerial, serialNumber: station.serialNumber });
     outcome = OUTCOME.DONE;
   } else if (needId && event.outcome === STATION_STATUS.FAIL) {
     const code = String(event.fail_reason_code ?? 'station-fail');
-    await resolveNeedAs(station.botExternalId, needId, { outcome: OUTCOME.FAILED, code, serialNumber: station.serialNumber });
+    await resolveNeedAs(station.fleetAccount, needId, { outcome: OUTCOME.FAILED, code, serialNumber: station.serialNumber });
     outcome = OUTCOME.FAILED;
   } else if (needId) {
     await releaseNeedOf(needId);
