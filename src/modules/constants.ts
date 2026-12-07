@@ -95,13 +95,13 @@ export const GANTRY_EVENT = { PLATE_PICKED: 'PLATE_PICKED', PLATE_ON_CONVEYOR: '
 export type GantryOp = typeof GANTRY_OP[keyof typeof GANTRY_OP];
 
 /** What a printer is asked beyond the line protocol's control ops. */
+/** What a person decides for a print a printer paused with an error. */
+export const PRINT_ABOARD = { RESUME: 'resume', LOST: 'lost' } as const;
+export type PrintAboard = typeof PRINT_ABOARD[keyof typeof PRINT_ABOARD];
 export const PRINTER_OP = { PRINT_SPEED: 'print-speed', CHAMBER_LIGHT: 'chamber-light' } as const;
 export const PRINT_SPEED = { SILENT: 'silent', STANDARD: 'standard', SPORT: 'sport', LUDICROUS: 'ludicrous' } as const;
 export type PrintSpeed = typeof PRINT_SPEED[keyof typeof PRINT_SPEED];
 export const LIGHT_MODE = { ON: 'on', OFF: 'off' } as const;
-/** The alarm a printer holds while its print is paused, and why a stopped print was given up. */
-export const PRINT_PAUSED = 'print-paused';
-export const PRINT_STOPPED = 'print-stopped';
 
 /** The states a printer's twin watches it in. */
 export const PRINTER_STATE = {
@@ -206,6 +206,10 @@ export const LOG_EVENTS = {
   PRINTER_JOB_QUEUED: 'printer.job.queued',
   PRINTER_JOB_DONE: 'printer.job.done',
   PRINTER_JOB_FAILED: 'printer.job.failed',
+  PRINTER_FILE_STAGED: 'printer.file.staged',
+  PRINTER_FILE_STAGE_FAILED: 'printer.file.stage_failed',
+  PRINTER_FILE_CLEARED: 'printer.file.cleared',
+  PRINTER_FILE_CLEAR_FAILED: 'printer.file.clear_failed',
   STATION_ONLINE: 'station.online',
   STATION_JOB_QUEUED: 'station.job.queued',
   STATION_JOB_DONE: 'station.job.done',

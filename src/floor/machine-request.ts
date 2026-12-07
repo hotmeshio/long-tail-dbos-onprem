@@ -42,7 +42,7 @@ function definePrinter(request: MachineRequest): MachineDef {
     cycleSec: 5,
     rejectReason: 'PRINT-FAILED',
     recipes: { 'print-file': ['1'] },
-    queueDepth: 1,
+    // The twin paces a printer: it takes an order only idle with a blank plate. A P1S never says its part left the bed.
     requireArtifact: true,
     attributes: {
       model: request.model || PRINTER_DEFAULTS.model,

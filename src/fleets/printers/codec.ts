@@ -1,9 +1,10 @@
 import type { FleetDef } from '@hotmeshio/long-tail';
 
-import { commandCodec, type LineCodec } from '../command-codec';
+import type { LineCodec } from '../command-codec';
+import { bambuCodec } from './bambu';
 import { PRINTER_COMMANDS } from './commands';
 
-/** The printers' codec: the generic wire, with the commands a P1S takes. */
+/** The printers' codec: Bambu's own requests and reports, bridged from each printer's broker. */
 export function printerCodec(root: string): (fleet: FleetDef) => LineCodec {
-  return (fleet) => commandCodec(root, fleet, PRINTER_COMMANDS);
+  return (fleet) => bambuCodec({ root, fleet, commands: PRINTER_COMMANDS }) as unknown as LineCodec;
 }

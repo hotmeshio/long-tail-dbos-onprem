@@ -23,6 +23,10 @@ const MOCK_FLOOR = {
   PRINT_SECONDS: '5',
   SPOOL_PRINTS: '8',
   STATION_SECONDS: '3',
+  /** Each mock printer serves its SD card on its own port of the machine; the access code is the mock's, not a real printer's. */
+  PRINTER_HOSTS: '*:127.0.0.1',
+  PRINTER_FTPS_PORTS: 'p1s-01:9901,p1s-02:9902,p1s-03:9903',
+  PRINTER_CODES: '*:mock-printer',
 } as const;
 
 export interface SiteStackProps extends cdk.StackProps {
@@ -112,7 +116,9 @@ export class SiteStack extends cdk.Stack {
         MACHINE_TRANSPORT: 'mqtt',
         MACHINE_MQTT_URL: config.mqttUrl,
         ...(config.oauthIssuer ? { LT_OAUTH_ISSUER: config.oauthIssuer } : {}),
-        ...(config.mockFloor ? { SITE_FLOOR: MOCK_FLOOR.FLOOR } : {}),
+        ...(config.mockFloor
+          ? { SITE_FLOOR: MOCK_FLOOR.FLOOR, BAMBU_HOSTS: MOCK_FLOOR.PRINTER_HOSTS, BAMBU_FTPS_PORTS: MOCK_FLOOR.PRINTER_FTPS_PORTS, BAMBU_ACCESS_CODES: MOCK_FLOOR.PRINTER_CODES }
+          : {}),
       },
       secrets: {
         JWT_SECRET: ecs.Secret.fromSecretsManager(props.jwtSecret),
@@ -142,6 +148,8 @@ export class SiteStack extends cdk.Stack {
           PRINT_SECONDS: MOCK_FLOOR.PRINT_SECONDS,
           SPOOL_PRINTS: MOCK_FLOOR.SPOOL_PRINTS,
           STATION_SECONDS: MOCK_FLOOR.STATION_SECONDS,
+          BAMBU_FTPS_PORTS: MOCK_FLOOR.PRINTER_FTPS_PORTS,
+          BAMBU_ACCESS_CODES: MOCK_FLOOR.PRINTER_CODES,
         },
         logging: logTo(MOCK_FLOOR.NAME),
         enableRestartPolicy: true,

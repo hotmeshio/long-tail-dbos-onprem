@@ -7,13 +7,13 @@ const { OP } = Machines;
 
 /**
  * What a P1S may be sent, beside the print job itself. Each names the request
- * of the printer's own MQTT protocol it stands for.
+ * of the printer's own MQTT protocol it becomes (see bambu/requests.ts).
  */
 export const PRINTER_COMMANDS: FleetCommands = {
   controls: [
     { op: OP.PAUSE, does: 'Hold the running print where it is (print.pause).' },
     { op: OP.RESUME, does: 'Carry on with a paused print (print.resume).' },
-    { op: OP.STOP, does: 'End the running print for good (print.stop). The printer goes to servicing and the order prints again.' },
+    { op: OP.CANCEL, does: 'End the running print for good (print.stop). The order prints again.', args: { jobId: { type: 'string', title: 'Job', description: 'The print to end.' } }, required: ['jobId'] },
   ],
   own: [
     {

@@ -20,7 +20,7 @@ The serial number joins the three. The definition's serial number is the machine
 line/v1/<site>/<fleet>/<serial>/<channel>
 ```
 
-`line/v1/site-1/printers/PRN-001/job` is a job event from printer `PRN-001`.
+`line/v1/site-1/gantry/gantry-01/cmd` is a command to the gantry. The gantry and the stations speak the generic channels below. The printers speak Bambu's own messages on their own channels (see [A printer prints](#a-printer-prints)).
 
 | Channel | Direction | Carries |
 |---|---|---|
@@ -40,8 +40,8 @@ Every message is one envelope: a version, an id, a time, the machine it concerns
 
 | File | Lifecycle |
 |---|---|
-| [`printer-print.json`](machine-streams/printer-print.json) | A printer comes online, prints one job and goes offline |
-| [`printer-filament-out.json`](machine-streams/printer-filament-out.json) | A printer runs out of filament partway through a job |
+| [`printer-print.json`](machine-streams/printer-print.json) | A printer is reachable, answers `pushall`, prints the file on its card and finishes |
+| [`printer-filament-out.json`](machine-streams/printer-filament-out.json) | A printer runs out of filament partway, pauses, and finishes once resumed |
 | [`printer-pause-stop.json`](machine-streams/printer-pause-stop.json) | A person pauses a running print, resumes it, then stops it |
 | [`gantry-moves.json`](machine-streams/gantry-moves.json) | The gantry reports ready, swaps a printed plate for a blank one, then plates a bare bed |
 | [`station-visit.json`](machine-streams/station-visit.json) | A station scans a plate in, works it and passes it on |
@@ -50,35 +50,36 @@ The files come from the mock machines themselves. `tests/unit/docs/machine-strea
 
 ## A printer prints
 
-| # | Message | Body | The twin's escalation |
+A printer is a Bambu P1S in LAN Only mode with Developer Mode on. It hosts its own MQTT broker (`device/<serial>/request` and `device/<serial>/report`, port 8883, user `bblp`, its access code) and serves its SD card over implicit FTPS (port 990, the same login). The site's Mosquitto bridges the printer's two topics under `line/v1/site-1/printers/<serial>/` and adds `.../bridge` (1 or 0) for whether the printer is reachable. The messages are the ones Bambu's own software sends; the printers' codec ([`src/fleets/printers/bambu/`](../src/fleets/printers/bambu/)) is ported from [long-tail-mqtt-printer](https://github.com/hotmeshio/long-tail-mqtt-printer), whose sample reports come from a real P1S.
+
+| # | Step | On the wire | The twin |
 |---|---|---|---|
-| 1 | `presence` | `online: true` | |
-| 2 | `snapshot` | `mode: idle`, no jobs | `idling`, once a plate is set |
-| 3 | `cmd` to the printer | `op: dispatch` with the job id, the order, the recipe and the frame file's URL and checksum | `printing` opens |
-| 4 | `job` | `queued`, one per unit | |
-| 5 | `cmd/reply` | `accepted` | |
-| 6 | `job` | `started`, one per unit | |
-| 7 | `snapshot` | `mode: running` | |
-| 8 | `job` | `progress` at 25, 50 and 75 percent | The percent shows on `printing` |
-| 9 | `job` | `arrived`, one per unit | `printing` resolves; the order's need in `printing` stays open until the plate is harvested |
-| 10 | `snapshot` | `mode: idle`, cycle count up | `harvesting` opens with the order id and the plate serial |
+| 1 | The printer is reachable | `bridge` `1` (retained) | |
+| 2 | The gateway takes the fleet | `request` `pushing.pushall`; `report` a full `push_status` (`msg: 0`) | `idling`, once a plate is set |
+| 3 | The file goes onto the SD card | FTPS: `USER bblp`, `PASS`, `TYPE I`, `PBSZ 0`, `PROT P`, `PASV`, `STOR cache/<order>-<attempt>.gcode.3mf`, `226` | `stageOnPrinter`, after a broker binds an order |
+| 4 | The print job is sent | `request` `print.project_file`: `sequence_id` is the print job's escalation id with `:dispatch`, `url` is `file:///sdcard/cache/<name>`, `subtask_name` is `<jobId>~<orderId>` | The print job (a handoff row) is parked; the twin watches the printer for that job |
+| 5 | The printer acks | `report` `print` with the same `sequence_id`, `result: success` | |
+| 6 | It names the job, heats and levels | `report` `push_status`: `subtask_name`, then `gcode_state: RUNNING` with `stg_cur` 2, 1, 7 | |
+| 7 | It prints | `push_status` with `stg_cur: 0`, `mc_percent`, `layer_num`, `mc_remaining_time` | The percent shows on the print job |
+| 8 | It finishes | `push_status` `gcode_state: FINISH`, `mc_percent: 100` | The print job resolves; `harvesting` opens; the order's need stays open until the plate is harvested |
+| 9 | The file comes off the card | FTPS `DELE cache/<name>`, `250` | `clearFromPrinter`, after the harvest |
 
-The printer fetches the frame file from the URL in step 3 and checks it against the checksum before it starts.
+Between full reports a P1S sends only the fields that changed. The codec keeps one merged report per printer and reads each print's phase from it.
 
-## A printer runs out of filament
+## A printer pauses with an error
 
-The stream matches a normal print through 50 percent, then:
+A P1S that hits an error (`print_error`) pauses its print and waits:
 
-| # | Message | Body | The twin's escalation |
-|---|---|---|---|
-| 1 | `alarm/filament-out` | `level: critical`, `active: true` | The alarm is kept on `printing` |
-| 2 | `job` | `withdrawn` with `reason: filament-out`, one per unit | `printing` resolves as failed; the order's need comes back as a reprint, ahead of first prints |
-| 3 | `snapshot` | `mode: idle`, the alarm listed | `print-servicing` opens with `code: filament-out` and the order id |
-| 4 | `alarm/filament-out` | `active: false` after the spool is changed | |
+| # | On the wire | The twin |
+|---|---|---|
+| 1 | `push_status` `gcode_state: PAUSE`, `print_error: 134184977` (`07FF-8011`, out of filament) | The print watch wakes on the alarm; `print-servicing` opens with the code, the order and `printAboard` |
+| 2 | A person signs the printer back and says what happens to the print | |
+| 3a | *Resume the print*: `request` `print.resume`, ack, `push_status` `RUNNING`, `print_error: 0` | The twin watches the same print again; it finishes on this printer |
+| 3b | *The print cannot be saved*: `request` `print.stop`, ack, `push_status` `FAILED` | The order's printing need fails with the code, the file comes off the card, and the order prints again elsewhere |
 
-A person signs the `print-servicing` escalation and says which plate the printer holds, and the printer goes back on offer.
+A push that fails three times sends the printer to `print-servicing` with `code: push-failed`, and the order prints again elsewhere.
 
-Every mock printer has a spool. `SPOOL_PRINTS` sets how many prints one spool lasts (8 on the mock floor; 0 is an endless spool). Each printer starts one print further into its spool than the one before it, so the fleet runs out one printer at a time. `PRINTER_ALARMS=p1s-02:nozzle-clog@40` raises any other alarm once, on one printer, at a percent of its next print.
+Every mock printer has a spool. `SPOOL_PRINTS` sets how many prints one spool lasts (8 on the mock floor; 0 is an endless spool), and the print after the last runs out at half way. `PRINTER_ALARMS=p1s-02:0300-8008@40` pauses one printer's next print at 40 percent with that `print_error`.
 
 ## A machine drops off the network
 
@@ -152,12 +153,12 @@ Each fleet offers the commands its machines take, and the form for each one carr
 
 | Command | Args | The printer |
 |---|---|---|
-| `pause` | | Holds the running print and raises the warning `print-paused` |
-| `resume` | | Carries on with the held print and clears the warning |
-| `stop` | | Ends the running print. It raises the warning `print-stopped` and withdraws the job, the twin goes to `print-servicing` with `code: print-stopped`, and the order prints again |
-| `print-speed` | `level`: `silent`, `standard`, `sport` or `ludicrous` | Sets the speed and replies with the level |
-| `chamber-light` | `mode`: `on` or `off` | Switches the chamber light and replies with its state |
-| `snapshot` | | Publishes its `snapshot` |
+| `pause` | | `print.pause`: holds the running print |
+| `resume` | | `print.resume`: carries on with a paused print |
+| `cancel` | `jobId` | `print.stop`, only for the print it names: the print ends `FAILED` and the order prints again |
+| `print-speed` | `level`: `silent`, `standard`, `sport` or `ludicrous` | `print.print_speed` with `param` 1 to 4 |
+| `chamber-light` | `mode`: `on` or `off` | `system.ledctrl` for `chamber_light` |
+| `snapshot` | | `pushing.pushall`: a full report |
 
 **The gantry** takes three plate moves and a check.
 
@@ -204,7 +205,7 @@ A `commands.ts` file is the whole list for its family. Each entry names the `op`
 A fourth printer with the serial number `PRN-004`:
 
 1. **Provision it.** On the dashboard, open Invoke and choose Provision Machine: fleet `printers`, machine id `p1s-04`, serial number `PRN-004`, position `4`. The printers' gateway takes the machine on, listening under `line/v1/site-1/printers/PRN-004/`, and the printer's twin starts.
-2. **Start its player.** For a real printer, point it at the site's MQTT broker under that serial number. For a mock one:
+2. **Reach it.** For a real printer, bridge its broker to the site's (`device/<serial>/` to `line/v1/site-1/printers/PRN-004/`, see [long-tail-mqtt-printer's bridge](https://github.com/hotmeshio/long-tail-mqtt-printer/blob/main/src/site/bridge.ts)) and give the site its FTPS host and access code in `BAMBU_HOSTS` and `BAMBU_ACCESS_CODES`. For a mock one, add its FTPS port to `BAMBU_FTPS_PORTS` and start it:
 
    ```bash
    docker compose run -d --no-deps machines npx tsx mock/main.ts --machine p1s-04 --address PRN-004

@@ -13,7 +13,7 @@ describe('defineMachine', () => {
     expect(fleetId).toBe(FLEET.PRINTERS);
     expect(machine).toMatchObject({
       role: ROLE.PRINTERS, machineId: 'p1s-04', address: 'PRN-004', process: PROCESS.PRINT,
-      description: 'Frame printer 4', queueDepth: 1, requireArtifact: true,
+      description: 'Frame printer 4', requireArtifact: true,
       attributes: { model: 'P1S', filament: 'PLA', nozzle: '0.4', position: 4 },
     });
   });

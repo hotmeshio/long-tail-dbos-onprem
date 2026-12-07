@@ -85,4 +85,24 @@ describe('nextPrinterState', () => {
     expect(nextPrinterState(twin(SERVICING), { kind: 'serviced', plateSerial: 'PLT-8' })).toEqual(twin(IDLING, { plateSerial: 'PLT-8' }));
     expect(nextPrinterState(twin(SERVICING), { kind: 'serviced', plateSerial: null })).toEqual(twin(PLATING, { plateSerial: null }));
   });
+
+  it('keeps the staged file and the print job of a good print for the harvest', () => {
+    const staged = { ...JOB, file: { name: 'A-1042-1.gcode.3mf', url: 'file:///sdcard/cache/A-1042-1.gcode.3mf' }, jobId: 'twin-p1s-01-3-printing' };
+    expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'printed', ok: true, job: staged }))
+      .toEqual(twin(HARVESTING, { job: staged, orderId: 'A-1042' }));
+  });
+
+  it('goes to servicing with the print aboard when the printer pauses it with an error', () => {
+    const staged = { ...JOB, jobId: 'twin-p1s-01-3-printing' };
+    expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'paused', code: '07FF-8011', job: staged }))
+      .toEqual(twin(SERVICING, { job: { ...staged, paused: true }, orderId: 'A-1042', code: '07FF-8011' }));
+  });
+
+  it('goes back to the same print once a person resumes it', () => {
+    const paused = { ...JOB, jobId: 'twin-p1s-01-3-printing', paused: true };
+    expect(nextPrinterState(twin(SERVICING, { job: paused, orderId: 'A-1042', code: '07FF-8011' }), { kind: 'resumed' }))
+      .toEqual(twin(PRINTING, { job: { ...paused, paused: false }, orderId: 'A-1042' }));
+    const empty = twin(SERVICING);
+    expect(nextPrinterState(empty, { kind: 'resumed' })).toBe(empty);
+  });
 });

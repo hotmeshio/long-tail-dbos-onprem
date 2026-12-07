@@ -7,8 +7,8 @@ import { LIGHT_MODE, PRINT_SPEED, PRINTER_OP } from '../../../../src/modules/con
 const { OP } = Machines;
 
 describe('PRINTER_COMMANDS', () => {
-  it('declares pause, resume and stop as the controls of a print', () => {
-    expect(PRINTER_COMMANDS.controls.map(({ op }) => op)).toEqual([OP.PAUSE, OP.RESUME, OP.STOP]);
+  it('declares pause, resume and cancel (print.stop) as the controls of a print', () => {
+    expect(PRINTER_COMMANDS.controls.map(({ op }) => op)).toEqual([OP.PAUSE, OP.RESUME, OP.CANCEL]);
   });
 
   it('declares the print speed with every level, starting at standard', () => {

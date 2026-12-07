@@ -1,199 +1,131 @@
-import { Machines, type MachineLink } from '@hotmeshio/long-tail';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MockPrinter } from '../../../../mock/machines/printer';
-import { LOG_EVENTS } from '../../../../src/modules/constants';
+import { printErrorOf, RUNOUT } from '../../../../mock/machines/printer';
 import { spyOnLog } from '../../../helpers/log-spy';
-import { TOPIC_ROOT, makePrinterHarness, type PrinterHarness } from '../../../helpers/printer-harness';
-
-const { CHANNEL, MODE, OP, REPLY_STATUS } = Machines;
+import { makePrinterHarness, projectFile, type PrinterHarness } from '../../../helpers/printer-harness';
 
 let rig: PrinterHarness;
-let logged: ReturnType<typeof spyOnLog>;
 
-beforeEach(() => {
-  logged = spyOnLog();
-  rig = makePrinterHarness();
-});
+async function open(settings: Parameters<typeof makePrinterHarness>[0] = {}): Promise<void> {
+  rig = makePrinterHarness(settings);
+  await rig.printer.start();
+}
+
+beforeEach(() => { spyOnLog(); });
 
 afterEach(async () => {
   await rig.printer.stop();
-  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
-describe('MockPrinter presence and snapshot', () => {
-  it('takes its identity from the line', () => {
-    expect(rig.printer.ident).toEqual({ siteId: 'site-1', lineId: 'printers', machineId: 'p1s-01', address: 'PRN-001' });
+describe('MockPrinter', () => {
+  it('says through the bridge that it is reachable, and that it is gone once it stops', async () => {
+    await open();
+    expect(rig.bridge()).toBe('1');
+    await rig.printer.stop();
+    expect(rig.bridge()).toBe('0');
   });
 
-  it('connects under the client id of its identity', async () => {
-    await rig.printer.start();
-    expect(rig.broker.isConnected(Machines.clientIdOf(rig.printer.ident))).toBe(true);
-    expect(rig.link.connected).toBe(true);
-  });
-
-  it('retains presence that says it is online', async () => {
-    await rig.printer.start();
-    expect(rig.retained(CHANNEL.PRESENCE)).toEqual({ online: true, software: '1.0.0', sessionId: expect.any(String) });
-  });
-
-  it('retains an idle snapshot with no jobs', async () => {
-    await rig.printer.start();
-    expect(rig.retained(CHANNEL.SNAPSHOT)).toEqual({
-      bootId: expect.any(String), software: '1.0.0', mode: MODE.IDLE, enabled: true, recipe: null, jobs: [], alarms: [], cycles: 0,
-    });
-  });
-
-  it('signs every message with its identity', async () => {
-    await rig.printer.start();
+  it('answers pushall with a full report of its state', async () => {
+    await open();
+    rig.ask({ pushing: { sequence_id: 'p1', command: 'pushall' } });
     await rig.settle();
-    expect(rig.heard.length).toBeGreaterThan(0);
-    for (const msg of rig.heard) expect(msg.source).toEqual({ site: 'site-1', line: 'printers', machine: 'PRN-001', station: 'p1s-01' });
+    expect(rig.reports[0].print).toMatchObject({ command: 'push_status', msg: 0, gcode_state: 'IDLE', subtask_name: '', print_error: 0, mc_percent: 0 });
   });
 
-  it('logs that it is online with a named event', async () => {
-    await rig.printer.start();
-    expect(logged.contexts(LOG_EVENTS.PRINTER_ONLINE)).toEqual([{ machineId: 'p1s-01', topicRoot: TOPIC_ROOT }]);
+  it('acks a print of a file on its card, names the job, prepares, lays its layers and finishes', async () => {
+    await open();
+    rig.stage();
+    rig.ask(projectFile());
+    await rig.until('FINISH');
+    expect(rig.acks()[0]).toEqual({ sequence_id: 'row-1:dispatch', command: 'project_file', param: 'Metadata/plate_1.gcode', reason: 'success', result: 'success' });
+    const statuses = rig.statuses();
+    expect(statuses[0]).toMatchObject({ subtask_name: 'twin-p1s-01-13-printing~A-1042', gcode_file: 'A-1042-1.gcode.3mf' });
+    expect(statuses.filter((s) => s.stg_cur > 0 && s.stg_cur < 255).map((s) => s.stg_cur)).toEqual([2, 1, 7]);
+    expect(statuses.filter((s) => s.stg_cur === 0).map((s) => s.mc_percent)).toEqual([13, 25, 38, 50, 63, 75, 88]);
+    expect(statuses.at(-1)).toMatchObject({ gcode_state: 'FINISH', mc_percent: 100 });
   });
 
-  it('leaves a will, so a lost link reads as offline', async () => {
-    await rig.printer.start();
-    const { sessionId } = rig.retained(CHANNEL.PRESENCE)!;
-    await rig.link.disconnect(false);
-    expect(rig.retained(CHANNEL.PRESENCE)).toEqual({ online: false, sessionId });
+  it('skips bed leveling when the request turns it off', async () => {
+    await open();
+    rig.stage();
+    rig.ask(projectFile({ bed_levelling: false }));
+    await rig.until('FINISH');
+    expect(rig.statuses().filter((s) => s.stg_cur > 0 && s.stg_cur < 255).map((s) => s.stg_cur)).toEqual([2, 7]);
   });
 
-  it('says it left gracefully when stopped, and disconnects', async () => {
-    await rig.printer.start();
-    const { sessionId } = rig.retained(CHANNEL.PRESENCE)!;
-    await rig.printer.stop();
-    expect(rig.retained(CHANNEL.PRESENCE)).toEqual({ online: false, sessionId, reason: 'graceful' });
-    expect(rig.link.connected).toBe(false);
+  it('refuses a print whose file is not on its card', async () => {
+    await open();
+    rig.ask(projectFile());
+    await rig.settle();
+    expect(rig.acks()[0]).toMatchObject({ sequence_id: 'row-1:dispatch', result: 'fail', reason: 'A-1042-1.gcode.3mf is not on the SD card' });
+    expect(rig.statuses()).toEqual([]);
   });
 
-  it('stops without publishing when it never connected', async () => {
-    await rig.printer.stop();
-    expect(rig.retained(CHANNEL.PRESENCE)).toBeUndefined();
+  it('refuses a print while it is busy, with the busy error code', async () => {
+    await open({ cycleMs: 400 });
+    rig.stage();
+    rig.ask(projectFile());
+    await rig.settle();
+    rig.ask(projectFile({ sequence_id: 'row-2:dispatch' }));
+    await rig.settle();
+    expect(rig.acks().map((a) => a.err_code ?? a.result)).toEqual(['success', 84033544]);
   });
 
-  it('starts a new session and keeps its boot id when started again', async () => {
-    await rig.printer.start();
-    const first = { ...rig.retained(CHANNEL.PRESENCE)!, ...rig.retained(CHANNEL.SNAPSHOT)! };
-    await rig.printer.stop();
-    await rig.printer.start();
-    expect(rig.retained(CHANNEL.PRESENCE)!.sessionId).not.toBe(first.sessionId);
-    expect(rig.retained(CHANNEL.SNAPSHOT)!.bootId).toBe(first.bootId);
+  it('pauses, resumes and stops the running print as asked', async () => {
+    await open({ cycleMs: 400 });
+    rig.stage();
+    rig.ask(projectFile());
+    await rig.settle();
+    rig.ask({ print: { sequence_id: 'c1', command: 'pause', param: '' } });
+    await rig.settle();
+    expect(rig.printer.state.gcode_state).toBe('PAUSE');
+    rig.ask({ print: { sequence_id: 'c2', command: 'resume', param: '' } });
+    await rig.settle();
+    expect(rig.printer.state.gcode_state).toBe('RUNNING');
+    rig.ask({ print: { sequence_id: 'c3', command: 'stop', param: '' } });
+    await rig.settle();
+    expect(rig.printer.state).toMatchObject({ gcode_state: 'FAILED', print_error: 0 });
+    expect(rig.acks().map((a) => a.sequence_id)).toEqual(['row-1:dispatch', 'c1', 'c2', 'c3']);
   });
 
-  it('publishes nothing on a timer when heartbeats are off', async () => {
-    vi.useFakeTimers();
-    await rig.printer.start();
-    await vi.advanceTimersByTimeAsync(Machines.PRESENCE_HEARTBEAT_SEC * 3000);
-    expect(rig.bodies(CHANNEL.PRESENCE)).toHaveLength(1);
-  });
-
-  it('repeats presence and snapshot on a timer until stopped', async () => {
-    vi.useFakeTimers();
-    rig = makePrinterHarness({ heartbeats: true });
-    await rig.printer.start();
-    await vi.advanceTimersByTimeAsync(Machines.PRESENCE_HEARTBEAT_SEC * 1000);
-    expect(rig.bodies(CHANNEL.PRESENCE)).toHaveLength(2);
-    await vi.advanceTimersByTimeAsync(Machines.SNAPSHOT_HEARTBEAT_SEC * 1000);
-    const snapshots = rig.bodies(CHANNEL.SNAPSHOT).length;
-    expect(snapshots).toBeGreaterThan(1);
-    await rig.printer.stop();
-    await vi.advanceTimersByTimeAsync(Machines.SNAPSHOT_HEARTBEAT_SEC * 3000);
-    expect(rig.bodies(CHANNEL.SNAPSHOT)).toHaveLength(snapshots);
-  });
-
-  it('announces itself again when the link is restored', async () => {
-    const published: string[] = [];
-    let restore = () => undefined as void;
-    const link: MachineLink = {
-      connected: true,
-      connect: async (opts) => { restore = opts.onRestored ?? restore; },
-      publish: async (topic) => { published.push(topic); },
-      subscribe: async () => undefined,
-      disconnect: async () => undefined,
-    };
-    const printer = new MockPrinter(rig.fleet.machines[0], rig.fleet, link, { topicRoot: TOPIC_ROOT, cycleMs: 4, heartbeats: false });
-    await printer.start();
-    published.length = 0;
-    restore();
-    await new Promise<void>((done) => setImmediate(done));
-    expect(published).toEqual([rig.topic(CHANNEL.PRESENCE), rig.topic(CHANNEL.SNAPSHOT)]);
+  it('acks a print speed and the chamber light, the light as a system message', async () => {
+    await open();
+    rig.ask({ print: { sequence_id: 's1', command: 'print_speed', param: '3' } });
+    rig.ask({ system: { sequence_id: 'l1', command: 'ledctrl', led_node: 'chamber_light', led_mode: 'off' } });
+    await rig.settle();
+    expect(rig.printer.state.spd_lvl).toBe(3);
+    expect(rig.reports.find((r) => r.system)?.system).toMatchObject({ sequence_id: 'l1', command: 'ledctrl', led_mode: 'off', result: 'success' });
   });
 });
 
-describe('MockPrinter commands', () => {
-  beforeEach(async () => { await rig.printer.start(); });
-
-  it('publishes a snapshot when asked for one', async () => {
-    const before = rig.bodies(CHANNEL.SNAPSHOT).length;
-    const cmdId = rig.send(OP.SNAPSHOT);
-    await rig.settle();
-    expect(rig.replies()).toEqual([{ cmdId, status: REPLY_STATUS.ACCEPTED, reason: 'snapshot published' }]);
-    expect(rig.bodies(CHANNEL.SNAPSHOT)).toHaveLength(before + 1);
+describe('MockPrinter errors', () => {
+  it('pauses with the configured error partway through its first print, and finishes once resumed', async () => {
+    await open({ alarm: { code: '0300-8008', percent: 40 } });
+    rig.stage();
+    rig.ask(projectFile());
+    await rig.until('PAUSE');
+    expect(rig.printer.state).toMatchObject({ gcode_state: 'PAUSE', print_error: 0x03008008 });
+    rig.ask({ print: { sequence_id: 'c1', command: 'resume', param: '' } });
+    await rig.until('FINISH');
+    expect(rig.printer.state.print_error).toBe(0);
   });
 
-  it.each([OP.START, 'self-destruct'])('refuses the op "%s", which it does not run', async (op) => {
-    const cmdId = rig.send(op);
-    await rig.settle();
-    expect(rig.replies()).toEqual([{ cmdId, status: REPLY_STATUS.REFUSED, reason: `unknown op ${op}` }]);
+  it('runs out of filament on the print after its spool ends, and reloads the spool when resumed', async () => {
+    await open({ spoolPrints: 2, spoolLeft: 0 });
+    rig.stage();
+    rig.ask(projectFile());
+    await rig.until('PAUSE');
+    expect(rig.printer.state).toMatchObject({ print_error: RUNOUT, mc_percent: 38 });
+    rig.ask({ print: { sequence_id: 'c1', command: 'resume', param: '' } });
+    await rig.until('FINISH');
+    expect(rig.statuses().filter((s) => s.print_error === RUNOUT)).toHaveLength(1);
   });
 
-  it('refuses a command that expired before it arrived', async () => {
-    const expiresAt = new Date(Date.now() - 1000).toISOString();
-    const before = rig.bodies(CHANNEL.SNAPSHOT).length;
-    const cmdId = rig.send(OP.SNAPSHOT, { expiresAt });
-    await rig.settle();
-    expect(rig.replies()).toEqual([{ cmdId, status: REPLY_STATUS.REFUSED, reason: `expired at ${expiresAt}` }]);
-    expect(rig.bodies(CHANNEL.SNAPSHOT)).toHaveLength(before);
-  });
-
-  it('runs a command that has not expired yet', async () => {
-    rig.send(OP.SNAPSHOT, { expiresAt: new Date(Date.now() + 60_000).toISOString() });
-    await rig.settle();
-    expect(rig.replies()[0].status).toBe(REPLY_STATUS.ACCEPTED);
-  });
-
-  it('answers a repeated command id with its first answer, without running it again', async () => {
-    const cmdId = rig.send(OP.SNAPSHOT);
-    await rig.settle();
-    const before = rig.bodies(CHANNEL.SNAPSHOT).length;
-    rig.send(OP.SNAPSHOT, {}, cmdId);
-    await rig.settle();
-    expect(rig.replies()[1]).toEqual({ cmdId, status: REPLY_STATUS.ACCEPTED, reason: 'snapshot published (repeat)' });
-    expect(rig.bodies(CHANNEL.SNAPSHOT)).toHaveLength(before);
-  });
-
-  it('answers commands in the order they arrive', async () => {
-    const ids = [rig.send(OP.SNAPSHOT), rig.send('self-destruct'), rig.send(OP.SNAPSHOT)];
-    await rig.settle();
-    expect(rig.replies().map((reply) => reply.cmdId)).toEqual(ids);
-  });
-
-  it.each([
-    ['no command id', { op: OP.SNAPSHOT, args: {} }],
-    ['no op', { cmdId: 'cmd-1', args: {} }],
-    ['an empty body', {}],
-  ])('ignores a command with %s', async (_name, body) => {
-    rig.publishCommand(body);
-    await rig.settle();
-    expect(rig.replies()).toEqual([]);
-  });
-
-  it('keeps answering after a payload that is not an envelope', async () => {
-    rig.broker.publish(rig.topic(CHANNEL.CMD), 'not json');
-    const cmdId = rig.send(OP.SNAPSHOT);
-    await rig.settle();
-    expect(rig.replies().map((reply) => reply.cmdId)).toEqual([cmdId]);
-  });
-
-  it('refuses to withdraw a job it does not hold', async () => {
-    const cmdId = rig.send(OP.CANCEL, { jobId: 'order-9-print' });
-    await rig.settle();
-    expect(rig.replies()).toEqual([{ cmdId, status: REPLY_STATUS.REFUSED, reason: 'no open job order-9-print' }]);
+  it('reads an error as filament-out or a written code, and refuses anything else', () => {
+    expect(printErrorOf('filament-out')).toBe(134184977);
+    expect(printErrorOf('07FF-8011')).toBe(134184977);
+    expect(printErrorOf('0300-8008')).toBe(0x03008008);
+    expect(() => printErrorOf('nozzle-clog')).toThrow('a printer alarm is filament-out or a code such as 0300-8008, got "nozzle-clog"');
   });
 });

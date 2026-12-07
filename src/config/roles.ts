@@ -1,6 +1,6 @@
 import { Machines, type LTRoleConfig } from '@hotmeshio/long-tail';
 
-import { ORDER_STEP, OUTCOME, ROLE, SHIP_VIA } from '../modules/constants';
+import { ORDER_STEP, OUTCOME, PRINT_ABOARD, ROLE, SHIP_VIA } from '../modules/constants';
 
 const ENTITY = { FACET: 'serialNumber', BY_SUBTYPE: 'subtype', BY_ROLE: 'role' } as const;
 const ORDER = { entity_facet: 'orderId', entity_state_source: ENTITY.BY_ROLE } as const;
@@ -96,9 +96,19 @@ export const STOP_LIST = {
 /** What a person signs when a machine is serviced. */
 export const SERVICE_FORM = {
   title: 'Sign the machine back',
-  'x-lt-order': ['serialNumber', 'plateSerial', 'note'],
+  'x-lt-order': ['serialNumber', 'print', 'plateSerial', 'note'],
   properties: {
     serialNumber: { type: 'string', title: 'Machine', readOnly: true },
+    print: {
+      type: 'string',
+      title: 'The print aboard',
+      description: 'The printer paused its print with an error',
+      'x-lt-showIf': 'metadata.printAboard',
+      'x-lt-options': [
+        { value: PRINT_ABOARD.RESUME, label: 'Resume the print' },
+        { value: PRINT_ABOARD.LOST, label: 'The print cannot be saved' },
+      ],
+    },
     plateSerial: { type: 'string', title: 'Plate on the bed', description: 'Leave empty when the bed is bare' },
     note: { type: 'string', format: 'textarea', title: 'Note' },
   },

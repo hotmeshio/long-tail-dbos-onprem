@@ -29,9 +29,13 @@ describe('parsePrinterAlarms', () => {
   });
 
   it('reads one alarm per printer', () => {
-    expect(parsePrinterAlarms('p1s-02:filament-out@40, p1s-03:nozzle-clog@75')).toEqual({
-      'p1s-02': { code: 'filament-out', percent: 40 }, 'p1s-03': { code: 'nozzle-clog', percent: 75 },
+    expect(parsePrinterAlarms('p1s-02:filament-out@40, p1s-03:0300-8008@75')).toEqual({
+      'p1s-02': { code: 'filament-out', percent: 40 }, 'p1s-03': { code: '0300-8008', percent: 75 },
     });
+  });
+
+  it('throws on a code that is neither filament-out nor a printer error code', () => {
+    expect(() => parsePrinterAlarms('p1s-02:nozzle-clog@40')).toThrow('a printer alarm is filament-out or a code such as 0300-8008, got "nozzle-clog"');
   });
 
   it('throws on an entry with no code, no percent, or a percent out of range', () => {

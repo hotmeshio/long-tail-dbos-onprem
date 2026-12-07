@@ -31,11 +31,11 @@ function steady(value: unknown): unknown {
 /** Record every message of one fleet, in order, with run-to-run values replaced. */
 export function recordStream(broker: Broker, topicRoot: string, siteId: string, fleetId: string) {
   const messages: StreamMessage[] = [];
-  const commands = `/${Machines.CHANNEL.CMD}`;
+  const toMachine = [`/${Machines.CHANNEL.CMD}`, '/request'];
   broker.connect(OBSERVER);
   broker.subscribe(OBSERVER, Machines.lineFilter(topicRoot, siteId, fleetId), (msg: { topic: string; payload: string; retain?: boolean }) => {
     messages.push({
-      direction: msg.topic.endsWith(commands) ? 'to machine' : 'from machine',
+      direction: toMachine.some((end) => msg.topic.endsWith(end)) ? 'to machine' : 'from machine',
       topic: msg.topic,
       ...(msg.retain ? { retained: true as const } : {}),
       payload: steady(JSON.parse(msg.payload)),

@@ -4,7 +4,12 @@ import { tutorialFloor } from '../src/floor/tutorial-floor';
 import { log } from '../src/lib/logger';
 import { LOG_EVENTS, PROCESS } from '../src/modules/constants';
 import { Floor } from './floor';
-import { MockGantry, MockPrinter, MockStation, type MachineSettings, type MockMachine, type PrinterAlarm } from './machines';
+import { printerLogin } from '../src/floor/printer-access';
+import { MockGantry, MockPrinter, MockStation, cardTls, type MachineSettings, type PrinterAlarm } from './machines';
+import type { CardTls } from './machines/printer-card';
+import { printErrorOf } from './machines/printer';
+
+type Played = MockPrinter | MockGantry | MockStation;
 
 try { require('dotenv/config'); } catch { /* env comes from the platform */ }
 
@@ -59,7 +64,7 @@ export function parseOrders(name: string, raw: string | undefined): Record<strin
   return orders;
 }
 
-/** `PRINTER_ALARMS=p1s-02:filament-out@40` names, per printer, an alarm and the percent it strikes at. */
+/** `PRINTER_ALARMS=p1s-02:0300-8008@40` names, per printer, the error it pauses on (`filament-out` or a code) and the percent it strikes at. */
 export function parsePrinterAlarms(raw: string | undefined): Record<string, PrinterAlarm> {
   const alarms: Record<string, PrinterAlarm> = {};
   for (const entry of entries(raw)) {
@@ -67,6 +72,7 @@ export function parsePrinterAlarms(raw: string | undefined): Record<string, Prin
     const [code, at] = rest.split('@');
     const percent = Number(at);
     if (!machineId || !code || !at || !(percent >= 0 && percent <= 100)) throw new Error(`PRINTER_ALARMS entries read machine:code@percent, got "${entry}"`);
+    printErrorOf(code);
     alarms[machineId] = { code, percent };
   }
   return alarms;
@@ -120,7 +126,7 @@ export function oneMachine(argv: string[], fleets: FleetDef[]): FleetDef | null 
   return { ...fleet, machines: [def] };
 }
 
-function machinesOf(fleet: FleetDef, url: string, floor: Floor, mischief: Mischief, stationCapacity: number): MockMachine[] {
+function machinesOf(fleet: FleetDef, url: string, floor: Floor, mischief: Mischief, stationCapacity: number, tls: () => CardTls): Played[] {
   return fleet.machines.map((def, index) => {
     const id = def.machineId;
     const settings: MachineSettings = {
@@ -129,7 +135,10 @@ function machinesOf(fleet: FleetDef, url: string, floor: Floor, mischief: Mischi
       heartbeats: true,
     };
     const link = new Machines.MqttMachineLink({ url, protocolVersion: MQTT_VERSION });
-    if (def.process === PROCESS.PRINT) return new MockPrinter(def, fleet, link, { ...settings, alarm: mischief.printerAlarms[id], ...spoolOf(mischief.spoolPrints, index) });
+    if (def.process === PROCESS.PRINT) {
+      const card = { ...printerLogin(id), tls: tls() };
+      return new MockPrinter(def, fleet, link, { topicRoot: settings.topicRoot, cycleMs: settings.cycleMs, heartbeats: settings.heartbeats, alarm: mischief.printerAlarms[id], ...spoolOf(mischief.spoolPrints, index), card });
+    }
     if (def.process === PROCESS.MOVE) return new MockGantry(def, fleet, link, { ...settings, refuses: mischief.gantryRefuses, emptyBeds: mischief.gantryEmptyBeds }, floor);
     const orders = { failOrders: mischief.stationFails[id], pauseOrders: mischief.stationPauses[id], faultOrders: mischief.stationFaults[id] };
     return new MockStation(def, fleet, link, { ...settings, ...orders, capacity: stationCapacity }, floor);
@@ -151,7 +160,9 @@ async function main(): Promise<void> {
   const one = oneMachine(process.argv, fleets);
   const floor = new Floor(parseSeconds('CONVEYOR_SECONDS', process.env.CONVEYOR_SECONDS, DEFAULT_CONVEYOR_SECONDS) * 1000);
   const stationCapacity = Math.max(1, parseCount('STATION_CAPACITY', process.env.STATION_CAPACITY));
-  const machines = (one ? [one] : fleets).flatMap((fleet) => machinesOf(fleet, url, floor, mischief, stationCapacity));
+  let made: CardTls | undefined;
+  const tls = () => (made ??= cardTls());
+  const machines = (one ? [one] : fleets).flatMap((fleet) => machinesOf(fleet, url, floor, mischief, stationCapacity, tls));
   for (const machine of machines) await machine.start();
 
   const stop = () => void Promise.all(machines.map((machine) => machine.stop())).finally(() => process.exit(0));
