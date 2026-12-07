@@ -117,7 +117,10 @@ async function awaitReconnect(key: string, input: PrinterTwinInput, twin: Printe
   return { kind: 'again' };
 }
 
-/** Send the file to the printer, wait for the print, and resolve the order's need as the printer. */
+/**
+ * Send the file to the printer and wait for the print. A good print keeps the
+ * order's need open until its plate is harvested; a failed one ends it here.
+ */
 async function awaitPrint(key: string, input: PrinterTwinInput, twin: PrinterTwinState): Promise<PrinterWake> {
   const job = twin.job;
   if (!job) return { kind: 'printed', ok: false };
@@ -155,14 +158,15 @@ async function awaitPrint(key: string, input: PrinterTwinInput, twin: PrinterTwi
   const timedOut = wakeKind(receipt) === 'timeout' || !receipt;
   const ok = !timedOut && !receipt.errorCode && receipt.received !== false;
   const code = ok ? null : timedOut ? 'print-timeout' : latestAlarm(receipt).code ?? receipt.errorCode ?? 'print-failed';
-  await resolveNeedAs(Machines.controllerName(input.siteId, input.fleetId), needId, ok
-    ? { outcome: OUTCOME.DONE, plateSerial: twin.plateSerial, serialNumber: input.serialNumber }
-    : { outcome: OUTCOME.FAILED, code, serialNumber: input.serialNumber });
+  if (!ok) {
+    await resolveNeedAs(Machines.controllerName(input.siteId, input.fleetId), needId, { outcome: OUTCOME.FAILED, code, serialNumber: input.serialNumber });
+  }
   return { kind: 'printed', ok, code };
 }
 
 /**
  * A finished print waits on its plate for the gantry, which leaves a blank plate behind.
+ * The harvest ends the order's printing need, so the order moves on with its plate off the printer.
  * Cancelled with an order aboard, the order goes to reviewing and the printer to servicing.
  */
 async function awaitHarvest(key: string, input: PrinterTwinInput, twin: PrinterTwinState): Promise<PrinterWake> {
@@ -192,8 +196,13 @@ async function awaitHarvest(key: string, input: PrinterTwinInput, twin: PrinterT
     await cancelNeedOf(twin.orderId, ORDER_QUEUES);
     return { kind: 'trouble', code: HARVEST_CANCELLED_CODE };
   }
-  if (harvested && harvested.outcome === OUTCOME.DONE) return { kind: 'plated', plateSerial: harvested.plateSerial ?? null };
-  return { kind: 'again' };
+  if (!harvested || harvested.outcome !== OUTCOME.DONE) return { kind: 'again' };
+  if (twin.job) {
+    await resolveNeedAs(Machines.controllerName(input.siteId, input.fleetId), twin.job.needId, {
+      outcome: OUTCOME.DONE, plateSerial: twin.plateSerial, serialNumber: input.serialNumber,
+    });
+  }
+  return { kind: 'plated', plateSerial: harvested.plateSerial ?? null };
 }
 
 /** A person clears the printer and says which plate, if any, it holds. */

@@ -1,8 +1,8 @@
-import { Machines, type BrokerContext, type BrokerPass } from '@hotmeshio/long-tail';
+import type { BrokerContext, BrokerPass } from '@hotmeshio/long-tail';
 
 import { ESCALATION_STATUS, GANTRY_HOLD_MINUTES, GANTRY_STATE, ROLE, ROW_TYPE } from '../modules/constants';
 import { nextStop, type GantryStop } from '../policy/next-stop';
-import { rowsOf, type BrokerRow } from './rows';
+import { fleetAccountOf, rowsOf, type BrokerRow } from './rows';
 
 const PAGE = 50;
 
@@ -53,7 +53,7 @@ export async function sequenceGantry({ lt, signal }: BrokerContext): Promise<Bro
         orderId: facets.orderId ?? null,
       },
     },
-    assignee: Machines.controllerName(String(gantry.metadata?.siteId ?? ''), String(gantry.metadata?.fleetId ?? '')),
+    assignee: fleetAccountOf(gantry),
   });
   const sent = (result as { data?: { bound?: boolean } }).data?.bound ? 1 : 0;
   return { counts: { free: 1, stops: stops.length, sent } };
