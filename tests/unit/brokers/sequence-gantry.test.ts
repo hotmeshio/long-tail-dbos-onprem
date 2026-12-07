@@ -10,7 +10,7 @@ const PAGE = 50;
 const gantry = (overrides: Partial<BrokerRow> = {}): BrokerRow => ({
   id: 'offer-gantry',
   signal_key: 'twin-gantry-01',
-  metadata: { serialNumber: 'GAN-001', fleetAccount: 'bot-gantry', position: 1 },
+  metadata: { serialNumber: 'GAN-001', siteId: 'site-1', fleetId: 'gantry', position: 1 },
   ...overrides,
 });
 
@@ -62,7 +62,7 @@ describe('sequenceGantry', () => {
         signalKey: 'twin-gantry-01',
         payload: { needId: 'stop-3', serialNumber: 'PRN-003', machineId: 'p1s-03', position: 3, kind: STOP_KIND.HARVEST, reload: true, plateSerial: 'PLT-9', orderId: null },
       },
-      assignee: 'bot-gantry',
+      assignee: 'line-controller-site-1-gantry',
     });
   });
 

@@ -1,4 +1,4 @@
-import type { BrokerContext, BrokerPass } from '@hotmeshio/long-tail';
+import { Machines, type BrokerContext, type BrokerPass } from '@hotmeshio/long-tail';
 
 import { ESCALATION_STATUS, PRINTER_STATE, PRINT_CLAIM_MINUTES, ROLE, ROW_TYPE } from '../modules/constants';
 import { pairPrints, type IdlePrinter, type PrintNeed } from '../policy/pair-prints';
@@ -20,7 +20,7 @@ const needOf = (row: BrokerRow): PrintNeed => ({
 
 const printerOf = (row: BrokerRow): IdlePrinter => ({
   signalKey: String(row.signal_key ?? row.metadata?.signalKey ?? ''),
-  fleetAccount: String(row.metadata?.fleetAccount ?? ''),
+  fleetAccount: Machines.controllerName(String(row.metadata?.siteId ?? ''), String(row.metadata?.fleetId ?? '')),
   serialNumber: String(row.metadata?.serialNumber ?? ''),
   printerModel: String(row.metadata?.printerModel ?? ''),
   filament: String(row.metadata?.filament ?? ''),

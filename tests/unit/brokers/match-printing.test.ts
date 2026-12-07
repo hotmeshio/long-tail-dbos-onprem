@@ -19,7 +19,7 @@ const printer = (n: number, overrides: Partial<BrokerRow> = {}): BrokerRow => ({
   id: `offer-${n}`,
   signal_key: `twin-p1s-0${n}`,
   created_at: `2026-01-01T00:00:0${n}Z`,
-  metadata: { fleetAccount: `bot-${n}`, serialNumber: `PRN-00${n}`, ...FITS },
+  metadata: { siteId: 'site-1', fleetId: 'printers', serialNumber: `PRN-00${n}`, ...FITS },
   ...overrides,
 });
 
@@ -46,7 +46,7 @@ describe('matchPrinting', () => {
         signalKey: 'twin-p1s-01',
         payload: { needId: 'need-1', orderId: 'A-1', gcodeUrl: 'http://assets.invalid/1.3mf', sha256: 'sha-1', attempt: 1 },
       },
-      assignee: 'bot-1',
+      assignee: 'line-controller-site-1-printers',
     });
     expect(pass).toEqual({ again: false, counts: { waiting: 2, idle: 2, matched: 2 } });
   });
