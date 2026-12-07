@@ -1,0 +1,719 @@
+[
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/presence",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "online": true,
+        "software": "1.0.0",
+        "sessionId": "<uuid>"
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/snapshot",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "bootId": "<uuid>",
+        "software": "1.0.0",
+        "mode": "idle",
+        "enabled": true,
+        "recipe": null,
+        "jobs": [],
+        "alarms": [],
+        "cycles": 0
+      }
+    }
+  },
+  {
+    "direction": "to machine",
+    "topic": "line/v1/site-1/printers/PRN-001/cmd",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "cmdId": "cmd-A-1044-print",
+        "op": "dispatch",
+        "args": {
+          "jobId": "A-1044-print",
+          "orderRef": "A-1042",
+          "recipe": {
+            "id": "print-file",
+            "version": "1"
+          },
+          "units": [
+            {
+              "unitId": "A-1042-1",
+              "carrierId": null
+            },
+            {
+              "unitId": "A-1042-2",
+              "carrierId": null
+            }
+          ],
+          "artifact": {
+            "url": "http://assets.invalid/esc-1/round-48.gcode.3mf",
+            "sha256": "<sha256>"
+          }
+        }
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/job",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "event": "queued",
+        "jobId": "A-1044-print",
+        "unitId": "A-1042-1",
+        "orderRef": "A-1042",
+        "recipe": {
+          "id": "print-file",
+          "version": "1"
+        },
+        "carrierId": null
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/job",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "event": "queued",
+        "jobId": "A-1044-print",
+        "unitId": "A-1042-2",
+        "orderRef": "A-1042",
+        "recipe": {
+          "id": "print-file",
+          "version": "1"
+        },
+        "carrierId": null
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/snapshot",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "bootId": "<uuid>",
+        "software": "1.0.0",
+        "mode": "idle",
+        "enabled": true,
+        "recipe": null,
+        "jobs": [
+          {
+            "jobId": "A-1044-print",
+            "units": [
+              "A-1042-1",
+              "A-1042-2"
+            ],
+            "status": "queued"
+          }
+        ],
+        "alarms": [],
+        "cycles": 0
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/job",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "event": "started",
+        "jobId": "A-1044-print",
+        "unitId": "A-1042-1",
+        "orderRef": "A-1042",
+        "recipe": {
+          "id": "print-file",
+          "version": "1"
+        },
+        "carrierId": null
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/cmd/reply",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "cmdId": "cmd-A-1044-print",
+        "status": "accepted",
+        "reason": "queued A-1044-print"
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/job",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "event": "started",
+        "jobId": "A-1044-print",
+        "unitId": "A-1042-2",
+        "orderRef": "A-1042",
+        "recipe": {
+          "id": "print-file",
+          "version": "1"
+        },
+        "carrierId": null
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/snapshot",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "bootId": "<uuid>",
+        "software": "1.0.0",
+        "mode": "running",
+        "enabled": true,
+        "recipe": null,
+        "jobs": [
+          {
+            "jobId": "A-1044-print",
+            "units": [
+              "A-1042-1",
+              "A-1042-2"
+            ],
+            "status": "running"
+          }
+        ],
+        "alarms": [],
+        "cycles": 0
+      }
+    }
+  },
+  {
+    "direction": "to machine",
+    "topic": "line/v1/site-1/printers/PRN-001/cmd",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "cmdId": "cmd-pause",
+        "op": "pause",
+        "args": {}
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/alarm/print-paused",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "alarmId": "print-paused",
+        "code": "print-paused",
+        "level": "warning",
+        "text": "A-1044-print paused",
+        "raisedAt": "<time>",
+        "active": true,
+        "clearedAt": null
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/snapshot",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "bootId": "<uuid>",
+        "software": "1.0.0",
+        "mode": "running",
+        "enabled": true,
+        "recipe": null,
+        "jobs": [
+          {
+            "jobId": "A-1044-print",
+            "units": [
+              "A-1042-1",
+              "A-1042-2"
+            ],
+            "status": "running"
+          }
+        ],
+        "alarms": [
+          "print-paused"
+        ],
+        "cycles": 0
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/cmd/reply",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "cmdId": "cmd-pause",
+        "status": "accepted",
+        "reason": "paused A-1044-print"
+      }
+    }
+  },
+  {
+    "direction": "to machine",
+    "topic": "line/v1/site-1/printers/PRN-001/cmd",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "cmdId": "cmd-resume",
+        "op": "resume",
+        "args": {}
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/alarm/print-paused",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "alarmId": "print-paused",
+        "code": "print-paused",
+        "level": "warning",
+        "text": "A-1044-print paused",
+        "raisedAt": "<time>",
+        "active": false,
+        "clearedAt": "<time>"
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/snapshot",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "bootId": "<uuid>",
+        "software": "1.0.0",
+        "mode": "running",
+        "enabled": true,
+        "recipe": null,
+        "jobs": [
+          {
+            "jobId": "A-1044-print",
+            "units": [
+              "A-1042-1",
+              "A-1042-2"
+            ],
+            "status": "running"
+          }
+        ],
+        "alarms": [],
+        "cycles": 0
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/cmd/reply",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "cmdId": "cmd-resume",
+        "status": "accepted",
+        "reason": "resumed A-1044-print"
+      }
+    }
+  },
+  {
+    "direction": "to machine",
+    "topic": "line/v1/site-1/printers/PRN-001/cmd",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "cmdId": "cmd-stop",
+        "op": "stop",
+        "args": {}
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/cmd/reply",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "cmdId": "cmd-stop",
+        "status": "accepted",
+        "reason": "stopped A-1044-print"
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/alarm/print-stopped",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "alarmId": "print-stopped",
+        "code": "print-stopped",
+        "level": "warning",
+        "text": "print-stopped during A-1044-print",
+        "raisedAt": "<time>",
+        "active": true,
+        "clearedAt": null
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/snapshot",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "bootId": "<uuid>",
+        "software": "1.0.0",
+        "mode": "idle",
+        "enabled": true,
+        "recipe": null,
+        "jobs": [],
+        "alarms": [
+          "print-stopped"
+        ],
+        "cycles": 0
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/job",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "event": "withdrawn",
+        "jobId": "A-1044-print",
+        "unitId": "A-1042-1",
+        "orderRef": "A-1042",
+        "recipe": {
+          "id": "print-file",
+          "version": "1"
+        },
+        "carrierId": null,
+        "reason": "print-stopped"
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/job",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "event": "withdrawn",
+        "jobId": "A-1044-print",
+        "unitId": "A-1042-2",
+        "orderRef": "A-1042",
+        "recipe": {
+          "id": "print-file",
+          "version": "1"
+        },
+        "carrierId": null,
+        "reason": "print-stopped"
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/snapshot",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "bootId": "<uuid>",
+        "software": "1.0.0",
+        "mode": "idle",
+        "enabled": true,
+        "recipe": null,
+        "jobs": [],
+        "alarms": [
+          "print-stopped"
+        ],
+        "cycles": 0
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/alarm/print-stopped",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "alarmId": "print-stopped",
+        "code": "print-stopped",
+        "level": "warning",
+        "text": "print-stopped during A-1044-print",
+        "raisedAt": "<time>",
+        "active": false,
+        "clearedAt": "<time>"
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/snapshot",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "bootId": "<uuid>",
+        "software": "1.0.0",
+        "mode": "idle",
+        "enabled": true,
+        "recipe": null,
+        "jobs": [],
+        "alarms": [],
+        "cycles": 0
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printers/PRN-001/presence",
+    "payload": {
+      "v": "1",
+      "id": "<uuid>",
+      "at": "<time>",
+      "source": {
+        "site": "site-1",
+        "line": "printers",
+        "machine": "PRN-001",
+        "station": "p1s-01"
+      },
+      "body": {
+        "online": false,
+        "sessionId": "<uuid>",
+        "reason": "graceful"
+      }
+    }
+  }
+]

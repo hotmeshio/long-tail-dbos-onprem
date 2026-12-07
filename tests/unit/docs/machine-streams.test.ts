@@ -43,18 +43,34 @@ describe('the machine streams in docs/machine-streams', () => {
     await expect(await printerStream({ spoolPrints: 1, spoolLeft: 0 }, ['A-1043-print'])).toMatchFileSnapshot(`${STREAMS}/printer-filament-out.json`);
   });
 
-  it('gantry: lifts a printed plate off, then sets a blank one', async () => {
+  it('printer: is paused, resumed, then stopped by hand', async () => {
+    const rig = makePrinterHarness({ cycleMs: 600 });
+    const stream = recordStream(rig.broker, TOPIC_ROOT, rig.fleet.siteId, rig.fleet.fleetId);
+    const beat = () => new Promise((done) => setTimeout(done, 15));
+    await rig.printer.start();
+    rig.send(OP.DISPATCH, dispatchArgs({ jobId: 'A-1044-print' }), 'cmd-A-1044-print');
+    await beat();
+    for (const op of [OP.PAUSE, OP.RESUME, OP.STOP]) {
+      rig.send(op, {}, `cmd-${op}`);
+      await beat();
+    }
+    await rig.settle();
+    await rig.printer.stop();
+    await expect(stream.json()).toMatchFileSnapshot(`${STREAMS}/printer-pause-stop.json`);
+  });
+
+  it('gantry: swaps a printed plate for a blank one, then plates a bare bed', async () => {
     const broker = new Machines.MemoryBroker();
     const fleet = floorFleet(FLEET.GANTRY);
     const gantry = new MockGantry(fleet.machines[0], fleet, new Machines.MemoryMachineLink(broker), {
-      topicRoot: TOPIC_ROOT, cycleMs: 2, heartbeats: false, mintPlate: () => 'PL-0002',
+      topicRoot: TOPIC_ROOT, cycleMs: 2, heartbeats: false, mintPlate: () => 'PL-004822',
     }, new Floor());
     const stream = recordStream(broker, TOPIC_ROOT, fleet.siteId, fleet.fleetId);
     await gantry.start();
     const commands = Machines.machineTopic(TOPIC_ROOT, gantry.ident, Machines.CHANNEL.CMD);
     const moves = [
-      { cmdId: 'cmd-unload', op: GANTRY_OP.UNLOAD_PLATE, args: { printer: 'p1s-01', plateSerial: 'PL-0001' } },
-      { cmdId: 'cmd-load', op: GANTRY_OP.LOAD_PLATE, args: { printer: 'p1s-01' } },
+      { cmdId: 'cmd-swap', op: GANTRY_OP.SWAP_PLATE, args: { printer: 'PRN-001', position: 1, plateSerial: 'PL-004821', reload: true } },
+      { cmdId: 'cmd-load', op: GANTRY_OP.LOAD_PLATE, args: { printer: 'PRN-002', position: 2 } },
     ];
     for (const move of moves) {
       broker.publish(commands, JSON.stringify(Machines.buildEnvelope(gantry.ident, move)));
@@ -69,7 +85,7 @@ describe('the machine streams in docs/machine-streams', () => {
     const rig = makeStationHarness();
     const stream = recordStream(rig.broker, STATION_TOPIC_ROOT, rig.fleet.siteId, rig.fleet.fleetId);
     await rig.start();
-    rig.floor.enter('PL-0001');
+    rig.floor.enter('PL-004821');
     await rig.settle();
     await rig.answer('edge-01');
     await rig.stop();

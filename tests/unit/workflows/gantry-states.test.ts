@@ -35,6 +35,10 @@ describe('nextGantryState', () => {
     expect(nextGantryState(twin(WORKING, { stop: STOP }), { kind: 'moved', ok: false })).toEqual(twin(SERVICING, { position: 3 }));
   });
 
+  it('shows the code a failed move carried', () => {
+    expect(nextGantryState(twin(WORKING, { stop: STOP }), { kind: 'moved', ok: false, code: 'no-part-on-bed' })).toEqual(twin(SERVICING, { position: 3, code: 'no-part-on-bed' }));
+  });
+
   it('keeps its position when a move ends with no stop', () => {
     expect(nextGantryState(twin(WORKING), { kind: 'moved', ok: true })).toEqual(twin(WAITING));
   });

@@ -2,7 +2,7 @@
 
 Every machine on the floor speaks MQTT. The site's fleet gateways listen on the broker, and each machine's twin turns what the gateway hears into the escalation the dashboard shows. The mock floor (`mock/`) plays each machine with the same messages a real one sends, so a floor with no hardware runs the whole story.
 
-This page covers the topics, each machine's lifecycle message by message, how provisioning ties a machine to the program that plays it, and how to add a printer.
+This page covers the topics, each machine's lifecycle message by message, the commands a person sends a machine by hand, how provisioning ties a machine to the program that plays it, and how to add a printer.
 
 ## One machine, three parts
 
@@ -27,7 +27,7 @@ line/v1/<site>/<fleet>/<serial>/<channel>
 | `presence` | From the machine | Online with a session id at connect; offline at a clean stop or as the last will |
 | `snapshot` | From the machine | The whole machine at one moment: mode, queued and running jobs, active alarms, cycle count |
 | `cmd` | To the machine | One command with a `cmdId`, an `op` and its `args` |
-| `cmd/reply` | From the machine | The answer to a command, by `cmdId`: `accepted`, `completed` or `rejected` |
+| `cmd/reply` | From the machine | The answer to a command, by `cmdId`: `accepted`, `completed`, `refused` or `failed` |
 | `job` | From the machine | One event per unit of a job: `queued`, `started`, `progress`, `arrived`, `withdrawn` |
 | `alarm/<alarmId>` | From the machine | An alarm raised (`active: true`) and later cleared (`active: false`) |
 | `report/<name>` | From the machine | A message the fleet's codec names, such as a station's scans |
@@ -42,7 +42,8 @@ Every message is one envelope: a version, an id, a time, the machine it concerns
 |---|---|
 | [`printer-print.json`](machine-streams/printer-print.json) | A printer comes online, prints one job and goes offline |
 | [`printer-filament-out.json`](machine-streams/printer-filament-out.json) | A printer runs out of filament partway through a job |
-| [`gantry-moves.json`](machine-streams/gantry-moves.json) | The gantry lifts a printed plate off a printer, then sets a blank one |
+| [`printer-pause-stop.json`](machine-streams/printer-pause-stop.json) | A person pauses a running print, resumes it, then stops it |
+| [`gantry-moves.json`](machine-streams/gantry-moves.json) | The gantry reports ready, swaps a printed plate for a blank one, then plates a bare bed |
 | [`station-visit.json`](machine-streams/station-visit.json) | A station scans a plate in, works it and passes it on |
 
 The files come from the mock machines themselves. `tests/unit/docs/machine-streams.test.ts` runs each mock against an in-memory broker and compares what it published with the file, so `npm test` keeps the files and the mocks in step. After a change to a mock, `npx vitest run tests/unit/docs -u` writes the new streams.
@@ -96,29 +97,102 @@ An `offline` printer takes no orders, because the printing broker reads `idling`
 
 | # | Message | Body | The twin's escalation |
 |---|---|---|---|
-| 1 | `cmd` to the gantry | `op: unload-plate` with the printer and the plate serial | `working` opens with the printer, the plate and the order id |
+| 1 | `cmd` to the gantry | `op: swap-plate` with the printer, the plate serial and `reload: true` | `working` opens with the printer, the plate and the order id |
 | 2 | `cmd/reply` | `accepted`, `preparing: true` | |
-| 3 | `cmd/reply` | `completed` | The printer's `harvesting` need resolves as the gantry |
-| 4 | `cmd` to the gantry | `op: load-plate` with the printer | |
-| 5 | `cmd/reply` | `accepted`, `preparing: true` | |
-| 6 | `cmd/reply` | `completed` with `data.plateSerial`, the blank plate now on the bed | The printer goes to `idling` on that plate; the gantry to `waiting` |
+| 3 | `report/processing_event_occurred` | `event_code: PLATE_PICKED`, `event_sequence: 1`, the printer and the plate | |
+| 4 | `report/processing_event_occurred` | `event_code: PLATE_ON_CONVEYOR`, `event_sequence: 2` | |
+| 5 | `report/processing_event_occurred` | `event_code: BLANK_PLATE_PLACED`, `event_sequence: 3`, the printer and the new plate | |
+| 6 | `cmd/reply` | `completed` with `data.plateSerial`, the blank plate now on the bed | The printer's `harvesting` need resolves as the gantry; the printer goes to `idling` on that plate |
+| 7 | `report/ready_for_work` | `ready: true` and `position`, the printer the gantry stopped over | The gantry is `waiting` |
 
-A harvest is an unload followed by a load at the same printer. A printer with a bare bed gets the load alone. `GANTRY_REFUSES=1` has the gantry reject its next move, which sends it to `gantry-servicing`.
+A harvest is one visit: `swap-plate` lifts the printed plate onto the conveyor and sets a blank one on the same bed. `reload` is true unless the command says otherwise, and `reload: false` leaves the bed bare. A printer with a bare bed gets `load-plate`. The gantry reports each milestone of a move as it reaches it, numbered from 1 within the move, so the stream shows where the arm is between the two replies. A move sent while another runs is accepted with `queued` in its reason and starts when the arm is free.
+
+The gantry publishes `report/ready_for_work` when it comes online and each time its last queued move ends. `comm-check` asks the same question on demand: the gantry replies at once with `data.ready` and `data.position`, also while a move runs.
+
+A pickup that finds the bed empty ends `failed` with `code: no-part-on-bed`. The printer's `harvesting` need is posted again, and the gantry goes to `gantry-servicing` showing that code until a person signs it back. `GANTRY_EMPTY_BEDS=1` has the mock gantry find its next pickup empty, and `GANTRY_REFUSES=1` has it reject its next move, which also sends it to `gantry-servicing`.
 
 ## A station works a plate
 
 | # | Message | Body | What the site does |
 |---|---|---|---|
-| 1 | `report/product_entry_scan` | The plate serial as `carrier_id`, with a `ref` | `plateIn` claims the order's need at that station by plate serial |
+| 1 | `report/product_entry_scan` | The plate serial as `carrier_id`, `scan_status: READ`, with a `ref` | `plateIn` claims the order's need at that station by plate serial |
 | 2 | `cmd` to the station | `op: process_job_create`, `status: ACCEPTED`, the order id | The station now knows which order the plate carries |
-| 3 | `report/process_job_create_ack` | `ACCEPTED` | |
-| 4 | `report/process_start` | The plate and the order | |
-| 5 | `report/process_end` | `outcome: PASS` or `FAIL` with a reason code | `plateOut` resolves the need as the station; the order posts its next need |
-| 6 | `report/product_exit` | The plate and the order | The plate rides on to the next station |
+| 3 | `report/process_job_create_ack` | `result: ACCEPTED`, the `process_job_id` (`A-1042-edging`), `reason_code: null` | |
+| 4 | `report/process_start` | The plate, the job and the order | |
+| 5 | `report/process_end` | `execution_status: COMPLETED`, `outcome: PASS` or `FAIL`, a `fail_reason_code` on a fail | `plateOut` resolves the need as the station; the order posts its next need |
+| 6 | `report/product_exit` | `departure_reason: NORMAL_TRANSFER` | The plate rides on to the next station |
+
+A plate with no open need at the station is answered `status: REJECTED` with `reason: no-open-need`. The station acknowledges with `result: REJECTED` and that `reason_code`, and the plate leaves with `departure_reason: MANUAL_REMOVAL`.
 
 An order the reviewer sends to a station starts one step earlier. The site sends the station `op: product_entry_call` with the plate serial as `carrier_id`; the station replies `ACCEPTED`, brings the plate in, and the visit runs from step 1. The call is an escalation on the `stations` queue carrying the order id, so it shows in a search for the order.
 
 `STATION_FAILS=inspect-01:A-1044` fails one order at one station, `STATION_PAUSES=mount-01:A-1043` holds one, and `STATION_FAULTS=edge-01:A-1045` faults the station while it holds the plate.
+
+## Commands sent by hand
+
+A machine's page on the dashboard opens on **Now**: what the machine is doing, the escalation its twin holds open, and anything else open on it. It is the page a line engineer or a maintenance technician keeps up while standing at one machine. The line runs itself, so the twins and the brokers send nearly every command. **Send a command** on that page is for the moments a person takes over: holding a print to look at it, ending one that has gone wrong, calling a plate into a station, moving a plate with the gantry during servicing.
+
+A command sent by hand takes the same path as one a twin sends. It is an escalation on the fleet's queue, signed by the person who sent it. The gateway publishes it on the machine's `cmd` topic, the machine answers on `cmd/reply`, and the answer resolves the escalation, so the command and its outcome show in the machine's history and in a search for the order.
+
+| Reply | Meaning |
+|---|---|
+| `accepted` | The machine took the command. With `preparing: true` the work is still under way and a final reply follows |
+| `completed` | The work the command asked for is done; `data` carries what it produced |
+| `refused` | The machine cannot do this now; `reason` says why |
+| `failed` | The machine tried and could not finish |
+
+Each fleet offers the commands its machines take, and the form for each one carries its fields, defaults and examples.
+
+**Printers** take the Bambu P1S requests the line uses.
+
+| Command | Args | The printer |
+|---|---|---|
+| `pause` | | Holds the running print and raises the warning `print-paused` |
+| `resume` | | Carries on with the held print and clears the warning |
+| `stop` | | Ends the running print. It raises the warning `print-stopped` and withdraws the job, the twin goes to `print-servicing` with `code: print-stopped`, and the order prints again |
+| `print-speed` | `level`: `silent`, `standard`, `sport` or `ludicrous` | Sets the speed and replies with the level |
+| `chamber-light` | `mode`: `on` or `off` | Switches the chamber light and replies with its state |
+| `snapshot` | | Publishes its `snapshot` |
+
+**The gantry** takes three plate moves and a check.
+
+| Command | Args | The gantry |
+|---|---|---|
+| `load-plate` | `printer` (its serial number), `position` | Sets a blank plate on the printer and replies with its `plateSerial` |
+| `unload-plate` | `printer`, `position`, `plateSerial` | Lifts the plate off the printer onto the conveyor |
+| `swap-plate` | `printer`, `position`, `plateSerial`, `reload` (true by default) | Lifts the plate off and sets a blank one in one visit, and replies with the new `plateSerial` |
+| `comm-check` | | Replies at once with `ready` and its `position` |
+| `snapshot` | | Publishes its `snapshot` |
+
+**Stations** take the call for a plate and the job that answers a scan.
+
+| Command | Args | The station |
+|---|---|---|
+| `product_entry_call` | `carrier_id` | Brings the plate in and scans it |
+| `process_job_create` | `carrier_id`, `status`, `orderId`, `process_job_id`, `process_type`, `reason` | Starts work on the plate for that order, or sends the plate out when `status` is `REJECTED` |
+| `snapshot` | | Publishes its `snapshot` |
+
+### Where a fleet's commands are declared
+
+```
+src/fleets/
+  index.ts              one codec per fleet of the site
+  command-codec.ts      builds a codec from a list of commands
+  printers/
+    commands.ts         what a printer may be sent
+    codec.ts
+  gantry/
+    commands.ts         what the gantry may be sent
+    codec.ts
+  stations/
+    commands.ts         what a station may be sent
+    codec.ts            also routes a station's reports to plateIn and plateOut
+src/types/fleet-commands.ts   the shape of a command
+mock/printer.ts, mock/gantry.ts, mock/station.ts   the machine's side of each command
+docs/machine-streams/   the recorded stream of each lifecycle
+```
+
+A `commands.ts` file is the whole list for its family. Each entry names the `op`, says in a sentence what it does, and gives a JSON Schema property for each arg. The dashboard builds the command list and each form from these entries, and the gateway checks a command's args against them before it sends. A new command is one entry in `commands.ts` and one case in the mock.
 
 ## Add a printer
 

@@ -21,6 +21,7 @@ export interface Mischief {
   printerAlarms: Record<string, PrinterAlarm>;
   spoolPrints: number;
   gantryRefuses: number;
+  gantryEmptyBeds: number;
   stationFails: Record<string, string[]>;
   stationPauses: Record<string, string[]>;
   stationFaults: Record<string, string[]>;
@@ -123,7 +124,7 @@ function machinesOf(fleet: FleetDef, url: string, floor: Floor, mischief: Mischi
     };
     const link = new Machines.MqttMachineLink({ url, protocolVersion: MQTT_VERSION });
     if (def.process === PROCESS.PRINT) return new MockPrinter(def, fleet, link, { ...settings, alarm: mischief.printerAlarms[id], ...spoolOf(mischief.spoolPrints, index) });
-    if (def.process === PROCESS.MOVE) return new MockGantry(def, fleet, link, { ...settings, refuses: mischief.gantryRefuses }, floor);
+    if (def.process === PROCESS.MOVE) return new MockGantry(def, fleet, link, { ...settings, refuses: mischief.gantryRefuses, emptyBeds: mischief.gantryEmptyBeds }, floor);
     const orders = { failOrders: mischief.stationFails[id], pauseOrders: mischief.stationPauses[id], faultOrders: mischief.stationFaults[id] };
     return new MockStation(def, fleet, link, { ...settings, ...orders }, floor);
   });
@@ -135,6 +136,7 @@ async function main(): Promise<void> {
     printerAlarms: parsePrinterAlarms(process.env.PRINTER_ALARMS),
     spoolPrints: parseCount('SPOOL_PRINTS', process.env.SPOOL_PRINTS),
     gantryRefuses: parseCount('GANTRY_REFUSES', process.env.GANTRY_REFUSES),
+    gantryEmptyBeds: parseCount('GANTRY_EMPTY_BEDS', process.env.GANTRY_EMPTY_BEDS),
     stationFails: parseOrders('STATION_FAILS', process.env.STATION_FAILS),
     stationPauses: parseOrders('STATION_PAUSES', process.env.STATION_PAUSES),
     stationFaults: parseOrders('STATION_FAULTS', process.env.STATION_FAULTS),

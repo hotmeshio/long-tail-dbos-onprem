@@ -36,6 +36,8 @@ export interface Reply {
   reason: string;
   /** The machine took the command and will say more under the same command id. */
   preparing?: boolean;
+  /** Why the work failed, as the machine names it. */
+  code?: string;
   /** Sent with the answer. */
   data?: Record<string, unknown>;
   /** Nothing goes on the wire: the command was itself an answer. */
@@ -235,8 +237,8 @@ export abstract class MockMachine {
 
   private async reply(cmdId: string, answer: Reply): Promise<void> {
     if (answer.silent) return;
-    const { status, reason, preparing, data } = answer;
-    await this.publish(CHANNEL.REPLY, { cmdId, status, reason, ...(preparing ? { preparing: true } : {}), ...(data ? { data } : {}) });
+    const { status, reason, preparing, code, data } = answer;
+    await this.publish(CHANNEL.REPLY, { cmdId, status, reason, ...(preparing ? { preparing: true } : {}), ...(code ? { code } : {}), ...(data ? { data } : {}) });
   }
 
   protected async publish(channel: string, body: Record<string, unknown>, retain = false): Promise<void> {

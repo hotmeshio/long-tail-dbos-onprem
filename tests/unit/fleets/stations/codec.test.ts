@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { routeReport, stationCodec } from '../../../src/fleets/station-codec';
-import { STATION_MESSAGE, STATION_STATUS, WORKFLOW } from '../../../src/modules/constants';
+import { routeReport, stationCodec } from '../../../../src/fleets/stations/codec';
+import { STATION_MESSAGE, STATION_STATUS, WORKFLOW } from '../../../../src/modules/constants';
+import { rowOpNames } from '../../../helpers/row-ops';
 
 type Inspection = Parameters<typeof routeReport>[0];
 const REF = 'PLT-7';
@@ -20,7 +21,7 @@ describe('routeReport', () => {
   });
 
   it('turns a process end into a notice for the workflow that takes a plate out', () => {
-    const end = report(STATION_MESSAGE.PROCESS_END, { ref: REF, status: STATION_STATUS.PASS });
+    const end = report(STATION_MESSAGE.PROCESS_END, { ref: REF, outcome: STATION_STATUS.PASS });
     expect(routeReport(end)).toEqual({
       ...end,
       notice: { ref: REF, kind: STATION_MESSAGE.PROCESS_END, workflow: { type: WORKFLOW.PLATE_OUT } },
@@ -28,14 +29,14 @@ describe('routeReport', () => {
   });
 
   it('turns a refused job into the same notice', () => {
-    const refused = report(STATION_MESSAGE.JOB_CREATE_ACK, { ref: REF, status: STATION_STATUS.REJECTED });
+    const refused = report(STATION_MESSAGE.JOB_CREATE_ACK, { ref: REF, result: STATION_STATUS.REJECTED });
     expect(routeReport(refused)).toMatchObject({
       notice: { ref: REF, kind: STATION_MESSAGE.JOB_CREATE_ACK, workflow: { type: WORKFLOW.PLATE_OUT } },
     });
   });
 
   it('passes an accepted job through', () => {
-    const accepted = report(STATION_MESSAGE.JOB_CREATE_ACK, { ref: REF, status: STATION_STATUS.ACCEPTED });
+    const accepted = report(STATION_MESSAGE.JOB_CREATE_ACK, { ref: REF, result: STATION_STATUS.ACCEPTED });
     expect(routeReport(accepted)).toBe(accepted);
   });
 
@@ -61,8 +62,17 @@ describe('routeReport', () => {
 });
 
 describe('stationCodec', () => {
-  it('declares the commands a station takes: the job that answers a scan, and the call for a plate', () => {
-    const codec = stationCodec('line/v1')({ siteId: 'site-1', fleetId: 'stations', machines: [] });
-    expect(codec.rowOps).toEqual([{ op: STATION_MESSAGE.JOB_CREATE }, { op: STATION_MESSAGE.ENTRY_CALL }]);
+  const codec = stationCodec('line/v1')({ siteId: 'site-1', fleetId: 'stations', machines: [] });
+
+  it('declares the commands a station takes: the call for a plate, and the job that answers a scan', () => {
+    expect(rowOpNames(codec)).toEqual([STATION_MESSAGE.ENTRY_CALL, STATION_MESSAGE.JOB_CREATE]);
+    expect(codec.controlOps).toEqual([]);
+  });
+
+  it('routes the reports it decodes', () => {
+    const topic = 'line/v1/site-1/stations/edge-01/report/product_entry_scan';
+    const payload = JSON.stringify({ source: { siteId: 'site-1', lineId: 'stations', machineId: 'edge-01' }, body: { ref: REF } });
+    const answers = codec.decode(topic, payload, false).map((seen) => seen.answer?.op).filter(Boolean);
+    expect(answers).toEqual([STATION_MESSAGE.JOB_CREATE]);
   });
 });
