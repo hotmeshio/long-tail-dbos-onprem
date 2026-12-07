@@ -1,3 +1,5 @@
+import { AsyncResource } from 'node:async_hooks';
+
 import { DBOS, Error as DBOSErrors } from '@dbos-inc/dbos-sdk';
 import { api } from '@hotmeshio/long-tail';
 
@@ -24,6 +26,9 @@ export interface TwinEnd {
 type StartTwin = (workflowID: string, generation: number) => Promise<unknown>;
 
 const restartedAt = new Map<string, number>();
+
+/** The async context of site start, where a DBOS call belongs to no workflow run. */
+const siteContext = new AsyncResource('twin-restart');
 let held = false;
 
 /** Leave failed twins down: the site is shutting down. */
@@ -107,8 +112,8 @@ export function registerTwin<I extends TwinIdentity>(
         const failed = DBOS.workflowID ?? twinWorkflowId(input.machineId, input.generation ?? 0);
         log(LOG_EVENTS.TWIN_FAILED, { machineId: input.machineId, twin: failed, error: messageOf(err) });
         const fresh = Object.fromEntries(Object.entries(input).filter(([key]) => !carried.includes(key as keyof I))) as I;
-        void restartTwin(input.machineId, failed, (workflowID, generation) =>
-          DBOS.startWorkflow(workflow, { workflowID })({ ...fresh, generation }));
+        void siteContext.runInAsyncScope(() => restartTwin(input.machineId, failed, (workflowID, generation) =>
+          DBOS.startWorkflow(workflow, { workflowID })({ ...fresh, generation })));
       }
       throw err;
     }

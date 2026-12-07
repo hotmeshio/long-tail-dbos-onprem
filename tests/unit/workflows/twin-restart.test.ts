@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ESCALATION_STATUS, LOG_EVENTS, TWIN_RESTART_SKIP, type LogEvent } from '../../../src/modules/constants';
@@ -150,6 +152,17 @@ describe('registerTwin', () => {
     expect(logged.contexts(LOG_EVENTS.TWIN_FAILED)).toEqual([{ machineId: 'p1s-03', twin: FAILED, error: 'unexpected step' }]);
     expect(startWorkflow).toHaveBeenCalledWith(workflow, { workflowID: 'twin-p1s-03-g3' });
     expect(startTwin).toHaveBeenCalledWith({ machineId: 'p1s-03', position: 3, generation: 3 });
+  });
+
+  it('restarts in the context of site start, apart from the failed run', async () => {
+    const runContext = new AsyncLocalStorage<string>();
+    const seen: Array<string | undefined> = [];
+    readTwinSeat.mockImplementation(async () => { seen.push(runContext.getStore()); return NEXT; });
+    startTwin.mockImplementation(async () => { seen.push(runContext.getStore()); });
+    const workflow = restart.registerTwin(async (_input: Input) => { throw new Error('unexpected step'); }, 'printerTwin', CARRIED);
+    await expect(runContext.run(FAILED, () => workflow(INPUT))).rejects.toThrow('unexpected step');
+    await settle();
+    expect(seen).toEqual([undefined, undefined]);
   });
 
   it('leaves a cancelled twin down', async () => {
