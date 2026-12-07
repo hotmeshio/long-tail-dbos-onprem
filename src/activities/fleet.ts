@@ -16,8 +16,6 @@ export interface ProvisionedMachine {
   fleetId: FleetId;
   machineId: string;
   serialNumber: string;
-  /** The account the fleet's machines act as. */
-  fleetAccount: string;
   process: string;
   attributes: Record<string, string | number | boolean>;
   printTimeout: string;
@@ -45,7 +43,6 @@ export async function addMachine(fleetId: FleetId, machine: MachineDef): Promise
     fleetId,
     machineId: machine.machineId,
     serialNumber,
-    fleetAccount: Machines.controllerName(siteId, fleetId),
     process: machine.process,
     attributes: machine.attributes ?? {},
     printTimeout: config.print.timeout,

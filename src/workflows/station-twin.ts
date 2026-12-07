@@ -19,7 +19,6 @@ export interface StationTwinInput {
   machineId: string;
   process: string;
   serialNumber: string;
-  fleetAccount: string;
   generation?: number;
   state?: StationState;
 }
@@ -68,7 +67,7 @@ export async function stationTwin(input: StationTwinInput): Promise<{ machineId:
     if (kind === 'alarm' && wake) {
       const alarm = latestAlarm(wake);
       if (alarm.level === ALARM_LEVEL.FATAL) {
-        await loseNeedsOf(input.process, input.serialNumber, input.fleetAccount, alarm.code ?? 'station-fault');
+        await loseNeedsOf(input.process, input.serialNumber, Machines.controllerName(input.siteId, input.fleetId), alarm.code ?? 'station-fault');
       }
     }
     const next = nextStationState(state, kind);
