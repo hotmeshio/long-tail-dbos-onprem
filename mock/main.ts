@@ -12,6 +12,8 @@ const MQTT_VERSION = 5;
 const DEFAULTS = { SITE_ID: 'site-1', TOPIC_ROOT: 'line/v1' } as const;
 const SECONDS_ENV: Record<string, string> = { [PROCESS.PRINT]: 'PRINT_SECONDS', [PROCESS.MOVE]: 'GANTRY_SECONDS' };
 const STATION_SECONDS = 'STATION_SECONDS';
+/** How long a plate rides between machines. The floor takes about ten minutes; the sim stands in with seconds. */
+const DEFAULT_CONVEYOR_SECONDS = 6;
 
 /** What the environment tells the mock machines to do wrong. */
 export interface Mischief {
@@ -22,6 +24,13 @@ export interface Mischief {
   stationFails: Record<string, string[]>;
   stationPauses: Record<string, string[]>;
   stationFaults: Record<string, string[]>;
+}
+
+/** Seconds of zero or more; unset reads as the default. */
+export function parseSeconds(name: string, raw: string | undefined, fallback: number): number {
+  const value = Number(raw === undefined || raw === '' ? fallback : raw);
+  if (!(value >= 0)) throw new Error(`${name} must be 0 or more seconds, got "${raw}"`);
+  return value;
 }
 
 function required(name: string): string {
@@ -111,7 +120,7 @@ export function oneMachine(argv: string[], fleets: FleetDef[]): FleetDef | null 
   return { ...fleet, machines: [def] };
 }
 
-function machinesOf(fleet: FleetDef, url: string, floor: Floor, mischief: Mischief): MockMachine[] {
+function machinesOf(fleet: FleetDef, url: string, floor: Floor, mischief: Mischief, stationCapacity: number): MockMachine[] {
   return fleet.machines.map((def, index) => {
     const id = def.machineId;
     const settings: MachineSettings = {
@@ -123,7 +132,7 @@ function machinesOf(fleet: FleetDef, url: string, floor: Floor, mischief: Mischi
     if (def.process === PROCESS.PRINT) return new MockPrinter(def, fleet, link, { ...settings, alarm: mischief.printerAlarms[id], ...spoolOf(mischief.spoolPrints, index) });
     if (def.process === PROCESS.MOVE) return new MockGantry(def, fleet, link, { ...settings, refuses: mischief.gantryRefuses, emptyBeds: mischief.gantryEmptyBeds }, floor);
     const orders = { failOrders: mischief.stationFails[id], pauseOrders: mischief.stationPauses[id], faultOrders: mischief.stationFaults[id] };
-    return new MockStation(def, fleet, link, { ...settings, ...orders }, floor);
+    return new MockStation(def, fleet, link, { ...settings, ...orders, capacity: stationCapacity }, floor);
   });
 }
 
@@ -140,8 +149,9 @@ async function main(): Promise<void> {
   };
   const fleets = floorFleets(process.env.SITE_ID || DEFAULTS.SITE_ID);
   const one = oneMachine(process.argv, fleets);
-  const floor = new Floor();
-  const machines = (one ? [one] : fleets).flatMap((fleet) => machinesOf(fleet, url, floor, mischief));
+  const floor = new Floor(parseSeconds('CONVEYOR_SECONDS', process.env.CONVEYOR_SECONDS, DEFAULT_CONVEYOR_SECONDS) * 1000);
+  const stationCapacity = Math.max(1, parseCount('STATION_CAPACITY', process.env.STATION_CAPACITY));
+  const machines = (one ? [one] : fleets).flatMap((fleet) => machinesOf(fleet, url, floor, mischief, stationCapacity));
   for (const machine of machines) await machine.start();
 
   const stop = () => void Promise.all(machines.map((machine) => machine.stop())).finally(() => process.exit(0));

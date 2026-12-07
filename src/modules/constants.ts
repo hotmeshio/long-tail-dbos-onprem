@@ -77,6 +77,7 @@ export const WORKFLOW = {
   STATION_TWIN: 'stationTwin',
   PLATE_IN: 'plateIn',
   PLATE_OUT: 'plateOut',
+  PLATE_NOTE: 'plateNote',
 } as const;
 
 /**
@@ -296,7 +297,10 @@ export const STATION_MESSAGE = {
   PROCESS_START: 'process_start',
   PROCESS_END: 'process_end',
   PRODUCT_EXIT: 'product_exit',
+  EVENT_RECEIPT: 'event_receipt',
 } as const;
+/** Where the site confirms the station reports it is done with. */
+export const STATION_RECEIPT_CHANNEL = `cmd/${STATION_MESSAGE.EVENT_RECEIPT}`;
 export const STATION_STATUS = { READ: 'READ', ACCEPTED: 'ACCEPTED', REJECTED: 'REJECTED', COMPLETED: 'COMPLETED', PASS: 'PASS', FAIL: 'FAIL' } as const;
 /** Why a plate left a station: passed on down the line, or taken off by hand. */
 export const DEPARTURE_REASON = { NORMAL_TRANSFER: 'NORMAL_TRANSFER', MANUAL_REMOVAL: 'MANUAL_REMOVAL' } as const;

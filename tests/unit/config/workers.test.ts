@@ -9,14 +9,14 @@ describe('workers', () => {
   it('registers the order, bin, twin and plate workflows on the site task queue', () => {
     expect(workers.map((worker) => worker.workflow)).toEqual([
       WORKFLOW.MAKE_GLASSES, WORKFLOW.ROLLUP_BIN, WORKFLOW.PROVISION_MACHINE, WORKFLOW.PRINTER_TWIN,
-      WORKFLOW.GANTRY_TWIN, WORKFLOW.STATION_TWIN, WORKFLOW.PLATE_IN, WORKFLOW.PLATE_OUT,
+      WORKFLOW.GANTRY_TWIN, WORKFLOW.STATION_TWIN, WORKFLOW.PLATE_IN, WORKFLOW.PLATE_OUT, WORKFLOW.PLATE_NOTE,
     ]);
     for (const worker of workers) expect(worker.taskQueue).toBe(TASK_QUEUE);
   });
 
   it('describes each and opens the machine and station workflows to invocation', () => {
     for (const worker of workers) expect(worker.config?.description).toBeTruthy();
-    expect(workers.filter((worker) => worker.config?.invocable).map((worker) => worker.workflow)).toEqual([WORKFLOW.PROVISION_MACHINE, WORKFLOW.PLATE_IN, WORKFLOW.PLATE_OUT]);
+    expect(workers.filter((worker) => worker.config?.invocable).map((worker) => worker.workflow)).toEqual([WORKFLOW.PROVISION_MACHINE, WORKFLOW.PLATE_IN, WORKFLOW.PLATE_OUT, WORKFLOW.PLATE_NOTE]);
   });
 
   it('lists each task queue once', () => {

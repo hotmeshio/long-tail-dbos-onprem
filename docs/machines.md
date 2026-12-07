@@ -113,14 +113,19 @@ A pickup that finds the bed empty ends `failed` with `code: no-part-on-bed`. The
 
 ## A station works a plate
 
+The order parks its need for the station before the plate gets there. On the floor the plate rides the conveyor for about ten minutes; the mock takes `CONVEYOR_SECONDS`. The station's scan claims that parked need, and every report after it is kept on the need, so the need's items read as the whole visit.
+
 | # | Message | Body | What the site does |
 |---|---|---|---|
-| 1 | `report/product_entry_scan` | The plate serial as `carrier_id`, `scan_status: READ`, with a `ref` | `plateIn` claims the order's need at that station by plate serial |
-| 2 | `cmd` to the station | `op: process_job_create`, `status: ACCEPTED`, the order id | The station now knows which order the plate carries |
-| 3 | `report/process_job_create_ack` | `result: ACCEPTED`, the `process_job_id` (`A-1042-edging`), `reason_code: null` | |
-| 4 | `report/process_start` | The plate, the job and the order | |
-| 5 | `report/process_end` | `execution_status: COMPLETED`, `outcome: PASS` or `FAIL`, a `fail_reason_code` on a fail | `plateOut` resolves the need as the station; the order posts its next need |
-| 6 | `report/product_exit` | `departure_reason: NORMAL_TRANSFER` | The plate rides on to the next station |
+| 1 | `report/product_entry_scan` | The plate serial as `carrier_id`, `scan_status: READ`, with a `ref` | `plateIn` claims the order's parked need at that station by plate serial, for the stations fleet, and keeps the scan on it |
+| 2 | `cmd` to the station | `op: process_job_create`, `status: ACCEPTED`, the order id, `respondingTo` the scan's `ref` | The answer is kept on the need too |
+| 3 | `report/process_job_create_ack` | `result: ACCEPTED`, the `process_job_id` (`A-1042-edging`), `reason_code: null` | `plateNote` keeps it on the need |
+| 4 | `report/process_start` | The plate, the job and the order | `plateNote` keeps it on the need |
+| 5 | `report/process_end` | `execution_status: COMPLETED`, `outcome: PASS` or `FAIL`, a `fail_reason_code` on a fail | `plateOut` keeps it on the need; a `FAIL` resolves the need as failed |
+| 6 | `report/product_exit` | `departure_reason: NORMAL_TRANSFER` | `plateOut` keeps it on the need and resolves the need as done; the order wakes and parks its next need |
+| 7 | `cmd/event_receipt` to the station | `message_ids`, the envelope ids of the reports the site is done with | Sent for every report, batched per station |
+
+A station can hold several plates at once (`STATION_CAPACITY` on the mock). Each plate is its own need, claimed at its own scan and resolved at its own exit, all under the stations fleet with `serialNumber` naming the station. A fatal station alarm ends every need the station holds as lost.
 
 A plate with no open need at the station is answered `status: REJECTED` with `reason: no-open-need`. The station acknowledges with `result: REJECTED` and that `reason_code`, and the plate leaves with `departure_reason: MANUAL_REMOVAL`.
 
@@ -186,7 +191,7 @@ src/fleets/
     codec.ts
   stations/
     commands.ts         what a station may be sent
-    codec.ts            also routes a station's reports to plateIn and plateOut
+    codec.ts            also routes a station's reports to plateIn, plateNote and plateOut
 src/types/fleet-commands.ts   the shape of a command
 mock/machines/printer.ts, gantry.ts, station.ts   the machine's side of each command
 docs/machine-streams/   the recorded stream of each lifecycle

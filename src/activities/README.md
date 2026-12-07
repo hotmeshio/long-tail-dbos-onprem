@@ -17,7 +17,7 @@ const { cancelNeedOf, resolveNeedAs, stamp } = proxySteps(needActivities);
 | [`order/`](order/) | [`plan.ts`](order/plan.ts) | `planOrder`: read the site's settings once per order, as a step, so a replay sees the values the order started with | `makeGlasses` |
 | | [`assets.ts`](order/assets.ts) | `verifyAssets`: check each staged file against its checksum and size. `cleanWorkDir`: remove the order's files once its outcome is settled | `makeGlasses` |
 | [`escalations/`](escalations/) | [`needs.ts`](escalations/needs.ts) | `resolveNeedAs` a fleet, `releaseNeedOf`, `findNeed`, `cancelNeedOf` (sends the order to reviewing), `loseNeedsOf` a faulted machine, `stamp` the time | The twins |
-| | [`plates.ts`](escalations/plates.ts) | `admitPlate` at a station, `callPlate` to a station, `closePlate` with the station's outcome | `plateIn`, `plateOut`, `makeGlasses` |
+| | [`plates.ts`](escalations/plates.ts) | `admitPlate` at a station, `notePlate` as it works, `closePlate` with the station's outcome, `callPlate` to a station | `plateIn`, `plateNote`, `plateOut`, `makeGlasses` |
 | | [`bin.ts`](escalations/bin.ts) | `binGeneration`: which fill of a bin is open. `waitingPackages`: boxed orders still waiting for a bin | `rollupBin` |
 | [`cloud/`](cloud/) | [`report-outcome.ts`](cloud/report-outcome.ts) | `reportOutcome`: resolve the cloud's escalation by signal key | `reportToCloud` |
 | [`machines/`](machines/) | [`fleet.ts`](machines/fleet.ts) | `addMachine` to its fleet. The module also exports `fleetRegistry`, which boot uses to retire fleets the code no longer declares | `provisionMachine` |

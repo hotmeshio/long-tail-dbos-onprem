@@ -53,4 +53,19 @@ describe('Floor', () => {
     expect(arrivals).toEqual([]);
     expect(logged.contexts(LOG_EVENTS.CONVEYOR_MOVED)).toEqual([{ carrierId: 'PL-1', from: null, to: null }]);
   });
+  it('takes its travel time to bring a plate to a station', () => {
+    vi.useFakeTimers();
+    try {
+      floor = new Floor(6000);
+      [PROCESS.EDGING, PROCESS.MOUNTING].forEach(join);
+      floor.enter('PL-1');
+      expect(logged.contexts(LOG_EVENTS.CONVEYOR_MOVED)).toEqual([{ carrierId: 'PL-1', from: null, to: PROCESS.EDGING }]);
+      vi.advanceTimersByTime(5999);
+      expect(arrivals).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(arrivals).toEqual(['edging:PL-1']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

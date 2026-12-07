@@ -59,7 +59,7 @@ describe('constant groups', () => {
     expect(TASK_QUEUE).toBe('production');
     expect(WORKFLOW).toEqual({
       MAKE_GLASSES: 'makeGlasses', ROLLUP_BIN: 'rollupBin', PROVISION_MACHINE: 'provisionMachine', PRINTER_TWIN: 'printerTwin',
-      GANTRY_TWIN: 'gantryTwin', STATION_TWIN: 'stationTwin', PLATE_IN: 'plateIn', PLATE_OUT: 'plateOut',
+      GANTRY_TWIN: 'gantryTwin', STATION_TWIN: 'stationTwin', PLATE_IN: 'plateIn', PLATE_OUT: 'plateOut', PLATE_NOTE: 'plateNote',
     });
   });
 

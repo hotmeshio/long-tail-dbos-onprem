@@ -46,6 +46,21 @@ export async function resolveNeedAs(fleetAccount: string, needId: string, payloa
   return result.status < 400;
 }
 
+/** Keep one message on a need, as the fleet that holds it. False when the need takes no notes or has ended. */
+export async function noteNeedAs(fleetAccount: string, needId: string, itemKey: string, payload: Record<string, unknown>): Promise<boolean> {
+  const lt = await fleetClient(fleetAccount);
+  const result: Result = await lt.escalations.accumulate({ id: needId, itemKey, payload: { ...payload, at: new Date().toISOString() } });
+  return result.status < 400;
+}
+
+/** Whether a need already keeps a message under the key. */
+export async function needHasNote(needId: string, itemKey: string): Promise<boolean> {
+  const lt = clientFor(await workflowBotId());
+  const result: Result = await lt.escalations.getItems({ id: needId });
+  const items = (result.data as { items?: Array<{ itemKey: string }> } | undefined)?.items ?? [];
+  return result.status < 400 && items.some((item) => item.itemKey === itemKey);
+}
+
 /** Give a claimed need back to its queue. */
 export async function releaseNeedOf(needId: string): Promise<boolean> {
   const lt = clientFor(await workflowBotId());
