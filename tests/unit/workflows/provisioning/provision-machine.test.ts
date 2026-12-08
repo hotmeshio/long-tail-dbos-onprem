@@ -36,23 +36,23 @@ const added = (fleetId: string, machineId: string, serialNumber: string, extra: 
   ...extra,
 }) as Awaited<ReturnType<typeof fleetActivities.addMachine>>;
 
-const PRINTER = { fleetId: FLEET.PRINTERS, machineId: 'p1s-03', serialNumber: 'PRN-003', position: 3 };
+const PRINTER = { fleetId: FLEET.PRINTER, machineId: 'p1s-03', serialNumber: 'PRN-003', position: 3 };
 
 beforeEach(() => {
   for (const mock of [startWorkflow, startTwin, addMachine, readTwinSeat]) mock.mockReset();
   startWorkflow.mockReturnValue(startTwin);
-  addMachine.mockResolvedValue(added(FLEET.PRINTERS, 'p1s-03', 'PRN-003', { attributes: { model: 'P1S', filament: 'PLA', position: 3 } }));
+  addMachine.mockResolvedValue(added(FLEET.PRINTER, 'p1s-03', 'PRN-003', { attributes: { model: 'P1S', filament: 'PLA', position: 3 } }));
   readTwinSeat.mockResolvedValue({ workflowID: 'twin-p1s-03', generation: 0, running: false });
 });
 
 describe('provisionMachine', () => {
   it('adds the machine to its fleet, then starts its first twin', async () => {
     expect(await provisionMachine(PRINTER)).toEqual({ machineId: 'p1s-03', serialNumber: 'PRN-003', twin: 'twin-p1s-03', started: true });
-    expect(addMachine.mock.calls[0][0]).toBe(FLEET.PRINTERS);
+    expect(addMachine.mock.calls[0][0]).toBe(FLEET.PRINTER);
     expect(startWorkflow).toHaveBeenCalledWith(printerTwinWorkflow, { workflowID: 'twin-p1s-03' });
     expect(startTwin).toHaveBeenCalledWith({
       siteId: 'site-1',
-      fleetId: FLEET.PRINTERS,
+      fleetId: FLEET.PRINTER,
       machineId: 'p1s-03',
       serialNumber: 'PRN-003',
       generation: 0,
@@ -86,9 +86,9 @@ describe('provisionMachine', () => {
   });
 
   it('starts a station twin with the step it works', async () => {
-    addMachine.mockResolvedValue(added(FLEET.STATIONS, 'edge-01', 'edge-01', { process: PROCESS.EDGING }));
+    addMachine.mockResolvedValue(added(FLEET.STATION, 'edge-01', 'edge-01', { process: PROCESS.EDGING }));
     readTwinSeat.mockResolvedValue({ workflowID: 'twin-edge-01', generation: 0, running: false });
-    await provisionMachine({ data: { fleetId: FLEET.STATIONS, machineId: 'edge-01', process: PROCESS.EDGING, recipe: 'edge-insole' } });
+    await provisionMachine({ data: { fleetId: FLEET.STATION, machineId: 'edge-01', process: PROCESS.EDGING, recipe: 'edge-insole' } });
     expect(startWorkflow).toHaveBeenCalledWith(stationTwinWorkflow, { workflowID: 'twin-edge-01' });
     expect(startTwin.mock.calls[0][0]).toMatchObject({ machineId: 'edge-01', generation: 0, process: PROCESS.EDGING });
   });

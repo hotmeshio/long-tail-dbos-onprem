@@ -1,6 +1,6 @@
 import type { CloudEscalation } from '../../lib/cloud-client';
 import { ASSET } from '../../modules/constants';
-import type { Eye, OrderAsset, ProductionOrder } from '../../types/production';
+import type { Eye, OrderAsset, ManufacturingOrder } from '../../types/manufacturing';
 
 const SHA256 = /^[0-9a-f]{64}$/;
 const ALIASES: string[] = Object.values(ASSET);
@@ -8,7 +8,7 @@ const TEXT_FIELDS = ['orderId', 'frameStyle', 'lensMaterial', 'coating', 'lotNum
 const EYE_FIELDS = ['sphere', 'cylinder', 'axis', 'add'] as const;
 
 function fail(row: CloudEscalation, what: string): never {
-  throw new Error(`escalation ${row.id} is not a production order: ${what}`);
+  throw new Error(`escalation ${row.id} is not a manufacturing order: ${what}`);
 }
 
 function readAsset(row: CloudEscalation, value: unknown): OrderAsset {
@@ -27,7 +27,7 @@ function readEye(row: CloudEscalation, side: string, value: unknown): Eye {
   return { sphere: eye.sphere as number, cylinder: eye.cylinder as number, axis: eye.axis as number, add: eye.add as number };
 }
 
-function readPrescription(row: CloudEscalation, value: unknown): ProductionOrder['prescription'] {
+function readPrescription(row: CloudEscalation, value: unknown): ManufacturingOrder['prescription'] {
   if (!value || typeof value !== 'object') fail(row, 'prescription is missing');
   const { right, left, pd } = value as Record<string, unknown>;
   if (typeof pd !== 'number') fail(row, 'prescription.pd is not a number');
@@ -35,12 +35,12 @@ function readPrescription(row: CloudEscalation, value: unknown): ProductionOrder
 }
 
 /** The order a cloud row advertises, from the data its workflow put on the wait. */
-export function readOrder(row: CloudEscalation): ProductionOrder {
+export function readOrder(row: CloudEscalation): ManufacturingOrder {
   let data: Record<string, unknown> | null;
   try {
     data = typeof row.escalation_payload === 'string' ? JSON.parse(row.escalation_payload) : row.escalation_payload;
   } catch (err) {
-    throw new Error(`escalation ${row.id} is not a production order: its data is not JSON`, { cause: err });
+    throw new Error(`escalation ${row.id} is not a manufacturing order: its data is not JSON`, { cause: err });
   }
   if (!data || typeof data !== 'object') fail(row, 'it carries no data');
   const text = {} as Record<typeof TEXT_FIELDS[number], string>;

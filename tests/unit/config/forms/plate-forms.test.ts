@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { PLATE_IN_INPUT_SCHEMA, PLATE_OUT_INPUT_SCHEMA } from '../../../../src/config/forms/plate-forms';
-import { STATION_STATUS } from '../../../../src/modules/constants';
+import { PLATE_OUTCOME } from '../../../../src/floor/plate-request';
 
 describe('plate forms', () => {
   it.each([PLATE_IN_INPUT_SCHEMA, PLATE_OUT_INPUT_SCHEMA])('orders every field and requires only declared ones', (schema) => {
@@ -10,12 +10,12 @@ describe('plate forms', () => {
   });
 
   it('asks Plate In for the station and the plate', () => {
-    expect(PLATE_IN_INPUT_SCHEMA.required).toEqual(['machineId', 'plateSerial']);
+    expect(PLATE_IN_INPUT_SCHEMA.required).toEqual(['machineId', 'carrierId']);
   });
 
   it('offers each outcome by name on Plate Out', () => {
     const { outcome } = PLATE_OUT_INPUT_SCHEMA.properties;
-    expect(outcome.enum).toEqual([STATION_STATUS.PASS, STATION_STATUS.FAIL, STATION_STATUS.REJECTED]);
+    expect(outcome.enum).toEqual([PLATE_OUTCOME.PASS, PLATE_OUTCOME.FAIL, PLATE_OUTCOME.REJECTED]);
     expect(outcome['x-lt-options'].map((option) => option.value)).toEqual([...outcome.enum]);
   });
 

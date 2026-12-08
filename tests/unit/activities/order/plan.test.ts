@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { planOrder } from '../../../../src/activities/order/plan';
-import { ASSET, BIN_DEFAULT, WAIT_TIMEOUT } from '../../../../src/modules/constants';
+import { ASSET, BIN_DEFAULT, PROCESS, WAIT_TIMEOUT } from '../../../../src/modules/constants';
 import { FRAME_NAME, makeGlassesInput, sha256Of } from '../../../helpers/order-fixtures';
 
 const SET = [
@@ -56,13 +56,14 @@ describe('planOrder print', () => {
   });
 });
 
-describe('planOrder job files', () => {
-  it('lists every file of the order on the asset server, in order', async () => {
+describe('planOrder station jobs', () => {
+  it('plans a job for each station, naming its files on the site\'s share', async () => {
     const frame = makeGlassesInput().assets[0];
-    const { jobFiles } = await planOrder(makeGlassesInput({ assets: [frame, prescription] }));
-    expect(jobFiles).toEqual([
-      { name: FRAME_NAME, url: `http://localhost:3001/esc-1/${FRAME_NAME}`, sha256: frame.sha256 },
-      { name: prescription.name, url: `http://localhost:3001/esc-1/${prescription.name}`, sha256: prescription.sha256 },
+    const { stations } = await planOrder(makeGlassesInput({ assets: [frame, prescription] }));
+    expect(Object.keys(stations)).toEqual([PROCESS.EDGING, PROCESS.MOUNTING, PROCESS.INSPECTING]);
+    expect(stations[PROCESS.EDGING].artifacts.map((file) => file.file_path)).toEqual([
+      `\\\\site-1\\manufacturing\\esc-1\\${FRAME_NAME}`,
+      '\\\\site-1\\manufacturing\\esc-1\\prescription.json',
     ]);
   });
 });

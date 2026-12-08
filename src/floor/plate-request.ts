@@ -1,4 +1,5 @@
-import { FLEET, STATION_STATUS } from '../modules/constants';
+import { ACK_RESULT, PROCESS_OUTCOME } from '../fleets/station/spec/protocol';
+import { FLEET } from '../modules/constants';
 
 /** A station's message, as the gateway hands it to a workflow. A message a person sends carries no row and no site. */
 export interface StationMessage {
@@ -10,13 +11,15 @@ export interface StationMessage {
   event: Record<string, unknown>;
 }
 
-export const PLATE_OUTCOMES = [STATION_STATUS.PASS, STATION_STATUS.FAIL, STATION_STATUS.REJECTED] as const;
+/** What a person says of a carrier at a station: passed, failed, or turned away. */
+export const PLATE_OUTCOME = { PASS: PROCESS_OUTCOME.PASS, FAIL: PROCESS_OUTCOME.FAIL, REJECTED: ACK_RESULT.REJECTED } as const;
+export const PLATE_OUTCOMES = [PLATE_OUTCOME.PASS, PLATE_OUTCOME.FAIL, PLATE_OUTCOME.REJECTED] as const;
 export type PlateOutcome = (typeof PLATE_OUTCOMES)[number];
 
 /** What a person says about a plate at a station. Empty reads as absent. */
 export interface PlateRequest {
   machineId: string;
-  plateSerial: string;
+  carrierId: string;
   outcome?: PlateOutcome | '';
   failReason?: string;
 }
@@ -24,14 +27,14 @@ export interface PlateRequest {
 /** The station message for what arrived: the gateway's own, or one built from a person's request. */
 export function stationMessageOf(input: StationMessage | PlateRequest): StationMessage {
   if ('event' in input) return input;
-  const { machineId, plateSerial, outcome, failReason } = input;
+  const { machineId, carrierId, outcome, failReason } = input;
   if (!machineId) throw new Error('a plate needs the station it is at');
-  if (!plateSerial) throw new Error(`a plate at ${machineId} needs its serial`);
+  if (!carrierId) throw new Error(`a plate at ${machineId} needs its carrier id`);
   return {
-    lineId: FLEET.STATIONS,
+    lineId: FLEET.STATION,
     machineId,
     event: {
-      carrier_id: plateSerial,
+      carrier_id: carrierId,
       ...(outcome ? { outcome } : {}),
       ...(failReason ? { fail_reason_code: failReason } : {}),
     },

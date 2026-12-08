@@ -37,5 +37,9 @@ export async function makeGantryHarness(settings: Partial<GantrySettings> = {}) 
   const reports = (name: string) => heard.filter((h) => h.channel === `${CHANNEL.REPORT}/${name}`).map((h) => h.body);
   const milestones = () => reports(GANTRY_REPORT);
   const readies = () => reports(GANTRY_READY_REPORT);
-  return { gantry, heard, entered, logged, send, settle, replies, milestones, readies };
+  const retained = (channel: string): Record<string, any> | undefined => {
+    const [msg] = broker.retained(topic(channel));
+    return msg ? JSON.parse(msg.payload).body : undefined;
+  };
+  return { gantry, heard, entered, logged, send, settle, replies, milestones, readies, retained };
 }

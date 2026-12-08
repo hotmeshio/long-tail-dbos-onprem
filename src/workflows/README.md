@@ -4,14 +4,14 @@ Every workflow here is a DBOS workflow, registered under a name from `WORKFLOW` 
 
 | Folder | Workflow | Registered as | Waits on | Ended by |
 |---|---|---|---|---|
-| [`order/`](order/) | `makeGlasses` | `makeGlasses` | One need at a time in `printing`, `edging`, `mounting`, `inspecting`, `reviewing`, then `package` | The printer, the station, the reviewer, the packer |
+| [`order/`](order/) | `makeGlasses` | `makeGlasses` | One need at a time in `printing`, `edging`, `mounting`, `inspecting`, a `reviewer` row when one is needed, then `packaging` | The printer, the station, the reviewer, the packer |
 | | `rollupBin` | `rollupBin` | One open `bin` per destination, filled by package scans | Filling up, the carrier pickup, or a shift lead's Ship now |
-| [`twins/printer/`](twins/printer/) | `printerTwin` | `printerTwin` | Its state in `printers`, plus `plating` and `harvesting` needs it posts | The printing broker, the printer over MQTT, the gantry, a person |
+| [`twins/printer/`](twins/printer/) | `printerTwin` | `printerTwin` | Its state in `printer`, plus `plating` and `harvesting` needs it posts | The printing broker, the printer over MQTT, the gantry, a person |
 | [`twins/gantry/`](twins/gantry/) | `gantryTwin` | `gantryTwin` | Its state in `gantry` | The gantry broker, the gantry over MQTT, a person |
-| [`twins/station/`](twins/station/) | `stationTwin` | `stationTwin` | Its state in `stations` | The station over MQTT, a person |
-| [`plates/`](plates/) | `plateIn` | `plateIn` | Nothing: it answers a station's entry scan by claiming the plate's need | |
-| | `plateNote` | `plateNote` | Nothing: it keeps a station's ack or start on the plate's need | |
-| | `plateOut` | `plateOut` | Nothing: it keeps a station's end or exit on the plate's need and settles the need | |
+| [`twins/station/`](twins/station/) | `stationTwin` | `stationTwin` | Its state in `station` | The station over MQTT, a person |
+| [`plates/`](plates/) | `plateIn` | `plateIn` | Nothing: it answers a station's entry scan by claiming the carrier's need | |
+| | `plateNote` | `plateNote` | Nothing: it keeps a station's ack or start on the carrier's need | |
+| | `plateOut` | `plateOut` | Nothing: it keeps a station's end or exit on the carrier's need and settles the need | |
 | [`provisioning/`](provisioning/) | `provisionMachine` | `provisionMachine` | Nothing: it adds the machine to its fleet and starts its twin | |
 
 ## The order
@@ -26,15 +26,15 @@ stateDiagram-v2
   edging --> mounting: passed
   mounting --> inspecting: passed
   inspecting --> pack: passed
-  edging --> reviewing: failed, cancelled or expired
-  mounting --> reviewing: failed, cancelled or expired
-  inspecting --> reviewing: failed, cancelled or expired
+  edging --> reviewer: failed, cancelled or expired
+  mounting --> reviewer: failed, cancelled or expired
+  inspecting --> reviewer: failed, cancelled or expired
   edging --> printing: plate lost
-  printing --> reviewing: third print failed, or cancelled
-  reviewing --> printing: print again
-  reviewing --> edging: send to a station
-  reviewing --> pack: send to packing
-  reviewing --> scrapped: scrap
+  printing --> reviewer: third print failed, or cancelled
+  reviewer --> printing: print again
+  reviewer --> edging: a station, the plate set upstream of it
+  reviewer --> pack: pack it
+  reviewer --> scrapped: scrap
   pack --> [*]: scanned into its bin, reported to the cloud
   scrapped --> [*]: reported as not completed
 ```
@@ -57,7 +57,9 @@ A printer's twin, bound to an order, puts the frame file on the printer's SD car
 
 ## Plates
 
-A station asks before it works. Its entry scan reaches the site as a request (see [`fleets/stations/codec.ts`](../fleets/stations/codec.ts)). The order has parked its need for that station long before the plate arrives. [`plateIn`](plates/plate-in.ts) finds that need by plate, claims it for the station, keeps the scan and the job on it, and answers with the job. It asks again for twenty seconds when a plate does arrive ahead of its order's need. [`plateNote`](plates/plate-note.ts) keeps the station's ack and start on the need. [`plateOut`](plates/plate-out.ts) keeps the end and the exit: a fail resolves the need as failed, and the exit down the line resolves it as done. A person can start either from the dashboard's Invoke page and speak for the station.
+A station asks before it works. Its entry scan reaches the site as a request (see [`fleets/station/spec/`](../fleets/station/spec/)). The order has parked its need for that station long before the carrier arrives. [`plateIn`](plates/plate-in.ts) finds that need by `carrierId`, claims it for the station, keeps the scan and the job on it, and answers with the job (`process_job_create`). It asks again for twenty seconds when a carrier arrives ahead of its order's need, then sends a `BYPASS` job. [`plateNote`](plates/plate-note.ts) keeps the station's ack and start on the need. [`plateOut`](plates/plate-out.ts) keeps the end and the exit: a fail or a refused job resolves the need as failed, and the exit down the line resolves it as done. Each finds the need by the message's `process_job_id`. A person can start any of them from the dashboard's Invoke page and speak for the station.
+
+An order never goes back. A reviewer who scans the plate and cancels its need sends the order to a `reviewer` row; the reviewer picks the next state, sets the plate on the conveyor upstream of that station, and submits, and the order parks that station's need.
 
 ## Provisioning
 

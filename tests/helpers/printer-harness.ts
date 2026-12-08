@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { Machines } from '@hotmeshio/long-tail';
 
-import { BAMBU_CHANNEL } from '../../src/fleets/printers/bambu';
+import { BAMBU_CHANNEL } from '../../src/fleets/printer/bambu';
 import { MockPrinter, type PrinterSettings } from '../../mock/machines/printer';
 import { cardTls, type CardTls } from '../../mock/machines/printer-card';
 import { FLEET } from '../../src/modules/constants';
@@ -35,7 +35,7 @@ export function projectFile(overrides: Record<string, unknown> = {}): Record<str
 /** A mock P1S on an in-memory broker, with an observer that hears its bridged report topic. */
 export function makePrinterHarness(settings: Partial<PrinterSettings> = {}) {
   const broker = new Machines.MemoryBroker();
-  const fleet = floorFleet(FLEET.PRINTERS);
+  const fleet = floorFleet(FLEET.PRINTER);
   const link = new Machines.MemoryMachineLink(broker);
   const printer = new MockPrinter(fleet.machines[0], fleet, link, {
     topicRoot: TOPIC_ROOT, cycleMs: 22, card: { port: 0, code: ACCESS_CODE, tls: testTls() }, ...settings,

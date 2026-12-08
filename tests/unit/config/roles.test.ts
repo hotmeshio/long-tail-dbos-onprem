@@ -6,7 +6,7 @@ import {
 } from '../../../src/config/roles';
 import { ORDER_STEP, OUTCOME, ROLE, SHIP_VIA } from '../../../src/modules/constants';
 
-const MACHINE_ROLES = [ROLE.PRINTERS, ROLE.GANTRY, ROLE.STATIONS];
+const MACHINE_ROLES = [ROLE.PRINTER, ROLE.GANTRY, ROLE.STATION];
 const NEED_ROLES = [ROLE.PRINTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING];
 const roleOf = (name: string) => {
   const found = roles.find((entry) => entry.role === name);
@@ -42,7 +42,7 @@ describe('roles', () => {
   });
 
   it('charts the floor as one sequence from printing to the packages', () => {
-    const sequence = [ROLE.PRINTING, ROLE.HARVESTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.PACKAGE];
+    const sequence = [ROLE.PRINTING, ROLE.HARVESTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.PACKAGING];
     sequence.forEach((name, i) => {
       const entry = roleOf(name);
       expect(entry.ops_visible).toBe(true);
@@ -56,7 +56,7 @@ describe('roles', () => {
   });
 
   it('enforces the review form where a person decides a stopped order', () => {
-    expect(roleOf(ROLE.REVIEWING)).toMatchObject({ form_schema: REVIEW_FORM, enforce_schema: true, entity_facet: 'orderId' });
+    expect(roleOf(ROLE.REVIEWER)).toMatchObject({ form_schema: REVIEW_FORM, enforce_schema: true, entity_facet: 'orderId' });
     expect(REVIEW_FORM.required).toEqual(['next']);
     expect(REVIEW_FORM.properties.next['x-lt-options'].map((option) => option.value)).toEqual([
       ORDER_STEP.PRINTING, ORDER_STEP.EDGING, ORDER_STEP.MOUNTING, ORDER_STEP.INSPECTING, ORDER_STEP.PACK, ORDER_STEP.SCRAP,
@@ -64,10 +64,10 @@ describe('roles', () => {
   });
 
   it('gives the reviewers a portal that counts every order queue', () => {
-    const [portal] = roleOf(ROLE.REVIEWING).portals ?? [];
+    const [portal] = roleOf(ROLE.REVIEWER).portals ?? [];
     expect(portal.key).toBe('floor');
     const urls = JSON.stringify(portal);
-    for (const name of [ROLE.REVIEWING, ...NEED_ROLES]) expect(urls).toContain(`role=${name}`);
+    for (const name of [ROLE.REVIEWER, ...NEED_ROLES]) expect(urls).toContain(`role=${name}`);
   });
 
   it('gives the plate stops their form and list, keyed by printer', () => {
@@ -104,7 +104,7 @@ describe('roles', () => {
 
   it('lists the bin roster from the packages of its own fill', () => {
     expect(BIN_FORM.properties.packages['x-lt-roster'].expected.query).toEqual({
-      roles: [ROLE.PACKAGE],
+      roles: [ROLE.PACKAGING],
       facets: { binKey: '{{metadata.binKey}}', binFill: '{{metadata.binFill}}' },
     });
   });
@@ -120,6 +120,6 @@ describe('HUMAN_ROLES', () => {
   it('lists declared roles, once each, and no machine or order step queue', () => {
     expect(new Set(HUMAN_ROLES).size).toBe(HUMAN_ROLES.length);
     for (const name of HUMAN_ROLES) expect(roleOf(name).role).toBe(name);
-    for (const name of [...MACHINE_ROLES, ...NEED_ROLES, ROLE.PACKAGE]) expect(HUMAN_ROLES).not.toContain(name);
+    for (const name of [...MACHINE_ROLES, ...NEED_ROLES, ROLE.PACKAGING]) expect(HUMAN_ROLES).not.toContain(name);
   });
 });

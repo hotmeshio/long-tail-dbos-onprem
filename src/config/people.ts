@@ -11,9 +11,9 @@ const MACHINE_QUEUES = [ROLE.PRINTING, ROLE.PLATING, ROLE.HARVESTING, ROLE.EDGIN
 export const people: Person[] = [
   { externalId: 'uma-unload', displayName: 'Uma (plates)', roles: [ROLE.HARVESTING, ROLE.PLATING] },
   { externalId: 'sam-servicing', displayName: 'Sam (servicing)', roles: [ROLE.PRINT_SERVICING, ROLE.GANTRY_SERVICING] },
-  { externalId: 'olive-operator', displayName: 'Olive (reviewer)', roles: [ROLE.REVIEWING, ...MACHINE_QUEUES] },
-  { externalId: 'pat-packer', displayName: 'Pat (packer)', roles: [ROLE.PACKAGE, ROLE.BIN] },
-  { externalId: 'lee-shift-lead', displayName: 'Lee (shift lead)', roles: [ROLE.SHIFT_LEAD, ROLE.REVIEWING] },
+  { externalId: 'olive-operator', displayName: 'Olive (reviewer)', roles: [ROLE.REVIEWER, ...MACHINE_QUEUES] },
+  { externalId: 'pat-packer', displayName: 'Pat (packer)', roles: [ROLE.PACKAGING, ROLE.BIN] },
+  { externalId: 'lee-shift-lead', displayName: 'Lee (shift lead)', roles: [ROLE.SHIFT_LEAD, ROLE.REVIEWER] },
 ];
 
 const CONFLICT = 409;

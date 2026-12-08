@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ASSET, LOG_EVENTS, productionKey, storyRunId } from '../../../src/modules/constants';
+import { ASSET, LOG_EVENTS, manufacturingKey, storyRunId } from '../../../src/modules/constants';
 import { seedStory, stageStoryOrder, storyOrders, type StoryDeps } from '../../../src/services/story';
 import { spyOnLog } from '../../helpers/log-spy';
 import { sha256Of } from '../../helpers/order-fixtures';
@@ -40,7 +40,7 @@ describe('stageStoryOrder', () => {
   it('runs under the story id and carries the cloud signal key', async () => {
     const input = await stageStoryOrder(work.path, ORDER_ID);
     expect(input.escalationId).toBe(storyRunId(ORDER_ID));
-    expect(input.signalKey).toBe(productionKey(ORDER_ID));
+    expect(input.signalKey).toBe(manufacturingKey(ORDER_ID));
     expect(input.orderId).toBe(ORDER_ID);
   });
 

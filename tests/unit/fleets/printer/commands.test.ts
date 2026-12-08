@@ -1,7 +1,7 @@
 import { Machines } from '@hotmeshio/long-tail';
 import { describe, expect, it } from 'vitest';
 
-import { PRINTER_COMMANDS } from '../../../../src/fleets/printers/commands';
+import { PRINTER_COMMANDS } from '../../../../src/fleets/printer/commands';
 import { LIGHT_MODE, PRINT_SPEED, PRINTER_OP } from '../../../../src/modules/constants';
 
 const { OP } = Machines;

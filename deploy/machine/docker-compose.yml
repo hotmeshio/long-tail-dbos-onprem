@@ -49,3 +49,16 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  # The share the line's machines read each job's files from, over SMB. SHARE_BIND=0.0.0.0 in site.env opens it to the LAN.
+  share:
+    build: ./samba
+    restart: always
+    ports:
+      - "${SHARE_BIND:-127.0.0.1}:445:445"
+    environment:
+      SHARE_NAME: ${SHARE_NAME:-manufacturing}
+      SHARE_USER: ${SHARE_USER:-line}
+      SHARE_PASSWORD: ${SHARE_PASSWORD:-mock-share}
+    volumes:
+      - ${SITE_DATA_DIR:?}/work:/share:ro

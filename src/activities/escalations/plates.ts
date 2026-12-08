@@ -1,8 +1,12 @@
 import { Machines, createClient, type LTClient } from '@hotmeshio/long-tail';
 
 import { workflowBotId } from '../../config/workflow-bot';
-import { DEPARTURE_REASON, FLEET, NO_OPEN_NEED, OUTCOME, STATION_CLAIM_MINUTES, STATION_MESSAGE, STATION_STATUS } from '../../modules/constants';
+import {
+  ACK_RESULT, DEPARTURE, MESSAGE, PROCESSING_MODE, PROCESS_OUTCOME, PROCESS_TYPE, type JobBody,
+} from '../../fleets/station/spec/protocol';
+import { ESCALATION_STATUS, OUTCOME, STATION_CLAIM_MINUTES } from '../../modules/constants';
 import type { StationMessage } from '../../floor/plate-request';
+import type { StationJob } from '../order/station-job';
 import { loadConfig } from '../../modules/config';
 import { findNeed, needHasNote, noteNeedAs, releaseNeedOf, resolveNeedAs } from './needs';
 
@@ -15,11 +19,19 @@ interface Station {
   process: string;
   serialNumber: string;
   fleetAccount: string;
+  recipe: { id: string; version: string };
+}
+
+interface Need {
+  id?: string;
+  metadata?: { orderId?: string; processJobId?: string; job?: StationJob } | null;
 }
 
 /** How long a report waits for the one before it to be kept: checks, and the pause between them. */
 const PREVIOUS_CHECKS = 10;
 const PREVIOUS_CHECK_MS = 200;
+/** The nest each station works a carrier on. */
+const NEST = 'nest-01';
 
 let client: LTClient | undefined;
 
@@ -33,11 +45,18 @@ async function stationOf(message: StationMessage): Promise<Station> {
   const listed = await Machines.listMachines({ site: siteId, fleet: lineId, limit: Machines.MAX_MACHINE_PAGE });
   const machine = listed.machines.find((row) => row.machineId === machineId);
   if (!machine) throw new Error(`machine ${machineId} is not in fleet ${siteId}/${lineId}`);
-  const serialNumber = machine.address ?? machineId;
-  return { machineId, process: machine.process, serialNumber, fleetAccount: Machines.controllerName(siteId, lineId) };
+  const recipes = (machine.definition?.recipes ?? {}) as Record<string, string[]>;
+  const [recipeId = '', versions = []] = Object.entries(recipes)[0] ?? [];
+  return {
+    machineId,
+    process: machine.process,
+    serialNumber: machine.address ?? machineId,
+    fleetAccount: Machines.controllerName(siteId, lineId),
+    recipe: { id: recipeId, version: versions[versions.length - 1] ?? '1' },
+  };
 }
 
-const plateOf = (event: Record<string, unknown>) => String(event.carrier_id ?? event.plateSerial ?? '');
+const carrierOf = (event: Record<string, unknown>) => String(event.carrier_id ?? event.carrierId ?? '');
 
 /** The report's name; empty for a message a person sends. */
 const nameOf = (event: Record<string, unknown>) => (typeof event.message_name === 'string' ? event.message_name : '');
@@ -49,12 +68,12 @@ function note(station: Station, needId: string, name: string, payload: Record<st
   return noteNeedAs(station.fleetAccount, needId, noteKey(station, name), { machineId: station.machineId, ...payload });
 }
 
-/** The report each report follows on the wire. */
+/** The message each report follows on the wire. */
 const AFTER: Record<string, string> = {
-  [STATION_MESSAGE.JOB_CREATE_ACK]: STATION_MESSAGE.JOB_CREATE,
-  [STATION_MESSAGE.PROCESS_START]: STATION_MESSAGE.JOB_CREATE_ACK,
-  [STATION_MESSAGE.PROCESS_END]: STATION_MESSAGE.PROCESS_START,
-  [STATION_MESSAGE.PRODUCT_EXIT]: STATION_MESSAGE.PROCESS_END,
+  [MESSAGE.PROCESS_JOB_CREATE_ACK]: MESSAGE.PROCESS_JOB_CREATE,
+  [MESSAGE.PROCESS_START]: MESSAGE.PROCESS_JOB_CREATE_ACK,
+  [MESSAGE.PROCESS_END]: MESSAGE.PROCESS_START,
+  [MESSAGE.PRODUCT_EXIT]: MESSAGE.PROCESS_END,
 };
 
 /**
@@ -77,18 +96,51 @@ async function noteInOrder(station: Station, needId: string, name: string, event
   return note(station, needId, name, event);
 }
 
+/** The PROCESS job for a carrier whose need the station claimed: its recipe, and the order's files and settings. */
+export function processJob(station: Station, carrierId: string, need: Need): JobBody {
+  const job = need.metadata?.job;
+  const productId = job?.productId ?? need.metadata?.orderId ?? carrierId;
+  return {
+    process_job_id: need.metadata?.processJobId ?? `pj-${need.id}`,
+    process_type: PROCESS_TYPE[station.process] ?? station.process,
+    recipe: { recipe_id: station.recipe.id, recipe_version: station.recipe.version, artifacts: job?.artifacts ?? [], process_parameters: job?.recipeParameters ?? {} },
+    processing_mode: PROCESSING_MODE.PROCESS,
+    units: [{ product_id: productId, work_order_id: job?.workOrderId ?? productId, carrier_id: carrierId, nest_id: NEST, process_parameters: job?.unitParameters ?? {} }],
+  };
+}
+
+/** The BYPASS job for a carrier with no need at this station: it passes on untouched. */
+export function bypassJob(station: Station, carrierId: string, scanId: string, order?: { orderId?: string; workOrderId?: string }): JobBody {
+  const productId = order?.orderId ?? carrierId;
+  return {
+    process_job_id: `pj-bypass-${scanId.slice(0, 8)}`,
+    process_type: PROCESS_TYPE[station.process] ?? station.process,
+    recipe: { recipe_id: null, recipe_version: null, artifacts: [], process_parameters: {} },
+    processing_mode: PROCESSING_MODE.BYPASS,
+    units: [{ product_id: productId, work_order_id: order?.workOrderId ?? productId, carrier_id: carrierId, nest_id: NEST, process_parameters: {} }],
+  };
+}
+
+/** The order riding a carrier, from whichever need it waits in. */
+async function orderOn(lt: LTClient, carrierId: string): Promise<{ orderId?: string; workOrderId?: string } | undefined> {
+  const found: Result = await lt.escalations.searchByFacets({ status: ESCALATION_STATUS.PENDING, facets: { carrierId }, limit: 1 });
+  const rows = (Array.isArray(found.data) ? found.data : (found.data as { escalations?: Need[] } | undefined)?.escalations) as Need[] | undefined;
+  const meta = rows?.[0]?.metadata;
+  return meta ? { orderId: meta.orderId, workOrderId: meta.job?.workOrderId } : undefined;
+}
+
 /**
- * A plate arrived at a station. The station claims the plate's need on its
- * own queue and is told the job. A plate with no need there is refused, or
- * left unanswered when the caller will ask again.
+ * A carrier arrived at a station. The station claims the carrier's need on its
+ * own queue and is sent the job. A carrier with no need there is sent a
+ * BYPASS job, or left unanswered when the caller will ask again.
  */
-export async function admitPlate(message: StationMessage, refuse = true): Promise<{ accepted: boolean; needId?: string }> {
+export async function admitPlate(message: StationMessage, bypass = true): Promise<{ accepted: boolean; needId?: string }> {
   const lt = await siteClient();
   const station = await stationOf(message);
-  const plateSerial = plateOf(message.event);
+  const carrierId = carrierOf(message.event);
   const claimed: Result = await lt.escalations.claimByMetadata({
-    key: 'plateSerial',
-    value: plateSerial,
+    key: 'carrierId',
+    value: carrierId,
     restrictRoles: [station.process],
     assignee: station.fleetAccount,
     durationMinutes: STATION_CLAIM_MINUTES,
@@ -96,97 +148,77 @@ export async function admitPlate(message: StationMessage, refuse = true): Promis
   });
   const data = claimed.data as { escalation?: Need } & Need | undefined;
   const need = claimed.status < 400 ? data?.escalation ?? data : undefined;
-  if (!need?.id && !refuse) return { accepted: false };
-  const answer = need?.id
-    ? {
-      status: STATION_STATUS.ACCEPTED,
-      carrier_id: plateSerial,
-      process_job_id: `${need.metadata?.orderId}-${station.process}`,
-      process_type: station.process,
-      orderId: need.metadata?.orderId,
-      files: need.metadata?.jobFiles ?? [],
-    }
-    : { status: STATION_STATUS.REJECTED, carrier_id: plateSerial, reason: NO_OPEN_NEED };
+  if (!need?.id && !bypass) return { accepted: false };
+  const scanId = String(message.event.message_id ?? message.ref ?? carrierId);
+  const job = need?.id ? processJob(station, carrierId, need) : bypassJob(station, carrierId, scanId, await orderOn(lt, carrierId));
+  const args = job as unknown as Record<string, unknown>;
   if (need?.id) {
-    await note(station, need.id, STATION_MESSAGE.ENTRY_SCAN, message.event);
-    await note(station, need.id, STATION_MESSAGE.JOB_CREATE, answer);
+    await note(station, need.id, MESSAGE.PRODUCT_ENTRY_SCAN, message.event);
+    await note(station, need.id, MESSAGE.PROCESS_JOB_CREATE, args);
   }
-  if (!message.rowId) return need?.id ? { accepted: true, needId: need.id } : { accepted: false };
-  const answered: Result = await lt.escalations.accumulate({ id: message.rowId, ...Machines.answerItem(answer, STATION_MESSAGE.JOB_CREATE) });
-  if (answered.status >= 400) throw new Error(`answer station ${station.serialNumber}: ${answered.error ?? answered.status}`);
+  if (message.rowId) {
+    const answered: Result = await lt.escalations.accumulate({ id: message.rowId, ...Machines.answerItem(args, MESSAGE.PROCESS_JOB_CREATE) });
+    if (answered.status >= 400) throw new Error(`answer station ${station.serialNumber}: ${answered.error ?? answered.status}`);
+  }
   return need?.id ? { accepted: true, needId: need.id } : { accepted: false };
 }
 
-/**
- * Call a plate to the station of one process. The command is one escalation
- * per key on the station's queue; the station takes the plate at its entry
- * and scans it. Null when the floor has no station for the process.
- */
-export async function callPlate(key: string, process: string, plateSerial: string, orderId: string): Promise<{ machineId: string | null }> {
-  const lt = await siteClient();
-  const listed = await Machines.listMachines({ site: loadConfig().siteId, fleet: FLEET.STATIONS, process, limit: Machines.MAX_MACHINE_PAGE });
-  const machine = listed.machines.find((row) => row.enabled);
-  if (!machine) return { machineId: null };
-  const row = Machines.commandRow(Machines.targetOf(machine), STATION_MESSAGE.ENTRY_CALL, { carrier_id: plateSerial });
-  const created: Result = await lt.escalations.create({ ...row, metadata: { ...row.metadata, orderId }, signal_key: key });
-  if (created.status >= 400) throw new Error(`call plate ${plateSerial} to ${machine.machineId}: ${created.error ?? created.status}`);
-  return { machineId: machine.machineId };
-}
-
-interface Need {
-  id?: string;
-  metadata?: { orderId?: string; jobFiles?: unknown[] } | null;
+/** The need a report belongs to: by its job id, else by its carrier. */
+async function needOf(station: Station, event: Record<string, unknown>): Promise<string | null> {
+  const jobId = typeof event.process_job_id === 'string' ? event.process_job_id : '';
+  if (jobId) {
+    const byJob = await findNeed(station.process, { processJobId: jobId });
+    if (byJob) return byJob;
+  }
+  const carrierId = carrierOf(event);
+  return carrierId ? findNeed(station.process, { carrierId }) : null;
 }
 
 /**
- * What a station's report on a plate does to its need. A pass from a person,
- * or the plate's exit down the line, resolves it as done; a fail resolves it
- * as failed; a pass the station reports waits for the exit; anything else
- * gives the need back to its queue.
+ * What a station's report does to its need. A pass from a person, or the
+ * carrier's exit down the line, resolves it as done; a fail or a refused job
+ * resolves it as failed; a pass the station reports waits for the exit;
+ * anything else gives the need back to its queue.
  */
-async function settle(station: Station, needId: string, event: Record<string, unknown>, plateSerial: string): Promise<string> {
+async function settle(station: Station, needId: string, event: Record<string, unknown>): Promise<string> {
   const name = nameOf(event);
-  const done = { outcome: OUTCOME.DONE, plateSerial, serialNumber: station.serialNumber };
-  if (event.outcome === STATION_STATUS.FAIL) {
-    const code = String(event.fail_reason_code ?? 'station-fail');
+  const failed = async (code: string) => {
     await resolveNeedAs(station.fleetAccount, needId, { outcome: OUTCOME.FAILED, code, serialNumber: station.serialNumber });
     return OUTCOME.FAILED;
-  }
-  if (event.outcome === STATION_STATUS.PASS && !name) {
-    await resolveNeedAs(station.fleetAccount, needId, done);
+  };
+  const done = async () => {
+    await resolveNeedAs(station.fleetAccount, needId, { outcome: OUTCOME.DONE, carrierId: carrierOf(event), serialNumber: station.serialNumber });
     return OUTCOME.DONE;
-  }
-  if (event.outcome === STATION_STATUS.PASS) return 'noted';
-  if (name === STATION_MESSAGE.PRODUCT_EXIT && event.departure_reason === DEPARTURE_REASON.NORMAL_TRANSFER) {
-    await resolveNeedAs(station.fleetAccount, needId, done);
-    return OUTCOME.DONE;
-  }
+  };
+  if (event.outcome === PROCESS_OUTCOME.FAIL) return failed(String(event.fail_reason_code ?? 'station-fail'));
+  if (name === MESSAGE.PROCESS_JOB_CREATE_ACK && event.result === ACK_RESULT.REJECTED) return failed(String(event.reason_code ?? 'job-refused'));
+  if (event.outcome === PROCESS_OUTCOME.PASS) return name ? 'noted' : done();
+  if (name === MESSAGE.PRODUCT_EXIT && event.departure_reason === DEPARTURE.NORMAL_TRANSFER) return done();
   await releaseNeedOf(needId);
   return 'released';
 }
 
 /**
- * A station reported the end of its work on a plate, or the plate's exit. The
- * report is kept on the plate's need, then settles it.
+ * A station reported the end of its work on a carrier, the carrier's exit, or
+ * a job it refused. The report is kept on the carrier's need, then settles it.
  */
 export async function closePlate(message: StationMessage): Promise<{ needId: string | null; outcome: string }> {
   const lt = await siteClient();
   const station = await stationOf(message);
   const { event } = message;
-  const plateSerial = plateOf(event);
-  const needId = await findNeed(station.process, { plateSerial });
+  const needId = await needOf(station, event);
   const name = nameOf(event);
   if (needId && name) await noteInOrder(station, needId, name, event);
-  const outcome = needId ? await settle(station, needId, event, plateSerial) : 'none';
+  const outcome = needId ? await settle(station, needId, event) : 'none';
   if (message.rowId) await lt.escalations.resolve({ id: message.rowId, resolverPayload: { needId, outcome } });
   return { needId, outcome };
 }
 
-/** A station reported progress on a plate it holds: the report is kept on the plate's need. */
+/** A station reported progress on a carrier it holds: the report is kept on the carrier's need. */
 export async function notePlate(message: StationMessage): Promise<{ needId: string | null; noted: boolean }> {
   const lt = await siteClient();
   const station = await stationOf(message);
-  const needId = await findNeed(station.process, { plateSerial: plateOf(message.event) });
+  const needId = await needOf(station, message.event);
   const noted = needId ? await noteInOrder(station, needId, nameOf(message.event) || 'report', message.event) : false;
   if (message.rowId) await lt.escalations.resolve({ id: message.rowId, resolverPayload: { needId, noted } });
   return { needId, noted };

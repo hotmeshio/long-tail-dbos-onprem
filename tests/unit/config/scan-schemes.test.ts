@@ -28,7 +28,7 @@ describe('scanSchemes', () => {
     const [hold] = stepsOf(SCAN_SCHEME.PACKAGE);
     expect(schemeOf(SCAN_SCHEME.PACKAGE).target_facet).toBe('orderId');
     expect(hold.verb).toBe('hold');
-    expect(hold.query).toEqual({ roles: [ROLE.PACKAGE], status: ESCALATION_STATUS.PENDING });
+    expect(hold.query).toEqual({ roles: [ROLE.PACKAGING], status: ESCALATION_STATUS.PENDING });
     expect(hold.params?.hold?.expect?.schemes).toEqual([SCAN_SCHEME.BIN]);
   });
 
@@ -62,20 +62,20 @@ describe('scanSchemes', () => {
 
   it('shows the order riding a scanned plate, in any order queue', () => {
     const [present] = stepsOf(SCAN_SCHEME.PLATE);
-    expect(schemeOf(SCAN_SCHEME.PLATE).target_facet).toBe('plateSerial');
+    expect(schemeOf(SCAN_SCHEME.PLATE).target_facet).toBe('carrierId');
     expect(present.verb).toBe('present');
     expect(present.query).toEqual({
-      roles: [ROLE.PRINTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.REVIEWING],
+      roles: [ROLE.PRINTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.REVIEWER],
       status: ESCALATION_STATUS.PENDING,
     });
     expect(present.choices?.map((choice) => choice.verb)).toEqual(['show-detail', 'cancel']);
   });
 
-  it('lets a reviewer send the order on a scanned plate to reviewing', () => {
+  it('lets a reviewer send the order on a scanned plate to the reviewer', () => {
     const [present] = stepsOf(SCAN_SCHEME.PLATE);
     const pull = present.choices?.find((choice) => choice.verb === 'cancel');
-    expect(pull?.label).toBe('Send to reviewing');
-    expect(pull?.roles).toEqual([ROLE.REVIEWING]);
+    expect(pull?.label).toBe('Send to the reviewer');
+    expect(pull?.roles).toEqual([ROLE.REVIEWER]);
     expect(pull?.requireActingIdentity).toBe(true);
   });
 });

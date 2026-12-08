@@ -10,7 +10,7 @@ describe('search', () => {
   });
 
   it('finds an order first, then a printer, a bin or a plate', () => {
-    expect(search.facets).toEqual(['orderId', 'serialNumber', 'binKey', 'plateSerial']);
+    expect(search.facets).toEqual(['orderId', 'serialNumber', 'binKey', 'carrierId']);
   });
 
   it('finds by every row facet a scan targets', () => {

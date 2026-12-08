@@ -78,7 +78,7 @@
         "args": {
           "printer": "PRN-001",
           "position": 1,
-          "plateSerial": "PL-004821",
+          "carrierId": "PL-004821",
           "reload": true
         }
       }
@@ -120,7 +120,7 @@
         "event_code": "PLATE_PICKED",
         "event_sequence": 1,
         "printer": "PRN-001",
-        "plateSerial": "PL-004821"
+        "carrierId": "PL-004821"
       }
     }
   },
@@ -140,7 +140,7 @@
         "event_code": "PLATE_ON_CONVEYOR",
         "event_sequence": 2,
         "printer": "PRN-001",
-        "plateSerial": "PL-004821"
+        "carrierId": "PL-004821"
       }
     }
   },
@@ -160,7 +160,7 @@
         "event_code": "BLANK_PLATE_PLACED",
         "event_sequence": 3,
         "printer": "PRN-001",
-        "plateSerial": "PL-004822"
+        "carrierId": "PL-004822"
       }
     }
   },
@@ -205,7 +205,7 @@
         "status": "completed",
         "reason": "swap-plate PL-004821 at PRN-001 done",
         "data": {
-          "plateSerial": "PL-004822"
+          "carrierId": "PL-004822"
         }
       }
     }
@@ -286,7 +286,7 @@
         "event_code": "BLANK_PLATE_PLACED",
         "event_sequence": 1,
         "printer": "PRN-002",
-        "plateSerial": "PL-004822"
+        "carrierId": "PL-004822"
       }
     }
   },
@@ -331,7 +331,7 @@
         "status": "completed",
         "reason": "load-plate PL-004822 at PRN-002 done",
         "data": {
-          "plateSerial": "PL-004822"
+          "carrierId": "PL-004822"
         }
       }
     }

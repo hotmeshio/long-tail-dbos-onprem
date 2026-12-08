@@ -11,7 +11,7 @@ export interface StageResult {
 export interface OrderState {
   step: OrderStep;
   attempt: number;
-  plateSerial?: string;
+  carrierId?: string;
   serialNumber?: string;
   stoppedAt?: OrderStep;
   reason?: string;
@@ -20,7 +20,7 @@ export interface OrderState {
 /** What a machine or a person resolves an order's need with. */
 export interface NeedResolution {
   outcome?: Outcome;
-  plateSerial?: string | null;
+  carrierId?: string | null;
   serialNumber?: string;
   code?: string;
   next?: OrderStep;
@@ -49,7 +49,7 @@ export function isFinal(step: OrderStep): boolean {
 }
 
 function review(state: OrderState, reason: string): OrderState {
-  return { ...state, step: ORDER_STEP.REVIEWING, stoppedAt: state.step, reason };
+  return { ...state, step: ORDER_STEP.REVIEWER, stoppedAt: state.step, reason };
 }
 
 function reprint(state: OrderState, reason: string): OrderState {
@@ -69,13 +69,13 @@ function afterReview(state: OrderState, resolution: NeedResolution | null | fals
  * cancellation (null) or an expiry (false).
  */
 export function nextOrderState(state: OrderState, resolution: NeedResolution | null | false): OrderState {
-  if (state.step === ORDER_STEP.REVIEWING) return afterReview(state, resolution);
+  if (state.step === ORDER_STEP.REVIEWER) return afterReview(state, resolution);
   if (!resolution) return review(state, resolution === null ? 'the need was cancelled' : 'the need expired');
 
   const code = resolution.code ?? resolution.note ?? 'failed';
   if (state.step === ORDER_STEP.PRINTING) {
-    if (resolution.outcome === OUTCOME.DONE && resolution.plateSerial) {
-      return { step: ORDER_STEP.EDGING, attempt: state.attempt, plateSerial: resolution.plateSerial, serialNumber: resolution.serialNumber };
+    if (resolution.outcome === OUTCOME.DONE && resolution.carrierId) {
+      return { step: ORDER_STEP.EDGING, attempt: state.attempt, carrierId: resolution.carrierId, serialNumber: resolution.serialNumber };
     }
     return reprint(state, code);
   }

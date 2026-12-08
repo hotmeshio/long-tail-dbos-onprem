@@ -24,10 +24,10 @@ const OUTCOMES = [
 export const NEED_FORM = {
   title: 'Close this step',
   required: ['outcome'],
-  'x-lt-order': ['orderId', 'plateSerial', 'outcome', 'reason'],
+  'x-lt-order': ['orderId', 'carrierId', 'outcome', 'reason'],
   properties: {
     orderId: { type: 'string', title: 'Order', readOnly: true },
-    plateSerial: { type: 'string', title: 'Plate' },
+    carrierId: { type: 'string', title: 'Plate' },
     outcome: { type: 'string', title: 'Outcome', 'x-lt-options': OUTCOMES },
     reason: { type: 'string', title: 'Reason' },
   },
@@ -37,7 +37,7 @@ export const NEED_LIST = {
   'x-lt-layout': 'facet-table',
   'x-lt-columns': [
     { label: 'Order', value: '{{metadata.orderId}}', priority: 1 },
-    { label: 'Plate', value: '{{metadata.plateSerial}}', priority: 1 },
+    { label: 'Plate', value: '{{metadata.carrierId}}', priority: 1 },
     { label: 'Attempt', value: '{{metadata.attempt}}', priority: 2 },
     { label: 'Machine', value: '{{metadata.serialNumber}}', priority: 1 },
     { label: 'Held by', value: '{{escalation.assigned_to}}', format: 'user', priority: 2 },
@@ -57,11 +57,12 @@ export const REVIEW_FORM = {
     next: {
       type: 'string',
       title: 'Next step',
+      description: 'For a station, set the plate on the conveyor upstream of it, then submit.',
       'x-lt-options': [
         { value: ORDER_STEP.PRINTING, label: 'Print it again' },
-        { value: ORDER_STEP.EDGING, label: 'Back to edging' },
-        { value: ORDER_STEP.MOUNTING, label: 'Back to mounting' },
-        { value: ORDER_STEP.INSPECTING, label: 'Back to inspecting' },
+        { value: ORDER_STEP.EDGING, label: 'Edging' },
+        { value: ORDER_STEP.MOUNTING, label: 'Mounting' },
+        { value: ORDER_STEP.INSPECTING, label: 'Inspecting' },
         { value: ORDER_STEP.PACK, label: 'Pack it' },
         { value: ORDER_STEP.SCRAP, label: 'Scrap it' },
       ],
@@ -73,12 +74,12 @@ export const REVIEW_FORM = {
 /** What the gantry sends when it finishes a stop, and what a person signs when they do it by hand. */
 export const STOP_FORM = {
   title: 'Close this stop',
-  'x-lt-order': ['serialNumber', 'position', 'outcome', 'plateSerial'],
+  'x-lt-order': ['serialNumber', 'position', 'outcome', 'carrierId'],
   properties: {
     serialNumber: { type: 'string', title: 'Printer', readOnly: true },
     position: { type: 'integer', title: 'Position', readOnly: true },
     outcome: { type: 'string', title: 'Outcome', 'x-lt-options': OUTCOMES },
-    plateSerial: { type: 'string', title: 'Plate now on the bed', description: 'Scan the blank plate you set on the printer' },
+    carrierId: { type: 'string', title: 'Plate now on the bed', description: 'Scan the blank plate you set on the printer' },
   },
 };
 
@@ -87,7 +88,7 @@ export const STOP_LIST = {
   'x-lt-columns': [
     { label: 'Printer', value: '{{metadata.serialNumber}}', priority: 1 },
     { label: 'Position', value: '{{metadata.position}}', priority: 1 },
-    { label: 'Plate', value: '{{metadata.plateSerial}}', priority: 2 },
+    { label: 'Plate', value: '{{metadata.carrierId}}', priority: 2 },
     { label: 'Held by', value: '{{escalation.assigned_to}}', format: 'user', priority: 2 },
     { label: 'Waiting', value: '{{escalation.created_at}}', format: 'age' },
   ],
@@ -96,7 +97,7 @@ export const STOP_LIST = {
 /** What a person signs when a machine is serviced. */
 export const SERVICE_FORM = {
   title: 'Sign the machine back',
-  'x-lt-order': ['serialNumber', 'print', 'plateSerial', 'note'],
+  'x-lt-order': ['serialNumber', 'print', 'carrierId', 'note'],
   properties: {
     serialNumber: { type: 'string', title: 'Machine', readOnly: true },
     print: {
@@ -109,7 +110,7 @@ export const SERVICE_FORM = {
         { value: PRINT_ABOARD.LOST, label: 'The print cannot be saved' },
       ],
     },
-    plateSerial: { type: 'string', title: 'Plate on the bed', description: 'Leave empty when the bed is bare' },
+    carrierId: { type: 'string', title: 'Plate on the bed', description: 'Leave empty when the bed is bare' },
     note: { type: 'string', format: 'textarea', title: 'Note' },
   },
 };
@@ -120,7 +121,7 @@ export const MACHINE_LIST = {
     { label: 'Machine', value: '{{metadata.serialNumber}}', priority: 1 },
     { label: 'State', value: '{{escalation.subtype}}', priority: 1 },
     { label: 'Order', value: '{{metadata.orderId}}', priority: 2 },
-    { label: 'Plate', value: '{{metadata.plateSerial}}', priority: 2 },
+    { label: 'Plate', value: '{{metadata.carrierId}}', priority: 2 },
     { label: 'Since', value: '{{escalation.created_at}}', format: 'age' },
   ],
 };
@@ -139,7 +140,7 @@ export const BIN_FORM = {
       title: 'Boxed orders for this bin',
       'x-lt-widget': 'roster',
       'x-lt-roster': {
-        expected: { query: { roles: [ROLE.PACKAGE], facets: { binKey: '{{metadata.binKey}}', binFill: '{{metadata.binFill}}' } } },
+        expected: { query: { roles: [ROLE.PACKAGING], facets: { binKey: '{{metadata.binKey}}', binFill: '{{metadata.binFill}}' } } },
         key: '{{metadata.orderId}}',
         in: ['items'],
         flagged: [{ when: 'resolver.outcome=missing', label: 'Missing' }],
@@ -185,15 +186,15 @@ const waiting = (label: string, role: string) => ({
 });
 
 const MACHINE = { entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_SUBTYPE } as const;
-/** Cancel is the way to reviewing: the order's workflow wakes and asks a reviewer for the next step. */
-const TO_REVIEWING = { properties: { on_cancel: 'The order goes to reviewing, where a reviewer decides its next step.' } };
-const NEED = { form_schema: NEED_FORM, list_schema: NEED_LIST, ...ORDER, ...TO_REVIEWING } as const;
+/** Cancel is the way to the reviewer: the order's workflow wakes and asks a reviewer for the next step. */
+const TO_REVIEWER = { properties: { on_cancel: 'The order goes to the reviewer, who decides its next step.' } };
+const NEED = { form_schema: NEED_FORM, list_schema: NEED_LIST, ...ORDER, ...TO_REVIEWER } as const;
 
 /** The machines' own roles: each twin's current state, and what is sent to the machine. */
 const machineRoles: LTRoleConfig[] = [
-  { role: ROLE.PRINTERS, title: 'Printers', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: MACHINE_LIST, ...MACHINE },
+  { role: ROLE.PRINTER, title: 'Printers', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: MACHINE_LIST, ...MACHINE },
   { role: ROLE.GANTRY, title: 'Gantry', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: MACHINE_LIST, ...MACHINE },
-  { role: ROLE.STATIONS, title: 'Stations', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: MACHINE_LIST, ...MACHINE },
+  { role: ROLE.STATION, title: 'Stations', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: MACHINE_LIST, ...MACHINE },
 ];
 
 /** What an order needs, one queue per step. */
@@ -203,7 +204,7 @@ const orderRoles: LTRoleConfig[] = [
   { role: ROLE.MOUNTING, title: 'Mounting', ...NEED, ...step(ROLE.EDGING, 10, 30) },
   { role: ROLE.INSPECTING, title: 'Inspecting', ...NEED, ...step(ROLE.MOUNTING, 10, 30) },
   {
-    role: ROLE.REVIEWING,
+    role: ROLE.REVIEWER,
     title: 'Reviewing',
     form_schema: REVIEW_FORM,
     enforce_schema: true,
@@ -212,7 +213,7 @@ const orderRoles: LTRoleConfig[] = [
       {
         key: 'floor',
         label: 'The floor',
-        counts: [{ label: 'Decisions', url: `/escalations/available?role=${ROLE.REVIEWING}`, blurb: 'Orders that stopped' }],
+        counts: [{ label: 'Decisions', url: `/escalations/available?role=${ROLE.REVIEWER}`, blurb: 'Orders that stopped' }],
         rows: [
           [waiting('Waiting to print', ROLE.PRINTING), waiting('Waiting at edging', ROLE.EDGING)],
           [waiting('Waiting at mounting', ROLE.MOUNTING), waiting('Waiting at inspecting', ROLE.INSPECTING)],
@@ -227,7 +228,7 @@ const cellRoles: LTRoleConfig[] = [
   { role: ROLE.PLATING, title: 'Plating', form_schema: STOP_FORM, list_schema: STOP_LIST, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
   {
     role: ROLE.HARVESTING, title: 'Harvesting', form_schema: STOP_FORM, list_schema: STOP_LIST, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE, ...step(ROLE.PRINTING, 10, 12),
-    properties: { on_cancel: 'The order aboard goes to reviewing and the printer to print servicing. With no order aboard, the printer leaves the floor.' },
+    properties: { on_cancel: 'The order aboard goes to the reviewer and the printer to print servicing. With no order aboard, the printer leaves the floor.' },
   },
   { role: ROLE.PRINT_SERVICING, title: 'Print servicing', form_schema: SERVICE_FORM, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
   { role: ROLE.GANTRY_SERVICING, title: 'Gantry servicing', form_schema: SERVICE_FORM, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
@@ -241,7 +242,7 @@ const packRoles: LTRoleConfig[] = [
     list_schema: BIN_LIST,
     properties: { badge_grant: { ttl_seconds: 600, max_uses: 0 } },
   },
-  { role: ROLE.PACKAGE, title: 'Packaging', ...ORDER, ...step(ROLE.INSPECTING, 30, 20) },
+  { role: ROLE.PACKAGING, title: 'Packaging', ...ORDER, ...step(ROLE.INSPECTING, 30, 20) },
   { role: ROLE.SHIFT_LEAD, title: 'Shift leads' },
 ];
 
@@ -254,7 +255,7 @@ export const HUMAN_ROLES: string[] = [
   ROLE.PLATING,
   ROLE.PRINT_SERVICING,
   ROLE.GANTRY_SERVICING,
-  ROLE.REVIEWING,
+  ROLE.REVIEWER,
   ROLE.BIN,
   ROLE.SHIFT_LEAD,
 ];

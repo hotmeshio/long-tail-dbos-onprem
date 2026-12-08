@@ -16,11 +16,15 @@ The serial number joins the three. The definition's serial number is the machine
 
 ## Topics
 
-```
-line/v1/<site>/<fleet>/<serial>/<channel>
-```
+Each fleet speaks its own wire under the same root:
 
-`line/v1/site-1/gantry/gantry-01/cmd` is a command to the gantry. The gantry and the stations speak the generic channels below. The printers speak Bambu's own messages on their own channels (see [A printer prints](#a-printer-prints)).
+| Fleet | Topic | Messages |
+|---|---|---|
+| `gantry` | `line/v1/site-1/gantry/<serial>/<channel>` | Long Tail's generic line protocol, below |
+| `printer` | `line/v1/site-1/printer/<serial>/{request,report,bridge}` | Bambu's own messages, bridged from each printer (see [A printer prints](#a-printer-prints)) |
+| `line-01` | `line/v1/site-1/line-01/{host-eqp,eqp-host}/<machine uuid>/{commands,events,telemetry}` | The line spec (see [A station works a carrier](#a-station-works-a-carrier)) |
+
+`line/v1/site-1/gantry/gantry-01/cmd` is a command to the gantry. The gantry speaks these generic channels:
 
 | Channel | Direction | Carries |
 |---|---|---|
@@ -36,7 +40,7 @@ Every message is one envelope: a version, an id, a time, the machine it concerns
 
 ## Recorded streams
 
-`docs/machine-streams/` holds the full message stream of each lifecycle as JSON, one array entry per message in the order the broker carried it. Each entry gives the direction, the topic and the payload. Times, ids and checksums read `<time>`, `<uuid>` and `<sha256>`.
+`docs/machine-streams/` holds the full message stream of each lifecycle as JSON, one array entry per message in the order the broker carried it. Each entry gives the direction, the topic and the payload. Times, ids and checksums read `<time>`, `<local time>`, `<uuid>` and `<sha256>`.
 
 | File | Lifecycle |
 |---|---|
@@ -44,13 +48,13 @@ Every message is one envelope: a version, an id, a time, the machine it concerns
 | [`printer-filament-out.json`](machine-streams/printer-filament-out.json) | A printer runs out of filament partway, pauses, and finishes once resumed |
 | [`printer-pause-stop.json`](machine-streams/printer-pause-stop.json) | A person pauses a running print, resumes it, then stops it |
 | [`gantry-moves.json`](machine-streams/gantry-moves.json) | The gantry reports ready, swaps a printed plate for a blank one, then plates a bare bed |
-| [`station-visit.json`](machine-streams/station-visit.json) | A station scans a plate in, works it and passes it on |
+| [`station-visit.json`](machine-streams/station-visit.json) | A station scans a carrier in, reads its files from the share, works it and passes it on, with a receipt for each event |
 
 The files come from the mock machines themselves. `tests/unit/docs/machine-streams.test.ts` runs each mock against an in-memory broker and compares what it published with the file, so `npm test` keeps the files and the mocks in step. After a change to a mock, `npx vitest run tests/unit/docs -u` writes the new streams.
 
 ## A printer prints
 
-A printer is a Bambu P1S in LAN Only mode with Developer Mode on. It hosts its own MQTT broker (`device/<serial>/request` and `device/<serial>/report`, port 8883, user `bblp`, its access code) and serves its SD card over implicit FTPS (port 990, the same login). The site's Mosquitto bridges the printer's two topics under `line/v1/site-1/printers/<serial>/` and adds `.../bridge` (1 or 0) for whether the printer is reachable. The messages are the ones Bambu's own software sends; the printers' codec ([`src/fleets/printers/bambu/`](../src/fleets/printers/bambu/)) is ported from [long-tail-mqtt-printer](https://github.com/hotmeshio/long-tail-mqtt-printer), whose sample reports come from a real P1S.
+A printer is a Bambu P1S in LAN Only mode with Developer Mode on. It hosts its own MQTT broker (`device/<serial>/request` and `device/<serial>/report`, port 8883, user `bblp`, its access code) and serves its SD card over implicit FTPS (port 990, the same login). The site's Mosquitto bridges the printer's two topics under `line/v1/site-1/printer/<serial>/` and adds `.../bridge` (1 or 0) for whether the printer is reachable. The messages are the ones Bambu's own software sends; the printers' codec ([`src/fleets/printer/bambu/`](../src/fleets/printer/bambu/)) is ported from [long-tail-mqtt-printer](https://github.com/hotmeshio/long-tail-mqtt-printer), whose sample reports come from a real P1S.
 
 | # | Step | On the wire | The twin |
 |---|---|---|---|
@@ -87,7 +91,7 @@ Every machine publishes a retained `presence` of `online` when it connects and l
 
 | # | Message | Body | The twin's escalation |
 |---|---|---|---|
-| 1 | `presence` | `offline`, sent by the broker as the last will | `idling` ends and `offline` opens, holding the plate serial |
+| 1 | `presence` | `offline`, sent by the broker as the last will | `idling` ends and `offline` opens, holding the plate's carrier id |
 | 2 | `presence` | `online` with a new session id | `offline` ends and `idling` opens on the same plate |
 
 An `offline` printer takes no orders, because the printing broker reads `idling` printers only. The gantry follows the same two steps between `waiting` and `offline`.
@@ -98,12 +102,12 @@ An `offline` printer takes no orders, because the printing broker reads `idling`
 
 | # | Message | Body | The twin's escalation |
 |---|---|---|---|
-| 1 | `cmd` to the gantry | `op: swap-plate` with the printer, the plate serial and `reload: true` | `working` opens with the printer, the plate and the order id |
+| 1 | `cmd` to the gantry | `op: swap-plate` with the printer, the plate's carrier id and `reload: true` | `working` opens with the printer, the plate and the order id |
 | 2 | `cmd/reply` | `accepted`, `preparing: true` | |
 | 3 | `report/processing_event_occurred` | `event_code: PLATE_PICKED`, `event_sequence: 1`, the printer and the plate | |
 | 4 | `report/processing_event_occurred` | `event_code: PLATE_ON_CONVEYOR`, `event_sequence: 2` | |
 | 5 | `report/processing_event_occurred` | `event_code: BLANK_PLATE_PLACED`, `event_sequence: 3`, the printer and the new plate | |
-| 6 | `cmd/reply` | `completed` with `data.plateSerial`, the blank plate now on the bed | The printer's `harvesting` need resolves as the gantry; the order's need in `printing` resolves as the printer with the harvested plate; the printer goes to `idling` on the blank one |
+| 6 | `cmd/reply` | `completed` with `data.carrierId`, the blank plate now on the bed | The printer's `harvesting` need resolves as the gantry; the order's need in `printing` resolves as the printer with the harvested plate; the printer goes to `idling` on the blank one |
 | 7 | `report/ready_for_work` | `ready: true` and `position`, the printer the gantry stopped over | The gantry is `waiting` |
 
 A harvest is one visit: `swap-plate` lifts the printed plate onto the conveyor and sets a blank one on the same bed. `reload` is true unless the command says otherwise, and `reload: false` leaves the bed bare. A printer with a bare bed gets `load-plate`. The gantry reports each milestone of a move as it reaches it, numbered from 1 within the move, so the stream shows where the arm is between the two replies. A move sent while another runs is accepted with `queued` in its reason and starts when the arm is free.
@@ -112,31 +116,46 @@ The gantry publishes `report/ready_for_work` when it comes online and each time 
 
 A pickup that finds the bed empty ends `failed` with `code: no-part-on-bed`. The printer's `harvesting` need is posted again, and the gantry goes to `gantry-servicing` showing that code until a person signs it back. `GANTRY_EMPTY_BEDS=1` has the mock gantry find its next pickup empty, and `GANTRY_REFUSES=1` has it reject its next move, which also sends it to `gantry-servicing`.
 
-## A station works a plate
+## A station works a carrier
 
-The order parks its need for the station before the plate gets there. On the floor the plate rides the conveyor for about ten minutes; the mock takes `CONVEYOR_SECONDS`. The station's scan claims that parked need, and every report after it is kept on the need, so the need's items read as the whole visit.
+The three stations on `line-01` speak the line spec: the message definitions the line's stations implement. Topics, envelopes, field names and values follow it exactly; only names that identify a party are generic here. Every message carries the full envelope (`message_name`, `schema_version` `1.0`, `message_id`, `is_retry`, `ts`, `local_ts`, `local_timezone`, `site_id`, `line_id`, `machine_id`, `publisher_id`, `responding_to_uuid`, `payload`, `metadata`, `user_data`), and a station adds `station_id`, `operator_id`, `shift_id` and `recipe_id`. The topic names each station by its UUID (`machine_id`); `station_id` is `edge-01`, `mount-01` or `inspect-01`.
 
-| # | Message | Body | What the site does |
-|---|---|---|---|
-| 1 | `report/product_entry_scan` | The plate serial as `carrier_id`, `scan_status: READ`, with a `ref` | `plateIn` claims the order's parked need at that station by plate serial, for the stations fleet, and keeps the scan on it |
-| 2 | `cmd` to the station | `op: process_job_create`, `status: ACCEPTED`, the order id, `respondingTo` the scan's `ref` | The answer is kept on the need too |
-| 3 | `report/process_job_create_ack` | `result: ACCEPTED`, the `process_job_id` (`A-1042-edging`), `reason_code: null` | `plateNote` keeps it on the need |
-| 4 | `report/process_start` | The plate, the job and the order | `plateNote` keeps it on the need |
-| 5 | `report/process_end` | `execution_status: COMPLETED`, `outcome: PASS` or `FAIL`, a `fail_reason_code` on a fail | `plateOut` keeps it on the need; a `FAIL` resolves the need as failed |
-| 6 | `report/product_exit` | `departure_reason: NORMAL_TRANSFER` | `plateOut` keeps it on the need and resolves the need as done; the order wakes and parks its next need |
-| 7 | `cmd/event_receipt` to the station | `message_ids`, the envelope ids of the reports the site is done with | Sent for every report, batched per station |
+| Channel | Topic | Carries |
+|---|---|---|
+| `commands` | `line/v1/site-1/line-01/host-eqp/<uuid>/commands` | The site to a station: `process_job_create`, `event_receipt` |
+| `events` | `line/v1/site-1/line-01/eqp-host/<uuid>/events` | A station's events: the scan, the ack, start, end, exit and alarms |
+| `telemetry` | `line/v1/site-1/line-01/eqp-host/<uuid>/telemetry` | `connection_status`, retained: BIRTH, a HEARTBEAT every 60 s, GRACEFUL_SHUTDOWN, and the Last Will (LWT) |
 
-A station can hold several plates at once (`STATION_CAPACITY` on the mock). Each plate is its own need, claimed at its own scan and resolved at its own exit, all under the stations fleet with `serialNumber` naming the station. A fatal station alarm ends every need the station holds as lost.
+The order parks its need for the station before the carrier gets there. On the floor the carrier rides the conveyor for about ten minutes; the mock takes `CONVEYOR_SECONDS`. The station's scan claims that parked need, and every message after it is kept on the need, so the need's items read as the whole visit.
 
-A plate with no open need at the station is answered `status: REJECTED` with `reason: no-open-need`. The station acknowledges with `result: REJECTED` and that `reason_code`, and the plate leaves with `departure_reason: MANUAL_REMOVAL`.
+| # | Message | Direction | Fields that matter | What the site does |
+|---|---|---|---|---|
+| 1 | `product_entry_scan` | events | `carrier_id`, `scan_data`, `scan_status: READ` | `plateIn` claims the parked need at that station by `carrierId` and keeps the scan on it |
+| 2 | `event_receipt` | commands | `message_ids`: the scan's `message_id`, `committed_at` | The scan is saved |
+| 3 | `process_job_create` | commands | `command_id`, `process_job_id` (`pj-<need key>`), `process_type`, `processing_mode: PROCESS`, `recipe` with `artifacts` (each file's UNC path on the share, `sha256`, `size_bytes`) and `process_parameters`, `units` with `product_id` (the order), `work_order_id`, `carrier_id`, `nest_id` | The job is kept on the need |
+| 4 | `process_job_create_ack` | events | `result: ACCEPTED`, `responding_to_uuid`: the job's `message_id`, `process_job_id`, `detail` | `plateNote` keeps it on the need. A station reads and checks every file before it acknowledges |
+| 5 | `process_start` | events | `process_job_id`, `product_id`, `recipe_id`, `recipe_version` | `plateNote` keeps it on the need |
+| 6 | `event_receipt` | commands | the start's `message_id` | |
+| 7 | `process_end` | events | `execution_status: COMPLETED`, `outcome: PASS` or `FAIL`, `product_state`, `fail_reason_code` (0 on a pass), `start_ts`, `stop_ts`, `duration_sec`, `consumed_lots`, the value measured in `payload` | `plateOut` keeps it on the need; a `FAIL` resolves the need as failed |
+| 8 | `event_receipt` | commands | the end's `message_id` | |
+| 9 | `product_exit` | events | `departure_reason: NORMAL_TRANSFER`, `destination_station_id` | `plateOut` keeps it on the need and resolves the need as done; the order wakes and parks its next need |
+| 10 | `event_receipt` | commands | the exit's `message_id` | |
 
-An order the reviewer sends to a station starts one step earlier. The site sends the station `op: product_entry_call` with the plate serial as `carrier_id`; the station replies `ACCEPTED`, brings the plate in, and the visit runs from step 1. The call is an escalation on the `stations` queue carrying the order id, so it shows in a search for the order.
+Each receipt confirms one event, as soon as the site has saved it (`MACHINE_RECEIPT_DELAY_MS=0`). The spec receipts the scan, the start, the end, the exit and both alarm events; the ack and `connection_status` go at QoS 1 with no receipt. Messages from a station are found by `process_job_id`, and by `carrier_id` when a message has none.
 
-`STATION_FAILS=inspect-01:A-1044` fails one order at one station, `STATION_PAUSES=mount-01:A-1043` holds one, and `STATION_FAULTS=edge-01:A-1045` faults the station while it holds the plate.
+A station takes one carrier at a time unless it has more places (`STATION_CAPACITY` on the mock). Each carrier is its own need, claimed at its own scan and resolved at its own exit, all under the station's fleet account with `serialNumber` naming the station. A fatal station alarm ends every need the station holds as lost.
+
+**Files.** The site serves each order's files over SMB from a read-only share, `\\site-1\manufacturing`, run beside the broker. A job names each file as `\\site-1\manufacturing\<order dir>\<file>` with its `sha256`; the edger reads the frame and the prescription, the others the prescription. A station that cannot read a file, or reads one whose hash differs, acknowledges `REJECTED` with `reason_code: RECIPE_UNAVAILABLE` and lets the carrier go as `REJECTED_ENTRY`; the need fails with that code.
+
+**A carrier with no need at the station** gets a `BYPASS` job: `recipe` with null ids, no files and no settings. The station acknowledges and the carrier leaves untouched as `BYPASS_TRANSFER`.
+
+**A reviewer steps in.** An order never goes back. A reviewer scans the plate and cancels the parked need, and the order parks a `reviewer` row. The reviewer chooses the next state, sets the plate on the conveyor upstream of that station, and submits. The order parks that station's need as before, and the station's scan claims it. On the mock floor, a carrier a station takes off the line (a fail leaves as `MANUAL_REMOVAL`, a refused job as `REJECTED_ENTRY`) goes to the bench and back on the conveyor upstream `BENCH_SECONDS` later, standing in for the reviewer's hands.
+
+**Alarms.** `alarm_occurred` and `alarm_cleared` carry `alarm_uuid`, `alarm_code`, `severity` (`WARNING` pauses, `CRITICAL` faults), `message` and `caused_stop`; the clear adds `triggered_ts` and `cleared_ts`. `STATION_FAILS=inspect-01:A-1044` fails one order at one station, `STATION_PAUSES=mount-01:A-1043` holds one, and `STATION_FAULTS=edge-01:A-1045` faults the station while it holds the carrier.
 
 ## Commands sent by hand
 
-A machine's page on the dashboard opens on **Now**: what the machine is doing, the escalation its twin holds open, and anything else open on it. It is the page a line engineer or a maintenance technician keeps up while standing at one machine. The line runs itself, so the twins and the brokers send nearly every command. **Send a command** on that page is for the moments a person takes over: holding a print to look at it, ending one that has gone wrong, calling a plate into a station, moving a plate with the gantry during servicing.
+A machine's page on the dashboard opens on **Now**: what the machine is doing, the escalation its twin holds open, and anything else open on it. It is the page a line engineer or a maintenance technician keeps up while standing at one machine. The line runs itself, so the twins and the brokers send nearly every command. **Send a command** on that page is for the moments a person takes over: holding a print to look at it, ending one that has gone wrong, moving a plate with the gantry during servicing.
 
 A command sent by hand takes the same path as one a twin sends. It is an escalation on the fleet's queue, signed by the person who sent it. The gateway publishes it on the machine's `cmd` topic, the machine answers on `cmd/reply`, and the answer resolves the escalation, so the command and its outcome show in the machine's history and in a search for the order.
 
@@ -164,19 +183,17 @@ Each fleet offers the commands its machines take, and the form for each one carr
 
 | Command | Args | The gantry |
 |---|---|---|
-| `load-plate` | `printer` (its serial number), `position` | Sets a blank plate on the printer and replies with its `plateSerial` |
-| `unload-plate` | `printer`, `position`, `plateSerial` | Lifts the plate off the printer onto the conveyor |
-| `swap-plate` | `printer`, `position`, `plateSerial`, `reload` (true by default) | Lifts the plate off and sets a blank one in one visit, and replies with the new `plateSerial` |
+| `load-plate` | `printer` (its serial number), `position` | Sets a blank plate on the printer and replies with its `carrierId` |
+| `unload-plate` | `printer`, `position`, `carrierId` | Lifts the plate off the printer onto the conveyor |
+| `swap-plate` | `printer`, `position`, `carrierId`, `reload` (true by default) | Lifts the plate off and sets a blank one in one visit, and replies with the new `carrierId` |
 | `comm-check` | | Replies at once with `ready` and its `position` |
 | `snapshot` | | Publishes its `snapshot` |
 
-**Stations** take the call for a plate and the job that answers a scan.
+**Stations** take the job that answers a scan.
 
 | Command | Args | The station |
 |---|---|---|
-| `product_entry_call` | `carrier_id` | Brings the plate in and scans it |
-| `process_job_create` | `carrier_id`, `status`, `orderId`, `process_job_id`, `process_type`, `reason` | Starts work on the plate for that order, or sends the plate out when `status` is `REJECTED` |
-| `snapshot` | | Publishes its `snapshot` |
+| `process_job_create` | `process_job_id`, `process_type`, `processing_mode`, `recipe`, `units` | Works the carrier the job names, or passes it on under `BYPASS` |
 
 ### Where a fleet's commands are declared
 
@@ -184,15 +201,15 @@ Each fleet offers the commands its machines take, and the form for each one carr
 src/fleets/
   index.ts              one codec per fleet of the site
   command-codec.ts      builds a codec from a list of commands
-  printers/
+  printer/
     commands.ts         what a printer may be sent
-    codec.ts
+    codec.ts            Bambu's requests and reports (bambu/)
   gantry/
     commands.ts         what the gantry may be sent
     codec.ts
-  stations/
-    commands.ts         what a station may be sent
-    codec.ts            also routes a station's reports to plateIn, plateNote and plateOut
+  station/
+    commands.ts         what a station may be sent: the job
+    codec.ts            the line spec (spec/), which routes a station's events to plateIn, plateNote and plateOut
 src/types/fleet-commands.ts   the shape of a command
 mock/machines/printer.ts, gantry.ts, station.ts   the machine's side of each command
 docs/machine-streams/   the recorded stream of each lifecycle
@@ -204,8 +221,8 @@ A `commands.ts` file is the whole list for its family. Each entry names the `op`
 
 A fourth printer with the serial number `PRN-004`:
 
-1. **Provision it.** On the dashboard, open Invoke and choose Provision Machine: fleet `printers`, machine id `p1s-04`, serial number `PRN-004`, position `4`. The printers' gateway takes the machine on, listening under `line/v1/site-1/printers/PRN-004/`, and the printer's twin starts.
-2. **Reach it.** For a real printer, bridge its broker to the site's (`device/<serial>/` to `line/v1/site-1/printers/PRN-004/`, see [long-tail-mqtt-printer's bridge](https://github.com/hotmeshio/long-tail-mqtt-printer/blob/main/src/site/bridge.ts)) and give the site its FTPS host and access code in `BAMBU_HOSTS` and `BAMBU_ACCESS_CODES`. For a mock one, add its FTPS port to `BAMBU_FTPS_PORTS` and start it:
+1. **Provision it.** On the dashboard, open Invoke and choose Provision Machine: fleet `printer`, machine id `p1s-04`, serial number `PRN-004`, position `4`. The printers' gateway takes the machine on, listening under `line/v1/site-1/printer/PRN-004/`, and the printer's twin starts.
+2. **Reach it.** For a real printer, bridge its broker to the site's (`device/<serial>/` to `line/v1/site-1/printer/PRN-004/`, see [long-tail-mqtt-printer's bridge](https://github.com/hotmeshio/long-tail-mqtt-printer/blob/main/src/site/bridge.ts)) and give the site its FTPS host and access code in `BAMBU_HOSTS` and `BAMBU_ACCESS_CODES`. For a mock one, add its FTPS port to `BAMBU_FTPS_PORTS` and start it:
 
    ```bash
    docker compose run -d --no-deps machines npx tsx mock/main.ts --machine p1s-04 --address PRN-004

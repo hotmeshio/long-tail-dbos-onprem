@@ -43,9 +43,9 @@ describe('packOrder', () => {
   it('parks the boxed order on the package queue under its bin fill, taking one scan', async () => {
     await packOrder(ORDER_ID, plan);
     expect(waitConfig(waits, PACKAGE)).toMatchObject({
-      role: ROLE.PACKAGE,
+      role: ROLE.PACKAGING,
       type: ESCALATION_TYPE.ROLLUP,
-      subtype: ESCALATION_SUBTYPE.PACKAGE,
+      subtype: ESCALATION_SUBTYPE.PACKAGING,
       metadata: { orderId: ORDER_ID, binKey: 'bin-7', binFill: binWorkflowId('bin-7', 3) },
       accumulate: { max: 1 },
       timeout: '24h',

@@ -66,7 +66,7 @@ describe('waitingPackages', () => {
     scriptCounts(9, 4);
     expect(await waitingPackages(BIN_KEY)).toBe(4);
     expect(escalations.listEscalations).toHaveBeenCalledWith(
-      { role: ROLE.PACKAGE, subtype: ESCALATION_SUBTYPE.PACKAGE, facets: { binKey: BIN_KEY }, limit: 1, status: ESCALATION_STATUS.PENDING },
+      { role: ROLE.PACKAGING, subtype: ESCALATION_SUBTYPE.PACKAGING, facets: { binKey: BIN_KEY }, limit: 1, status: ESCALATION_STATUS.PENDING },
       { userId: BOT_ID },
     );
   });

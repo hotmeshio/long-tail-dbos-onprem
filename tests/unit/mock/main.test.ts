@@ -71,9 +71,9 @@ describe('spoolOf', () => {
 describe('floorFleets', () => {
   it('groups the floor into one fleet per fleet id under the site', () => {
     expect(fleets.map((fleet) => [fleet.siteId, fleet.fleetId, fleet.machines.map((m) => m.machineId)])).toEqual([
-      ['site-9', FLEET.PRINTERS, ['p1s-01', 'p1s-02', 'p1s-03']],
+      ['site-9', FLEET.PRINTER, ['p1s-01', 'p1s-02', 'p1s-03']],
       ['site-9', FLEET.GANTRY, ['gantry-01']],
-      ['site-9', FLEET.STATIONS, ['edge-01', 'mount-01', 'inspect-01']],
+      ['site-9', FLEET.STATION, ['edge-01', 'mount-01', 'inspect-01']],
     ]);
   });
 });
@@ -81,7 +81,7 @@ describe('floorFleets', () => {
 describe('oneMachine', () => {
   it('plays one new printer cloned from the fleet\'s first printer', () => {
     const one = oneMachine(['node', 'main', '--machine', 'p1s-04', '--address', 'PRN-004'], fleets)!;
-    expect(one.fleetId).toBe(FLEET.PRINTERS);
+    expect(one.fleetId).toBe(FLEET.PRINTER);
     expect(one.machines).toEqual([expect.objectContaining({ machineId: 'p1s-04', address: 'PRN-004', process: 'print' })]);
   });
 

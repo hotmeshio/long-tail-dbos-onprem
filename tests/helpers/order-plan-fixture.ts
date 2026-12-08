@@ -1,5 +1,6 @@
 import type { OrderPlan } from '../../src/activities/order/plan';
-import { FRAME_BYTES, FRAME_NAME, sha256Of } from './order-fixtures';
+import { stationJobs } from '../../src/activities/order/station-job';
+import { FRAME_BYTES, FRAME_NAME, makeGlassesInput, sha256Of } from './order-fixtures';
 
 type PrintPlan = OrderPlan['print'];
 type PackPlan = OrderPlan['pack'];
@@ -19,7 +20,7 @@ export function orderPlan(overrides: Partial<OrderPlan> = {}): OrderPlan {
   return {
     site: 'site-1',
     print: printPlan(),
-    jobFiles: [{ name: FRAME_NAME, url: GCODE_URL, sha256: sha256Of(FRAME_BYTES) }],
+    stations: stationJobs(makeGlassesInput(), { host: 'site-1', name: 'manufacturing' }),
     pack: packPlan(),
     report: { baseSeconds: 5, capSeconds: 300 },
     ...overrides,

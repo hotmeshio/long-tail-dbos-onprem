@@ -17,14 +17,14 @@ const roleBook = (listed: ListedRole[], inUse: string[] = []) => ({
 
 describe('retireStaleFleets', () => {
   it('retires each fleet the site no longer declares', async () => {
-    const registry = fleets(['printers', 'line-1', 'gantry', 'cell-1']);
-    expect(await retireStaleFleets(['printers', 'gantry', 'stations'], registry)).toEqual(['line-1', 'cell-1']);
+    const registry = fleets(['printer', 'line-1', 'gantry', 'cell-1']);
+    expect(await retireStaleFleets(['printer', 'gantry', 'line-01'], registry)).toEqual(['line-1', 'cell-1']);
     expect(registry.retireFleet.mock.calls.map(([fleetId]) => fleetId)).toEqual(['line-1', 'cell-1']);
   });
 
   it('retires nothing when every fleet is declared', async () => {
-    const registry = fleets(['printers']);
-    expect(await retireStaleFleets(['printers', 'gantry'], registry)).toEqual([]);
+    const registry = fleets(['printer']);
+    expect(await retireStaleFleets(['printer', 'gantry'], registry)).toEqual([]);
     expect(registry.retireFleet).not.toHaveBeenCalled();
   });
 
@@ -54,7 +54,7 @@ describe('retireStaleRoles', () => {
   });
 });
 
-const FLOOR = { siteId: 'site-1', fleets: ['printers', 'gantry', 'stations'], roles: ['harvesting', 'reviewing', 'admin'], people: ['uma-unload'] };
+const FLOOR = { siteId: 'site-1', fleets: ['printer', 'gantry', 'line-01'], roles: ['harvesting', 'reviewer', 'admin'], people: ['uma-unload'] };
 
 const bot = (externalId: string, roles: string[] = []): ListedAccount => ({ id: `id-${externalId}`, externalId, bot: true, roles });
 const person = (externalId: string, roles: string[]): ListedAccount => ({ id: `id-${externalId}`, externalId, bot: false, roles });
@@ -67,8 +67,8 @@ const accountBook = (listed: ListedAccount[]) => ({
 
 describe('isStaleBot', () => {
   it('keeps the account of a declared fleet', () => {
-    expect(isStaleBot('line-controller-site-1-printers', FLOOR)).toBe(false);
-    expect(isStaleBot('line-controller-site-1-stations', FLOOR)).toBe(false);
+    expect(isStaleBot('line-controller-site-1-printer', FLOOR)).toBe(false);
+    expect(isStaleBot('line-controller-site-1-line-01', FLOOR)).toBe(false);
   });
 
   it('names the account of a fleet the site no longer declares', () => {
@@ -86,7 +86,7 @@ describe('isStaleBot', () => {
 describe('retireStaleAccounts', () => {
   it('removes the bots of retired fleets and keeps the rest', async () => {
     const registry = accountBook([
-      bot('line-controller-site-1-printers', ['printers']),
+      bot('line-controller-site-1-printer', ['printer']),
       bot('line-controller-site-1-print-1', ['printer-fleet']),
       bot('line-controller-site-1-line-1', ['mount-cell']),
       bot('broker-printing', ['printer-fleet']),

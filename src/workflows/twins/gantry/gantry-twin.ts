@@ -60,7 +60,7 @@ async function awaitStop(key: string, input: GantryTwinInput, twin: GantryTwinSt
       needId, serialNumber, machineId, position,
       kind: stopKind,
       reload: Boolean(wake.reload),
-      plateSerial: wake.plateSerial ?? null,
+      carrierId: wake.carrierId ?? null,
       orderId: wake.orderId ?? null,
     },
   };
@@ -108,16 +108,16 @@ async function awaitMoves(key: string, input: GantryTwinInput, twin: GantryTwinS
   const at = { printer: stop.serialNumber, position: stop.position };
   const harvest = stop.kind === STOP_KIND.HARVEST;
   const reply = harvest
-    ? await move(`${key}-swap`, input, GANTRY_OP.SWAP_PLATE, { ...at, plateSerial: stop.plateSerial, reload: stop.reload }, stop.orderId)
+    ? await move(`${key}-swap`, input, GANTRY_OP.SWAP_PLATE, { ...at, carrierId: stop.carrierId, reload: stop.reload }, stop.orderId)
     : await move(`${key}-load`, input, GANTRY_OP.LOAD_PLATE, at, null);
 
   const completed = Boolean(reply) && reply?.accepted !== false && reply?.status === Machines.COMMAND_STATUS.COMPLETED;
-  const loaded = (reply?.data as { plateSerial?: string } | undefined)?.plateSerial ?? null;
+  const loaded = (reply?.data as { carrierId?: string } | undefined)?.carrierId ?? null;
   const ok = completed && (Boolean(loaded) || (harvest && !stop.reload));
   const code = ok ? null : reply?.code ?? GANTRY_FAIL.MOVE_FAILED;
 
   await resolveNeedAs(Machines.controllerName(input.siteId, input.fleetId), stop.needId, completed
-    ? { outcome: OUTCOME.DONE, plateSerial: loaded, gantry: input.serialNumber }
+    ? { outcome: OUTCOME.DONE, carrierId: loaded, gantry: input.serialNumber }
     : { outcome: OUTCOME.FAILED, code, gantry: input.serialNumber });
   return { kind: 'moved', ok, code };
 }

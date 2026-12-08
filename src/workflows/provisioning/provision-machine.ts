@@ -39,7 +39,7 @@ export async function provisionMachine(input: MachineRequest | { data: MachineRe
 
   // 3. Its twin starts
   const base = { siteId, fleetId, machineId, serialNumber, generation };
-  if (fleetId === FLEET.PRINTERS) {
+  if (fleetId === FLEET.PRINTER) {
     await DBOS.startWorkflow(printerTwinWorkflow, { workflowID })({
       ...base,
       position,

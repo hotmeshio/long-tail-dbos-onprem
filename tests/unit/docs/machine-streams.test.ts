@@ -6,7 +6,10 @@ import { MockGantry } from '../../../mock/machines/gantry';
 import { FLEET, GANTRY_OP } from '../../../src/modules/constants';
 import { spyOnLog } from '../../helpers/log-spy';
 import { TOPIC_ROOT, makePrinterHarness, projectFile } from '../../helpers/printer-harness';
-import { floorFleet, makeStationHarness, STATION_TOPIC_ROOT } from '../../helpers/station-harness';
+import { encodeReceipts } from '../../../src/fleets/station/spec/encode';
+import { RECEIPTED, parseSpecTopic } from '../../../src/fleets/station/spec';
+import { EDGE_UUID } from '../../helpers/spec-messages';
+import { floorFleet, makeStationHarness, shareFile, STATION_TOPIC_ROOT, TIMEZONE, type StationHarness } from '../../helpers/station-harness';
 import { recordStream } from '../../helpers/stream-recorder';
 
 const STREAMS = '../../../docs/machine-streams';
@@ -29,6 +32,18 @@ async function printerStream(settings: Parameters<typeof makePrinterHarness>[0],
   await play(rig);
   await rig.printer.stop();
   return stream.json();
+}
+
+/** Confirm each event the spec receipts the moment it arrives, as the site's gateway does once it has saved it. */
+function receiptEvents(rig: StationHarness): void {
+  rig.broker.connect('site');
+  rig.broker.subscribe('site', `${STATION_TOPIC_ROOT}/+/+/eqp-host/+/events`, (msg) => {
+    const event = JSON.parse(msg.payload);
+    const at = parseSpecTopic(STATION_TOPIC_ROOT, msg.topic);
+    if (!at || !RECEIPTED.includes(event.message_name)) return;
+    const ident = Machines.identOf(rig.fleet, rig.fleet.machines.find((m) => m.address === at.address)!.machineId);
+    for (const wire of encodeReceipts(STATION_TOPIC_ROOT, TIMEZONE, ident, [event.message_id])) rig.broker.publish(wire.topic, wire.payload);
+  });
 }
 
 const resume = { print: { sequence_id: 'cmd-resume', command: 'resume', param: '' } };
@@ -76,7 +91,7 @@ describe('the machine streams in docs/machine-streams', () => {
     await gantry.start();
     const commands = Machines.machineTopic(TOPIC_ROOT, gantry.ident, Machines.CHANNEL.CMD);
     const moves = [
-      { cmdId: 'cmd-swap', op: GANTRY_OP.SWAP_PLATE, args: { printer: 'PRN-001', position: 1, plateSerial: 'PL-004821', reload: true } },
+      { cmdId: 'cmd-swap', op: GANTRY_OP.SWAP_PLATE, args: { printer: 'PRN-001', position: 1, carrierId: 'PL-004821', reload: true } },
       { cmdId: 'cmd-load', op: GANTRY_OP.LOAD_PLATE, args: { printer: 'PRN-002', position: 2 } },
     ];
     for (const move of moves) {
@@ -88,15 +103,17 @@ describe('the machine streams in docs/machine-streams', () => {
     await expect(stream.json()).toMatchFileSnapshot(`${STREAMS}/gantry-moves.json`);
   });
 
-  it('station: scans a plate in, works it, and passes it on', async () => {
-    const rig = makeStationHarness();
+  it('station: scans a carrier in, reads its files, works it, passes it on, and each event is receipted', async () => {
+    const prescription = shareFile('prescription.json', '{"pd":63}');
+    const rig = makeStationHarness({}, {}, { [prescription.artifact.file_path]: prescription.content });
     const stream = recordStream(rig.broker, STATION_TOPIC_ROOT, rig.fleet.siteId, rig.fleet.fleetId);
+    receiptEvents(rig);
     await rig.start();
     rig.floor.enter('PL-004821');
     await rig.settle();
-    await rig.answer('edge-01');
+    await rig.answer('edge-01', { recipe: { recipe_id: 'REC-EDGE-STD', recipe_version: '1', artifacts: [prescription.artifact], process_parameters: { bevel: 'V' } } });
     await rig.stop();
-    const edge = stream.messages.filter((message) => message.topic.includes('/edge-01/'));
+    const edge = stream.messages.filter((message) => message.topic.includes(`/${EDGE_UUID}/`));
     await expect(`${JSON.stringify(edge, null, 2)}\n`).toMatchFileSnapshot(`${STREAMS}/station-visit.json`);
   });
 });

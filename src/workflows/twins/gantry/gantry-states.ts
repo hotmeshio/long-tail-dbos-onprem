@@ -11,7 +11,7 @@ export interface GantryStopJob {
   position: number;
   kind: StopKind;
   reload: boolean;
-  plateSerial: string | null;
+  carrierId: string | null;
   orderId: string | null;
 }
 

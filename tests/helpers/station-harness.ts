@@ -1,18 +1,20 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { Machines, type FleetDef } from '@hotmeshio/long-tail';
 
 import { Floor } from '../../mock/floor';
-import type { MockMachine } from '../../mock/machines/machine';
 import { MockStation, type StationSettings } from '../../mock/machines/station';
+import { encodeCommand } from '../../src/fleets/station/spec/encode';
+import { MESSAGE, PROCESSING_MODE, SPEC_CHANNEL, parseSpecTopic, type Artifact, type JobBody } from '../../src/fleets/station/spec';
 import { tutorialFloor } from '../../src/floor/tutorial-floor';
-import { FLEET, STATION_MESSAGE, STATION_STATUS, type FleetId } from '../../src/modules/constants';
+import { FLEET, type FleetId } from '../../src/modules/constants';
 
 export const STATION_TOPIC_ROOT = 'line/v1';
 export const SITE_ID = 'site-1';
+export const TIMEZONE = 'America/Chicago';
 const OBSERVER = 'test-observer';
 
-export interface StationEvent { machineId: string; channel: string; body: Record<string, any> }
+export interface SpecEvent { stationId: string; direction: string; channel: string; body: Record<string, any>; retained: boolean }
 
 /** One fleet of the tutorial floor. */
 export function floorFleet(fleetId: FleetId): FleetDef {
@@ -20,34 +22,59 @@ export function floorFleet(fleetId: FleetId): FleetDef {
   return { siteId: SITE_ID, fleetId, machines };
 }
 
-/** The args of an answer that accepts a plate for one order. */
-export function jobAnswer(orderId = 'A-1042', overrides: Record<string, unknown> = {}): Record<string, unknown> {
-  return { status: STATION_STATUS.ACCEPTED, orderId, units: [{ unitId: orderId }], ...overrides };
+/** A file on the share and the artifact that names it. */
+export function shareFile(name: string, content: string, orderId = 'A-1042'): { artifact: Artifact; content: Buffer } {
+  const data = Buffer.from(content);
+  return {
+    content: data,
+    artifact: {
+      artifact_id: `${orderId}-${name}`,
+      file_path: `\\\\site-1\\manufacturing\\esc-1\\${name}`,
+      sha256: createHash('sha256').update(data).digest('hex'),
+      content_type: 'application/json',
+      size_bytes: data.length,
+      product_id: orderId,
+    },
+  };
 }
 
-/** The mock stations on one in-memory broker and one conveyor, with an observer that hears the fleet. */
-export function makeStationHarness(settings: Partial<StationSettings> = {}, perMachine: Record<string, Partial<StationSettings>> = {}) {
-  const broker = new Machines.MemoryBroker();
-  const fleet = floorFleet(FLEET.STATIONS);
-  const floor = new Floor();
-  const stations = new Map(fleet.machines.map((def) => [def.machineId, new MockStation(def, fleet, new Machines.MemoryMachineLink(broker), {
-    topicRoot: STATION_TOPIC_ROOT, cycleMs: 2, heartbeats: false, ...settings, ...perMachine[def.machineId],
-  }, floor)]));
-  const station = (machineId: string): MockStation => {
-    const found = stations.get(machineId);
-    if (!found) throw new Error(`no station ${machineId}`);
-    return found;
+/** The PROCESS job for one carrier and order. */
+export function processJobFor(carrierId: string, orderId = 'A-1042', overrides: Partial<JobBody> = {}): JobBody {
+  return {
+    process_job_id: `pj-${orderId}-3-edging`,
+    process_type: 'trimming',
+    recipe: { recipe_id: 'REC-EDGE-STD', recipe_version: '1', artifacts: [], process_parameters: { bevel: 'V' } },
+    processing_mode: PROCESSING_MODE.PROCESS,
+    units: [{ product_id: orderId, work_order_id: 'esc-1', carrier_id: carrierId, nest_id: 'nest-01', process_parameters: {} }],
+    ...overrides,
   };
-  const topic = (machine: MockMachine, channel: string) => Machines.machineTopic(STATION_TOPIC_ROOT, machine.ident, channel);
-  const heard: StationEvent[] = [];
+}
+
+/** The mock stations on one in-memory broker and one conveyor, with an observer that hears the line. */
+export function makeStationHarness(settings: Partial<StationSettings> = {}, perMachine: Record<string, Partial<StationSettings>> = {}, files: Record<string, Buffer> = {}) {
+  const broker = new Machines.MemoryBroker();
+  const fleet = floorFleet(FLEET.STATION);
+  const floor = new Floor();
+  const readFile = async (path: string) => {
+    const content = files[path];
+    if (!content) throw new Error(`no such file ${path}`);
+    return content;
+  };
+  const stations = new Map(fleet.machines.map((def) => [def.machineId, new MockStation(def, fleet, new Machines.MemoryMachineLink(broker), {
+    topicRoot: STATION_TOPIC_ROOT, timezone: TIMEZONE, cycleMs: 2, heartbeats: false, readFile, ...settings, ...perMachine[def.machineId],
+  }, floor)]));
+  const stationOf = new Map(fleet.machines.map((def) => [def.address ?? def.machineId, def.machineId]));
+  const heard: SpecEvent[] = [];
   broker.connect(OBSERVER);
-  broker.subscribe(OBSERVER, Machines.lineFilter(STATION_TOPIC_ROOT, fleet.siteId, fleet.fleetId), (msg) => {
-    const envelope = JSON.parse(msg.payload);
-    const channel = msg.topic.slice(topic(station(envelope.source.machine), '').length);
-    if (channel !== Machines.CHANNEL.CMD) heard.push({ machineId: envelope.source.machine, channel, body: envelope.body });
+  broker.subscribe(OBSERVER, `${STATION_TOPIC_ROOT}/${SITE_ID}/${fleet.fleetId}/#`, (msg) => {
+    const at = parseSpecTopic(STATION_TOPIC_ROOT, msg.topic);
+    if (!at || !msg.payload) return;
+    const body = JSON.parse(msg.payload);
+    heard.push({ stationId: stationOf.get(at.address) ?? at.address, direction: at.direction, channel: at.channel, body, retained: Boolean(msg.retained) });
   });
-  const on = (machineId: string, channel: string) => heard.filter((msg) => msg.machineId === machineId && msg.channel === channel).map((msg) => msg.body);
-  const reports = (machineId: string, name: string) => on(machineId, `${Machines.CHANNEL.REPORT}/${name}`);
+  const events = (stationId: string, name?: string) => heard
+    .filter((msg) => msg.stationId === stationId && msg.channel === SPEC_CHANNEL.EVENTS && (!name || msg.body.message_name === name))
+    .map((msg) => msg.body);
   const settle = async (): Promise<void> => {
     for (let pass = 0; pass < 4; pass++) {
       await new Promise<void>((done) => setImmediate(done));
@@ -55,34 +82,31 @@ export function makeStationHarness(settings: Partial<StationSettings> = {}, perM
     }
     await new Promise<void>((done) => setImmediate(done));
   };
-  /** Publish one command to a station; returns its cmdId. */
-  const send = (machineId: string, op: string, args: Record<string, unknown> = {}, extra: Record<string, unknown> = {}, cmdId: string = randomUUID()): string => {
-    const target = station(machineId);
-    broker.publish(topic(target, Machines.CHANNEL.CMD), JSON.stringify(Machines.buildEnvelope(target.ident, { cmdId, op, args, ...extra })));
-    return cmdId;
+  /** Send a job to a station as the site's codec writes it; returns its message. */
+  const sendJob = (stationId: string, job: JobBody, cmdId: string = randomUUID(), retry = false): Record<string, any> => {
+    const ident = Machines.identOf(fleet, stationId);
+    const [wire] = encodeCommand(STATION_TOPIC_ROOT, TIMEZONE, ident, { cmdId, op: MESSAGE.PROCESS_JOB_CREATE, args: { ...job }, retry });
+    broker.publish(wire.topic, wire.payload);
+    return JSON.parse(wire.payload);
   };
 
   return {
-    broker, fleet, floor, heard, station, settle, send, reports,
+    broker, fleet, floor, heard, settle, events, sendJob,
+    station: (stationId: string) => stations.get(stationId)!,
     start: async () => { for (const each of stations.values()) await each.start(); },
     stop: async () => { for (const each of stations.values()) await each.stop(); },
-    /** Answer a station's latest entry scan the way the gateway does, then let it run. */
-    async answer(machineId: string, args: Record<string, unknown> = jobAnswer()): Promise<void> {
-      const scan = reports(machineId, STATION_MESSAGE.ENTRY_SCAN).at(-1);
-      if (!scan) throw new Error(`${machineId} has scanned nothing`);
-      send(machineId, STATION_MESSAGE.JOB_CREATE, args, { respondingTo: scan.ref });
+    /** Answer a station's latest entry scan with a job, then let it run. */
+    async answer(stationId: string, job: Partial<JobBody> & { orderId?: string } = {}): Promise<Record<string, any>> {
+      const scan = events(stationId, MESSAGE.PRODUCT_ENTRY_SCAN).at(-1);
+      if (!scan) throw new Error(`${stationId} has scanned nothing`);
+      const { orderId, ...overrides } = job;
+      const sent = sendJob(stationId, processJobFor(scan.carrier_id, orderId, overrides));
       await settle();
+      return sent;
     },
-    /** The names of the reports a station has sent, in order. */
-    reported: (machineId: string) => heard
-      .filter((msg) => msg.machineId === machineId && msg.channel.startsWith(`${Machines.CHANNEL.REPORT}/`))
-      .map((msg) => msg.channel.slice(Machines.CHANNEL.REPORT.length + 1)),
-    alarms: (machineId: string, alarmId: string) => on(machineId, `${Machines.CHANNEL.ALARM}/${alarmId}`),
-    replies: (machineId: string) => on(machineId, Machines.CHANNEL.REPLY),
-    retained(machineId: string, channel: string): Record<string, any> | undefined {
-      const [msg] = broker.retained(topic(station(machineId), channel));
-      return msg ? JSON.parse(msg.payload).body : undefined;
-    },
+    /** The names of the events a station has sent, in order. */
+    names: (stationId: string) => events(stationId).map((body) => body.message_name),
+    telemetry: (stationId: string) => heard.filter((msg) => msg.stationId === stationId && msg.channel === SPEC_CHANNEL.TELEMETRY),
   };
 }
 

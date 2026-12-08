@@ -32,11 +32,11 @@ export const PROVISION_MACHINE_INPUT_SCHEMA = {
       title: 'Fleet',
       description: 'The kind of machine',
       'x-lt-options': [
-        { value: FLEET.PRINTERS, label: 'Printer' },
+        { value: FLEET.PRINTER, label: 'Printer' },
         { value: FLEET.GANTRY, label: 'Gantry' },
-        { value: FLEET.STATIONS, label: 'Station' },
+        { value: FLEET.STATION, label: 'Station' },
       ],
-      default: FLEET.PRINTERS,
+      default: FLEET.PRINTER,
       'x-lt-section': SECTION_MACHINE,
     },
     machineId: {
@@ -67,7 +67,7 @@ export const PROVISION_MACHINE_INPUT_SCHEMA = {
       description: 'Its place in the printer row, counted from 1; the gantry travels by it',
       minimum: 1,
       'x-lt-section': SECTION_PRINTER,
-      'x-lt-showIf': showFor(FLEET.PRINTERS),
+      'x-lt-showIf': showFor(FLEET.PRINTER),
     },
     model: {
       type: 'string',
@@ -75,7 +75,7 @@ export const PROVISION_MACHINE_INPUT_SCHEMA = {
       description: 'Orders ask for a printer by model',
       default: PRINTER_DEFAULTS.model,
       'x-lt-section': SECTION_PRINTER,
-      'x-lt-showIf': showFor(FLEET.PRINTERS),
+      'x-lt-showIf': showFor(FLEET.PRINTER),
     },
     filament: {
       type: 'string',
@@ -84,7 +84,7 @@ export const PROVISION_MACHINE_INPUT_SCHEMA = {
       enum: ['PLA', 'PETG'],
       default: PRINTER_DEFAULTS.filament,
       'x-lt-section': SECTION_PRINTER,
-      'x-lt-showIf': showFor(FLEET.PRINTERS),
+      'x-lt-showIf': showFor(FLEET.PRINTER),
     },
     process: {
       type: 'string',
@@ -92,14 +92,14 @@ export const PROVISION_MACHINE_INPUT_SCHEMA = {
       description: 'The step this station works',
       enum: STATION_PROCESSES,
       'x-lt-section': SECTION_STATION,
-      'x-lt-showIf': showFor(FLEET.STATIONS),
+      'x-lt-showIf': showFor(FLEET.STATION),
     },
     recipe: {
       type: 'string',
       title: 'Recipe',
-      description: 'The recipe the station runs, such as RCP-EDGE-A',
+      description: 'The recipe the station runs, such as REC-EDGE-STD',
       'x-lt-section': SECTION_STATION,
-      'x-lt-showIf': showFor(FLEET.STATIONS),
+      'x-lt-showIf': showFor(FLEET.STATION),
     },
   },
 } as const;

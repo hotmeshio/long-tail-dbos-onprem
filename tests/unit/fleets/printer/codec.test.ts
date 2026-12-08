@@ -1,14 +1,14 @@
 import { Machines } from '@hotmeshio/long-tail';
 import { describe, expect, it } from 'vitest';
 
-import { printerCodec } from '../../../../src/fleets/printers/codec';
+import { printerCodec } from '../../../../src/fleets/printer/codec';
 import { PRINTER_OP } from '../../../../src/modules/constants';
 import { rowOpForm, rowOpNames } from '../../../helpers/row-ops';
 
 const { OP } = Machines;
 
 describe('printerCodec', () => {
-  const codec = printerCodec('line/v1')({ siteId: 'site-1', fleetId: 'printers', machines: [] });
+  const codec = printerCodec('line/v1')({ siteId: 'site-1', fleetId: 'printer', machines: [] });
 
   it('offers the controls of a print', () => {
     expect(codec.controlOps).toEqual([OP.PAUSE, OP.RESUME, OP.CANCEL]);
@@ -25,12 +25,12 @@ describe('printerCodec', () => {
   });
 
   it('sends the print speed as print.print_speed and the light as system.ledctrl', () => {
-    const fleet = { siteId: 'site-1', fleetId: 'printers', machines: [{ machineId: 'p1s-01', address: 'PRN-001' }] } as never;
+    const fleet = { siteId: 'site-1', fleetId: 'printer', machines: [{ machineId: 'p1s-01', address: 'PRN-001' }] } as never;
     const bambu = printerCodec('line/v1')(fleet);
     const ident = Machines.identOf(fleet, 'p1s-01');
     const wire = (op: string, args: Record<string, unknown>) => bambu.encode(ident, { cmdId: 'c1', op, args } as never);
     const [speed] = wire(PRINTER_OP.PRINT_SPEED, { level: 'sport' });
-    expect(speed.topic).toBe('line/v1/site-1/printers/PRN-001/request');
+    expect(speed.topic).toBe('line/v1/site-1/printer/PRN-001/request');
     expect(JSON.parse(speed.payload)).toEqual({ print: { sequence_id: 'c1', command: 'print_speed', param: '3' } });
     expect(wire(PRINTER_OP.PRINT_SPEED, { level: 'warp' })).toEqual([]);
     const [light] = wire(PRINTER_OP.CHAMBER_LIGHT, { mode: 'off' });

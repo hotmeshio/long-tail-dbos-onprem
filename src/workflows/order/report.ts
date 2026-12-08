@@ -4,12 +4,12 @@ import * as cloudActivities from '../../activities/cloud/report-outcome';
 import type { OrderPlan } from '../../activities/order/plan';
 import { STEP_ONCE, proxySteps, sleepSeconds } from '../../lib/durable';
 import { ESCALATION_TYPE, ORDER_STATUS, REPORT_STATE, ROLE, reportClosedKey, type OrderStatus } from '../../modules/constants';
-import type { MakeGlassesInput, ProductionOutcome } from '../../types/production';
+import type { MakeGlassesInput, ManufacturingOutcome } from '../../types/manufacturing';
 
 const { reportOutcome } = proxySteps(cloudActivities, STEP_ONCE);
 
 /** Tell the cloud, for as long as it takes to reach it. A cloud that stopped waiting goes to a shift lead. */
-export async function reportToCloud(input: MakeGlassesInput, plan: OrderPlan, outcome: ProductionOutcome): Promise<OrderStatus> {
+export async function reportToCloud(input: MakeGlassesInput, plan: OrderPlan, outcome: ManufacturingOutcome): Promise<OrderStatus> {
   const { escalationId, orderId, signalKey } = input;
   let wait = plan.report.baseSeconds;
   for (;;) {

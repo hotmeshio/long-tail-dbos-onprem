@@ -40,12 +40,16 @@ services:
       BAMBU_HOSTS: ${BAMBU_HOSTS:-*:machines}
       BAMBU_FTPS_PORTS: ${BAMBU_FTPS_PORTS:-p1s-01:9901,p1s-02:9902,p1s-03:9903}
       BAMBU_ACCESS_CODES: ${BAMBU_ACCESS_CODES:-*:mock-printer}
+      SITE_TIMEZONE: ${SITE_TIMEZONE:-America/Chicago}
+      SHARE_HOST: ${SHARE_HOST:-site-1}
+      SHARE_NAME: ${SHARE_NAME:-manufacturing}
       SERVICE_EVERY: ${SERVICE_EVERY:-5}
       GANTRY_TIMEOUT: ${GANTRY_TIMEOUT:-10m}
       PEOPLE_PASSWORD: ${PEOPLE_PASSWORD:-}
       PRINT_TIMEOUT: ${PRINT_TIMEOUT:-10m}
       MACHINE_TRANSPORT: mqtt
       MACHINE_MQTT_URL: mqtt://mosquitto:1883
+      MACHINE_RECEIPT_DELAY_MS: ${MACHINE_RECEIPT_DELAY_MS:-0}
       LT_BASE_URL: http://localhost:3000
     env_file:
       - path: .env
@@ -63,6 +67,16 @@ services:
       nats: { condition: service_healthy }
       mosquitto: { condition: service_healthy }
 
+  # The site's file share: the stations read each job's files from it over SMB.
+  share:
+    build: ./deploy/machine/samba
+    environment:
+      SHARE_NAME: ${SHARE_NAME:-manufacturing}
+      SHARE_USER: ${SHARE_USER:-line}
+      SHARE_PASSWORD: ${SHARE_PASSWORD:-mock-share}
+    volumes:
+      - workdir:/share:ro
+
   machines:
     build: { context: ., target: dev }
     command: ["npx", "tsx", "mock/main.ts"]
@@ -73,6 +87,11 @@ services:
       GANTRY_SECONDS: ${GANTRY_SECONDS:-2}
       STATION_SECONDS: ${STATION_SECONDS:-3}
       CONVEYOR_SECONDS: ${CONVEYOR_SECONDS:-6}
+      BENCH_SECONDS: ${BENCH_SECONDS:-15}
+      SITE_TIMEZONE: ${SITE_TIMEZONE:-America/Chicago}
+      SHARE_HOSTS: ${SHARE_HOSTS:-*:share}
+      SHARE_USER: ${SHARE_USER:-line}
+      SHARE_PASSWORD: ${SHARE_PASSWORD:-mock-share}
       STATION_CAPACITY: ${STATION_CAPACITY:-1}
       SPOOL_PRINTS: ${SPOOL_PRINTS:-8}
       BAMBU_FTPS_PORTS: ${BAMBU_FTPS_PORTS:-p1s-01:9901,p1s-02:9902,p1s-03:9903}
@@ -88,6 +107,7 @@ services:
       - ./mock:/app/mock
     depends_on:
       mosquitto: { condition: service_healthy }
+      share: { condition: service_started }
 
   postgres:
     image: postgres:16

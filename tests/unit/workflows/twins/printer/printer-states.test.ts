@@ -7,7 +7,7 @@ const { PLATING, IDLING, PRINTING, HARVESTING, SERVICING, OFFLINE } = PRINTER_ST
 const PLATE = 'PLT-7';
 const JOB: PrintJob = { needId: 'need-1', orderId: 'A-1042', gcodeUrl: 'http://assets.invalid/esc-1/frame.3mf', sha256: 'abc', attempt: 1 };
 const twin = (state: PrinterTwinState['state'], overrides: Partial<PrinterTwinState> = {}): PrinterTwinState =>
-  ({ state, plateSerial: PLATE, job: null, orderId: null, code: null, ...overrides });
+  ({ state, carrierId: PLATE, job: null, orderId: null, code: null, ...overrides });
 
 describe('nextPrinterState', () => {
   it('ends the twin on a stop', () => {
@@ -20,9 +20,9 @@ describe('nextPrinterState', () => {
   });
 
   it('idles once a plate is aboard, and waits for a plate when it has none', () => {
-    const unplated = twin(PLATING, { plateSerial: null });
-    expect(nextPrinterState(unplated, { kind: 'plated', plateSerial: PLATE })).toEqual(twin(IDLING));
-    expect(nextPrinterState(unplated, { kind: 'plated', plateSerial: null })).toEqual(unplated);
+    const unplated = twin(PLATING, { carrierId: null });
+    expect(nextPrinterState(unplated, { kind: 'plated', carrierId: PLATE })).toEqual(twin(IDLING));
+    expect(nextPrinterState(unplated, { kind: 'plated', carrierId: null })).toEqual(unplated);
   });
 
   it('prints the job a broker bound to it while it idles', () => {
@@ -76,14 +76,14 @@ describe('nextPrinterState', () => {
 
   it('forgets the order and the trouble once it holds a blank plate', () => {
     const harvesting = twin(HARVESTING, { job: JOB, orderId: 'A-1042' });
-    expect(nextPrinterState(harvesting, { kind: 'plated', plateSerial: 'PLT-8' })).toEqual(twin(IDLING, { plateSerial: 'PLT-8' }));
+    expect(nextPrinterState(harvesting, { kind: 'plated', carrierId: 'PLT-8' })).toEqual(twin(IDLING, { carrierId: 'PLT-8' }));
     const servicing = twin(SERVICING, { orderId: 'A-1042', code: 'filament-out' });
-    expect(nextPrinterState(servicing, { kind: 'serviced', plateSerial: PLATE })).toEqual(twin(IDLING));
+    expect(nextPrinterState(servicing, { kind: 'serviced', carrierId: PLATE })).toEqual(twin(IDLING));
   });
 
   it('returns from servicing idle with a plate, or waiting for one', () => {
-    expect(nextPrinterState(twin(SERVICING), { kind: 'serviced', plateSerial: 'PLT-8' })).toEqual(twin(IDLING, { plateSerial: 'PLT-8' }));
-    expect(nextPrinterState(twin(SERVICING), { kind: 'serviced', plateSerial: null })).toEqual(twin(PLATING, { plateSerial: null }));
+    expect(nextPrinterState(twin(SERVICING), { kind: 'serviced', carrierId: 'PLT-8' })).toEqual(twin(IDLING, { carrierId: 'PLT-8' }));
+    expect(nextPrinterState(twin(SERVICING), { kind: 'serviced', carrierId: null })).toEqual(twin(PLATING, { carrierId: null }));
   });
 
   it('keeps the staged file and the print job of a good print for the harvest', () => {

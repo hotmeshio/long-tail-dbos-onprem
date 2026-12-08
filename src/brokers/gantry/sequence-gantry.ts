@@ -49,7 +49,7 @@ export async function sequenceGantry({ lt, signal }: BrokerContext): Promise<Bro
         position: stop.position,
         kind: facets.kind,
         reload: facets.reload === true,
-        plateSerial: facets.plateSerial ?? null,
+        carrierId: facets.carrierId ?? null,
         orderId: facets.orderId ?? null,
       },
     },

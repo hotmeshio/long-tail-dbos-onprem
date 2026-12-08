@@ -14,7 +14,7 @@ export interface OrderAsset {
 }
 
 /** A cloud order read from its escalation row. */
-export interface ProductionOrder {
+export interface ManufacturingOrder {
   orderId: string;
   frameStyle: string;
   lensMaterial: string;
@@ -32,13 +32,13 @@ export interface StagedAsset extends OrderAsset {
 }
 
 /** What `makeGlasses` starts with: the order and where its files are. The workflow id is the cloud escalation id. */
-export interface MakeGlassesInput extends Omit<ProductionOrder, 'assets'> {
+export interface MakeGlassesInput extends Omit<ManufacturingOrder, 'assets'> {
   escalationId: string;
   assets: StagedAsset[];
 }
 
 /** What the site tells the cloud when the order is done. */
-export interface ProductionOutcome extends Record<string, unknown> {
+export interface ManufacturingOutcome extends Record<string, unknown> {
   completed: boolean;
   site: string;
   binKey?: string;

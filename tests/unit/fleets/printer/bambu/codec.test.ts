@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Machines, type FleetDef } from '@hotmeshio/long-tail';
 
-import { bambuCodec as makeCodec } from '../../../../../src/fleets/printers/bambu';
-import { PRINTER_COMMANDS } from '../../../../../src/fleets/printers/commands';
+import { bambuCodec as makeCodec } from '../../../../../src/fleets/printer/bambu';
+import { PRINTER_COMMANDS } from '../../../../../src/fleets/printer/commands';
 import { SERIAL, STATION, SUBTASK, accepted, fullReport, partial, refused, systemAck } from '../../../../fixtures/bambu-reports';
 
 const bambuCodec = (opts: { root: string; fleet: FleetDef }) => makeCodec({ ...opts, commands: PRINTER_COMMANDS });
@@ -13,13 +13,13 @@ type FleetCodec = Machines.FleetCodec;
 
 const ROOT = 'line/v1';
 const FLEET: FleetDef = {
-  siteId: 'site-1', fleetId: 'printers',
+  siteId: 'site-1', fleetId: 'printer',
   machines: [{
     machineId: STATION, address: SERIAL, process: 'print', description: 'printer', carrier: 'none', cycleSec: 3600, changeoverSec: 0,
     rejectReason: 'PRINT-FAILED', recipes: { 'print-file': ['1'] }, materials: [], measurements: [], faults: {},
   }],
 };
-const prefix = `${ROOT}/site-1/printers/${SERIAL}`;
+const prefix = `${ROOT}/site-1/printer/${SERIAL}`;
 const ident = Machines.identOf(FLEET, STATION);
 
 const report = (codec: FleetCodec, msg: Record<string, unknown>) => codec.decode(`${prefix}/report`, JSON.stringify(msg));
@@ -41,7 +41,7 @@ describe('bambu codec: decode', () => {
     const codec = bambuCodec({ root: ROOT, fleet: FLEET });
     expect(codec.decode(`${prefix}/request`, '{}')).toEqual([]);
     expect(codec.decode(`${ROOT}/site-1/other/${SERIAL}/report`, JSON.stringify(fullReport()))).toEqual([]);
-    expect(codec.decode(`${ROOT}/site-1/printers/01P00A999999999/report`, JSON.stringify(fullReport()))).toEqual([]);
+    expect(codec.decode(`${ROOT}/site-1/printer/01P00A999999999/report`, JSON.stringify(fullReport()))).toEqual([]);
   });
 
   it('reads a full report of its print as started, progress and a snapshot naming the job', () => {

@@ -16,12 +16,12 @@ describe('PROVISION_MACHINE_INPUT_SCHEMA', () => {
   });
 
   it('offers each fleet by name', () => {
-    expect(fields.fleetId['x-lt-options'].map((option) => option.value)).toEqual([FLEET.PRINTERS, FLEET.GANTRY, FLEET.STATIONS]);
+    expect(fields.fleetId['x-lt-options'].map((option) => option.value)).toEqual([FLEET.PRINTER, FLEET.GANTRY, FLEET.STATION]);
   });
 
   it('shows the printer fields for a printer and the station fields for a station', () => {
-    for (const name of ['position', 'model', 'filament'] as const) expect(fields[name]['x-lt-showIf']).toBe('input.fleetId=printers');
-    for (const name of ['process', 'recipe'] as const) expect(fields[name]['x-lt-showIf']).toBe('input.fleetId=stations');
+    for (const name of ['position', 'model', 'filament'] as const) expect(fields[name]['x-lt-showIf']).toBe('input.fleetId=printer');
+    for (const name of ['process', 'recipe'] as const) expect(fields[name]['x-lt-showIf']).toBe('input.fleetId=line-01');
   });
 
   it('offers the station processes', () => {

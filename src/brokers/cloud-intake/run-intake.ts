@@ -3,12 +3,12 @@ import type { CloudClient } from '../../lib/cloud-client';
 import { log } from '../../lib/logger';
 import { LOG_EVENTS } from '../../modules/constants';
 import { readOrder } from './read-order';
-import type { ProductionRuns } from './dbos-runs';
+import type { ManufacturingRuns } from './dbos-runs';
 import { stageAssets } from './stage-files';
 
 export interface IntakeOptions {
   cloud: CloudClient;
-  runs: ProductionRuns;
+  runs: ManufacturingRuns;
   role: string;
   batch: number;
   claimMinutes: number;

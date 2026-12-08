@@ -99,10 +99,10 @@ describe('HttpCloudClient', () => {
   it('resolves by signal key with the outcome as the resolver payload', async () => {
     const { calls } = stubFetch({ 'POST /api/escalations/resolve-by-signal-key': { body: { ok: true } } });
     const outcome = { completed: true, units: 2, site: 'site-1' };
-    await makeClient().client.resolve('production-A-1042', outcome);
+    await makeClient().client.resolve('manufacturing-A-1042', outcome);
     expect(calls).toEqual([{
       method: 'POST', url: `${URL_BASE}/api/escalations/resolve-by-signal-key`, authorization: AUTH,
-      body: { signalKey: 'production-A-1042', resolverPayload: outcome },
+      body: { signalKey: 'manufacturing-A-1042', resolverPayload: outcome },
     }]);
   });
 
@@ -128,7 +128,7 @@ describe('HttpCloudClient', () => {
   it('does not retry a conflict', async () => {
     const { calls } = stubFetch({ 'POST /api/escalations/resolve-by-signal-key': { status: 409, body: { error: 'already resolved' } } });
     const { client, sleep } = makeClient();
-    await expect(client.resolve('production-A-1042', {})).rejects.toMatchObject({ status: 409, body: { error: 'already resolved' } });
+    await expect(client.resolve('manufacturing-A-1042', {})).rejects.toMatchObject({ status: 409, body: { error: 'already resolved' } });
     expect(calls).toHaveLength(1);
     expect(sleep).not.toHaveBeenCalled();
   });

@@ -29,7 +29,7 @@ const packageScheme: LTScanSchemeConfig = {
       name: 'Hold the package',
       steps: [
         {
-          query: { roles: [ROLE.PACKAGE], status: PENDING },
+          query: { roles: [ROLE.PACKAGING], status: PENDING },
           verb: 'hold',
           params: {
             hold: {
@@ -117,13 +117,13 @@ const printer: LTScanSchemeConfig = {
   ],
 };
 
-const ORDER_ROLES = [ROLE.PRINTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.REVIEWING];
+const ORDER_ROLES = [ROLE.PRINTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.REVIEWER];
 
-/** Scanning a plate shows the order riding it, and lets a reviewer send that order to reviewing. */
+/** Scanning a plate shows the order riding it, and lets a reviewer send that order to the reviewer. */
 const plate: LTScanSchemeConfig = {
   version: SCAN_SCHEME.PLATE,
   name: 'Plate',
-  target_facet: 'plateSerial',
+  target_facet: 'carrierId',
   encoding: 'delimited',
   rules: [
     {
@@ -135,18 +135,18 @@ const plate: LTScanSchemeConfig = {
           verb: 'present',
           facts: [
             { label: 'Order', value: '{item.orderId}' },
-            { label: 'Plate', value: '{item.plateSerial}' },
+            { label: 'Plate', value: '{item.carrierId}' },
             { label: 'Attempt', value: '{item.attempt}' },
           ],
           choices: [
             { label: 'View details', verb: 'show-detail' },
             {
-              label: 'Send to reviewing',
+              label: 'Send to the reviewer',
               verb: 'cancel',
-              roles: [ROLE.REVIEWING],
+              roles: [ROLE.REVIEWER],
               requireActingIdentity: true,
-              refuse: 'A reviewer sends an order to reviewing.',
-              confirm: { prompt: 'Send this order to reviewing? A reviewer decides its next step.' },
+              refuse: 'A reviewer sends an order to the reviewer.',
+              confirm: { prompt: 'Send this order to the reviewer? A reviewer decides its next step.' },
             },
           ],
         },

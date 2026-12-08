@@ -40,13 +40,6 @@ describe('Floor', () => {
     expect(logged.contexts(LOG_EVENTS.CONVEYOR_MOVED)).toEqual([{ carrierId: 'PL-1', from: PROCESS.INSPECTING, to: null }]);
   });
 
-  it('sets a plate down at the station that calls for it', () => {
-    [PROCESS.EDGING, PROCESS.MOUNTING, PROCESS.INSPECTING].forEach(join);
-    floor.place('PL-1', PROCESS.MOUNTING);
-    expect(arrivals).toEqual(['mounting:PL-1']);
-    expect(logged.contexts(LOG_EVENTS.CONVEYOR_MOVED)).toEqual([{ carrierId: 'PL-1', from: null, to: PROCESS.MOUNTING }]);
-  });
-
   it('drops a plate bound for a station that never joined', () => {
     join(PROCESS.MOUNTING);
     floor.enter('PL-1');
@@ -63,6 +56,42 @@ describe('Floor', () => {
       vi.advanceTimersByTime(5999);
       expect(arrivals).toEqual([]);
       vi.advanceTimersByTime(1);
+      expect(arrivals).toEqual(['edging:PL-1']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('names the station a carrier meets next, and none after the last', () => {
+    floor.join(PROCESS.EDGING, () => undefined, 'edge-01');
+    floor.join(PROCESS.MOUNTING, () => undefined, 'mount-01');
+    expect(floor.nextStation(PROCESS.EDGING)).toBe('mount-01');
+    expect(floor.nextStation(PROCESS.MOUNTING)).toBeNull();
+    expect(floor.nextStation(PROCESS.INSPECTING)).toBeNull();
+  });
+
+  it('sets a carrier taken off the line back on the conveyor upstream after the bench time', () => {
+    vi.useFakeTimers();
+    try {
+      floor = new Floor(0, 15_000);
+      [PROCESS.EDGING, PROCESS.MOUNTING, PROCESS.INSPECTING].forEach(join);
+      floor.setAside('PL-1');
+      vi.advanceTimersByTime(14_999);
+      expect(arrivals).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(arrivals).toEqual(['edging:PL-1']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('sends a carrier bypassed past the last station to the bench, and one that passed it off the line', () => {
+    vi.useFakeTimers();
+    try {
+      [PROCESS.EDGING, PROCESS.MOUNTING, PROCESS.INSPECTING].forEach(join);
+      floor.pass('PL-1', PROCESS.INSPECTING, true);
+      floor.pass('PL-2', PROCESS.INSPECTING);
+      vi.advanceTimersByTime(0);
       expect(arrivals).toEqual(['edging:PL-1']);
     } finally {
       vi.useRealTimers();

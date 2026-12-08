@@ -3,7 +3,7 @@ import type { Server } from 'node:net';
 import { Machines, type FleetDef, type MachineDef, type MachineIdent, type MachineLink } from '@hotmeshio/long-tail';
 
 import { log } from '../../src/lib/logger';
-import { BAMBU_CHANNEL, PRINTER_COMMAND, PRINT_STATE } from '../../src/fleets/printers/bambu';
+import { BAMBU_CHANNEL, PRINTER_COMMAND, PRINT_STATE } from '../../src/fleets/printer/bambu';
 import { LOG_EVENTS } from '../../src/modules/constants';
 import { fullReport } from './full-report';
 import { serveCard, type CardTls, type StoredFile } from './printer-card';

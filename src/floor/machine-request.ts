@@ -34,7 +34,7 @@ function definePrinter(request: MachineRequest): MachineDef {
   if (!Number.isInteger(position) || position < 1) throw new Error(`printer ${request.machineId} needs a position of 1 or more`);
   return {
     ...BASE,
-    role: ROLE.PRINTERS,
+    role: ROLE.PRINTER,
     machineId: request.machineId,
     address: request.serialNumber || request.machineId,
     process: PROCESS.PRINT,
@@ -73,7 +73,7 @@ function defineStation(request: MachineRequest): MachineDef {
   if (!recipe) throw new Error(`station ${request.machineId} needs a recipe`);
   return {
     ...BASE,
-    role: ROLE.STATIONS,
+    role: ROLE.STATION,
     machineId: request.machineId,
     ...(request.serialNumber ? { address: request.serialNumber } : {}),
     process,
@@ -89,8 +89,8 @@ function defineStation(request: MachineRequest): MachineDef {
 export function defineMachine(request: MachineRequest): FloorMachine {
   const { fleetId, machineId } = request;
   if (!machineId) throw new Error('a machine needs a machineId');
-  if (fleetId === FLEET.PRINTERS) return { fleetId, machine: definePrinter(request) };
+  if (fleetId === FLEET.PRINTER) return { fleetId, machine: definePrinter(request) };
   if (fleetId === FLEET.GANTRY) return { fleetId, machine: defineGantry(request) };
-  if (fleetId === FLEET.STATIONS) return { fleetId, machine: defineStation(request) };
+  if (fleetId === FLEET.STATION) return { fleetId, machine: defineStation(request) };
   throw new Error(`unknown fleet "${fleetId}" for ${machineId}`);
 }

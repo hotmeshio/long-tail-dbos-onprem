@@ -18,9 +18,9 @@ export async function packOrder(orderId: string, plan: PackPlan): Promise<StageR
 
   // 2. The boxed order waits for its scan into the bin
   const packed = await conditional<LTAccumulatorResult>(packageKey(orderId), {
-    role: ROLE.PACKAGE,
+    role: ROLE.PACKAGING,
     type: ESCALATION_TYPE.ROLLUP,
-    subtype: ESCALATION_SUBTYPE.PACKAGE,
+    subtype: ESCALATION_SUBTYPE.PACKAGING,
     description: 'A boxed pair of glasses, waiting to be scanned into a bin.',
     metadata: { orderId, binKey, binFill: fill },
     accumulate: { max: 1 },

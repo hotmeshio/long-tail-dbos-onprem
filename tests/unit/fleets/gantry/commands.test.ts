@@ -18,12 +18,12 @@ describe('GANTRY_COMMANDS', () => {
   });
 
   it('asks an unload for the printer and the plate on its bed', () => {
-    expect(unload.required).toEqual(['printer', 'plateSerial']);
-    expect(unload.args?.plateSerial).toMatchObject({ type: 'string', examples: [expect.stringMatching(/^PL-/)] });
+    expect(unload.required).toEqual(['printer', 'carrierId']);
+    expect(unload.args?.carrierId).toMatchObject({ type: 'string', examples: [expect.stringMatching(/^PL-/)] });
   });
 
   it('asks a swap for the printer and the plate, and reloads unless told otherwise', () => {
-    expect(swap.required).toEqual(['printer', 'plateSerial']);
+    expect(swap.required).toEqual(['printer', 'carrierId']);
     expect(swap.args?.reload).toMatchObject({ type: 'boolean', default: true });
   });
 

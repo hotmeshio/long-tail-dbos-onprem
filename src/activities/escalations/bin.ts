@@ -11,7 +11,7 @@ interface RowScope {
 }
 
 const BIN_ROWS: RowScope = { role: ROLE.BIN, subtype: ESCALATION_SUBTYPE.BIN, label: 'bin' };
-const PACKAGE_ROWS: RowScope = { role: ROLE.PACKAGE, subtype: ESCALATION_SUBTYPE.PACKAGE, label: 'package' };
+const PACKAGE_ROWS: RowScope = { role: ROLE.PACKAGING, subtype: ESCALATION_SUBTYPE.PACKAGING, label: 'package' };
 
 async function countRows(scope: RowScope, binKey: string, userId: string, status?: string): Promise<number> {
   const result = await api.escalations.listEscalations({
