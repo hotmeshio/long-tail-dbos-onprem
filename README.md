@@ -180,6 +180,8 @@ Each role owns its form and list schema. The workflow bot `dbos-workflows` opens
 | `bin` | One open bin per destination | Filling up, or Ship via |
 | `shift-lead` | An order the cloud stopped waiting for | Lee, with an acknowledgement |
 
+Every row's description is a short sentence that leads with the id a person scans for. A need reads as who needs what: `T-8407 needs edging`, `PRN-001 needs plating`. A machine's row reads as its state: `PRN-001 is printing T-8407`, `gantry-01 is waiting`, `edge-01 is running`. Commands read as the move: `gantry-01 swaps the plate on PRN-001 for T-8407`.
+
 The site creates one member per human queue at startup ([`src/config/people.ts`](src/config/people.ts)): Uma (plates), Sam (servicing), Olive (reviewer), Pat (packer) and Lee (shift lead). Set `PEOPLE_PASSWORD` and they can sign in.
 
 ### The reviewer steps in

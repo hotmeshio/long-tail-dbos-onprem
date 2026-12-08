@@ -72,14 +72,14 @@ describe('reportToCloud', () => {
       metadata: { orderId: input.orderId },
       data: { orderId: input.orderId, outcome: OUTCOME, state: REPORT_STATE.CLOSED, detail: 'the cloud row expired' },
     });
-    expect(waitConfig(waits, CLOSED_WAIT).description).toBe(`The cloud did not take the outcome of order ${input.orderId}: the cloud row expired`);
+    expect(waitConfig(waits, CLOSED_WAIT).description).toBe(`${input.orderId} needs a shift lead: the cloud did not take its outcome (the cloud row expired)`);
     expect(sleeps).not.toHaveBeenCalled();
   });
 
   it('opens the same row when the cloud refuses the report, naming the state when there is no detail', async () => {
     reportAnswers({ state: REPORT_STATE.REFUSED });
     expect(await report()).toBe(ORDER_STATUS.CLOSED);
-    expect(waitConfig(waits, CLOSED_WAIT).description).toContain(`: ${REPORT_STATE.REFUSED}`);
+    expect(waitConfig(waits, CLOSED_WAIT).description).toContain(`(${REPORT_STATE.REFUSED})`);
     expect(reportOutcome).toHaveBeenCalledTimes(1);
   });
 

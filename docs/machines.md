@@ -83,6 +83,12 @@ A P1S that hits an error (`print_error`) pauses its print and waits:
 
 A push that fails three times sends the printer to `print-servicing` with `code: push-failed`, and the order prints again elsewhere.
 
+## A person steps in on the gantry or a station
+
+The gantry's waiting row carries a form like the printer's. **Send to servicing** with a reason (jammed, plate misaligned, gripper fault, other), a detail for other, and a note takes the gantry off the floor: `gantry-servicing` opens with `sent-to-servicing:<reason>` and the person's words prefilled. Printers wait for the gantry until a person signs it back.
+
+A station's watch row carries help: what the twin watches in that state and what closes the row (an alarm, the station going offline or coming back, or the hourly report). The station's work happens on its own queue; its watch keeps alarms as items, and presence only when it changes.
+
 ## A person steps in on a printer
 
 The twin embeds a printer form on its row in each state it waits in (`printing`, `idling`, `plating`), in the row's envelope. The gateway leaves printer watch rows unclaimed, so anyone on the role can claim one and answer:

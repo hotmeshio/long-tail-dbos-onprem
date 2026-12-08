@@ -6,7 +6,7 @@ import { nextGantryState, type GantryStopJob, type GantryTwinState } from '../..
 const { WAITING, WORKING, SERVICING, OFFLINE } = GANTRY_STATE;
 const STOP: GantryStopJob = { needId: 'stop-3', serialNumber: 'PRN-003', machineId: 'p1s-03', position: 3, kind: STOP_KIND.HARVEST, reload: true, carrierId: 'PLT-7', orderId: 'A-1042' };
 const twin = (state: GantryTwinState['state'], overrides: Partial<GantryTwinState> = {}): GantryTwinState =>
-  ({ state, position: 1, stop: null, code: null, ...overrides });
+  ({ state, position: 1, stop: null, code: null, note: null, ...overrides });
 
 describe('nextGantryState', () => {
   it('ends the twin on a stop', () => {

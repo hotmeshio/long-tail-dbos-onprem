@@ -84,3 +84,6 @@ export function nextOrderState(state: OrderState, resolution: NeedResolution | n
   if (resolution.outcome === OUTCOME.DONE && next) return { ...state, step: next };
   return review(state, code);
 }
+
+/** A need reads as the order needing its step: `T-8407 needs edging`. */
+export const needDescription = (orderId: string, step: string) => `${orderId} needs ${step}`;

@@ -115,6 +115,15 @@ export const PRINTER_REASON = {
 } as const;
 export type PrinterReason = typeof PRINTER_REASON[keyof typeof PRINTER_REASON];
 
+/** What a person can ask of the gantry from its row. */
+export const GANTRY_ACTION = { SEND_TO_SERVICING: 'send-to-servicing' } as const;
+
+/** Why a person sent the gantry to servicing. */
+export const GANTRY_REASON = { JAM: 'jam', PLATE_MISALIGNED: 'plate-misaligned', GRIPPER: 'gripper', OTHER: 'other' } as const;
+
+/** The gantry servicing code a person's action leaves: `sent-to-servicing:jam`. */
+export const gantryActionCode = (reason?: string | null) => `sent-to-servicing:${reason || GANTRY_REASON.OTHER}`;
+
 /** The servicing code a person's action leaves: `sent-home:spaghetti`, `paused:warping`. */
 export const actionCode = (action: PrinterAction, reason?: string | null) =>
   `${action === PRINTER_ACTION.SEND_HOME ? 'sent-home' : 'paused'}:${reason || PRINTER_REASON.OTHER}`;

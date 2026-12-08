@@ -1,6 +1,6 @@
 {
   "name": "long-tail-dbos-onprem",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "description": "Long Tail on DBOS for the Acme Eyeglass site: claims production orders from a cloud Long Tail, makes the glasses on the local network, reports back",
   "license": "MIT",
@@ -21,8 +21,8 @@
   },
   "dependencies": {
     "@dbos-inc/dbos-sdk": "^5.5.0",
-    "@hotmeshio/long-tail": "^0.48.0",
-    "@hotmeshio/long-tail-dbos": "^0.7.0",
+    "@hotmeshio/long-tail": "^0.49.0",
+    "@hotmeshio/long-tail-dbos": "^0.7.1",
     "dotenv": "^16.4.7",
     "mqtt": "^5.16.1",
     "pg": "^8.13.0"

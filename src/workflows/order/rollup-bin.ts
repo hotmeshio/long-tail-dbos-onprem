@@ -50,7 +50,7 @@ export async function rollupBin(input: BinInput): Promise<BinResult> {
     role: ROLE.BIN,
     type: ESCALATION_TYPE.ROLLUP,
     subtype: ESCALATION_SUBTYPE.BIN,
-    description: `Boxed orders for ${destination}. Ships at ${max} packages or at the carrier pickup.`,
+    description: `${binKey} is collecting boxes for ${destination}`,
     metadata: { binKey, binFill: fill, destination },
     accumulate: { max },
     timeout,
