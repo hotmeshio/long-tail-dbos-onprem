@@ -56,6 +56,7 @@ describe('a person steps in on a printer', () => {
     });
     await printerTwin(input({ state: PRINTER_STATE.PRINTING, carrierId: 'PL-1', job: JOB, orderId: JOB.orderId }));
     expect(opName(`${ID}-1-printing-stop`)).toBe(Machines.OP.CANCEL);
+    expect(waitConfig(waits, `${ID}-1-printing-stop`).description).toBe('PRN-001 stops T-9001');
     expect(waitConfig(waits, `${ID}-1-printing-stop`).metadata.args).toEqual({ jobId: JOB.jobId });
     expect(needs.resolveNeedAs).toHaveBeenCalledWith(expect.any(String), 'need-1', { outcome: OUTCOME.FAILED, code: 'sent-home:spaghetti', serialNumber: 'PRN-001' });
     expect(files.clearFromPrinter).toHaveBeenCalledWith('p1s-01', JOB.file.name);
@@ -102,6 +103,10 @@ describe('a person steps in on a printer', () => {
     await printerTwin(input({ state: PRINTER_STATE.IDLING, carrierId: 'PL-1' }));
     expect(waitConfig(waits, `${ID}-2-printing`).metadata).toMatchObject({ orderId: 'T-9002' });
     const parked = vi.mocked(printJob.openPrintJob).mock.calls[0][0];
+    expect(parked).toMatchObject({ description: "PRN-001 has T-9002's print job", workflow_id: ID, workflow_type: 'printerTwin' });
+    expect(parked).not.toHaveProperty('task_queue');
+    expect(waitConfig(waits, `${ID}-2-printing`).description).toBe('PRN-001 is printing T-9002');
+    expect(waitConfig(waits, `${ID}-1-idling`).description).toBe('PRN-001 is idling');
     expect(parked.metadata).not.toHaveProperty('watch');
     expect(JSON.parse(parked.envelope as string).watch.take.progress).toMatchObject({ step: 25 });
   });

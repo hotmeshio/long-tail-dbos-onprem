@@ -21,7 +21,7 @@ export async function packOrder(orderId: string, plan: PackPlan): Promise<StageR
     role: ROLE.PACKAGING,
     type: ESCALATION_TYPE.ROLLUP,
     subtype: ESCALATION_SUBTYPE.PACKAGING,
-    description: 'A boxed pair of glasses, waiting to be scanned into a bin.',
+    description: `${orderId} needs packing into ${binKey}`,
     metadata: { orderId, binKey, binFill: fill },
     accumulate: { max: 1 },
     timeout: plan.packageTimeout,

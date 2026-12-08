@@ -19,7 +19,7 @@ export async function reportToCloud(input: MakeGlassesInput, plan: OrderPlan, ou
       await conditional('report-closed', {
         role: ROLE.SHIFT_LEAD,
         type: ESCALATION_TYPE.REPORT_CLOSED,
-        description: `The cloud did not take the outcome of order ${orderId}: ${result.detail ?? result.state}`,
+        description: `${orderId} needs a shift lead: the cloud did not take its outcome (${result.detail ?? result.state})`,
         signalKey: reportClosedKey(escalationId),
         metadata: { orderId },
         data: { orderId, outcome, state: result.state, detail: result.detail },

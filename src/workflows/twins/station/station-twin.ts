@@ -7,7 +7,8 @@ import { proxySteps } from '../../../lib/durable';
 import { registerTwin } from '../twin-restart';
 import { ALARM_LEVEL, ROLE, STATION_REPORT_EVERY, STATION_STATE, WORKFLOW, twinWorkflowId } from '../../../modules/constants';
 import { nextStationState, type StationState } from './station-states';
-import { ALARM, ALARM_CLEARED, ALARM_ITEM, OFFLINE, ONLINE, PRESENCE_ITEM, latestAlarm, wakeKind, type WatchWake } from '../twin-watch';
+import { ALARM, ALARM_CLEARED, ALARM_ITEM, OFFLINE, ONLINE, latestAlarm, wakeKind, type WatchWake } from '../twin-watch';
+import { stationFormFor } from './station-form';
 
 const { loseNeedsOf } = proxySteps(needActivities);
 
@@ -29,24 +30,20 @@ const UNTIL = {
   [STATION_STATE.OFFLINE]: ONLINE,
 };
 
-const DESCRIPTION = {
-  [STATION_STATE.RUNNING]: 'is running',
-  [STATION_STATE.SERVICING]: 'has an alarm raised',
-  [STATION_STATE.OFFLINE]: 'is offline',
-};
 
 /** Watch the station in its current state until the state ends or the report period closes. */
 function watchStation(key: string, input: StationTwinInput, state: StationState) {
   const target = Machines.targetOf({ siteId: input.siteId, fleetId: input.fleetId, machineId: input.machineId, role: ROLE.STATION });
   const row = Machines.machineWatch(
     target,
-    { take: { alarm: ALARM_ITEM, presence: PRESENCE_ITEM }, until: UNTIL[state] },
-    `Station ${input.serialNumber} ${DESCRIPTION[state]}.`,
+    { take: { alarm: ALARM_ITEM }, until: UNTIL[state] },
+    `${input.machineId} is ${state}`,
   );
   return conditional<WatchWake>(key, {
     ...row,
     subtype: state,
     metadata: { ...row.metadata, serialNumber: input.serialNumber, process: input.process },
+    formSchema: stationFormFor(state),
     signalKey: key,
     accumulate: {},
     timeout: STATION_REPORT_EVERY,

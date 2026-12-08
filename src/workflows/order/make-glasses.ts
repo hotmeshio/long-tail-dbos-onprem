@@ -7,7 +7,7 @@ import type { OrderPlan } from '../../activities/order/plan';
 import { proxySteps } from '../../lib/durable';
 import { ORDER_STEP, ROLE, ROW_TYPE, WAIT_TIMEOUT, WORKFLOW, processJobId, type OrderStatus, type StationProcess } from '../../modules/constants';
 import type { MakeGlassesInput, ManufacturingOutcome } from '../../types/manufacturing';
-import { firstOrderState, isAtStation, isFinal, nextOrderState, type NeedResolution, type OrderState, type StageResult } from './order-states';
+import { firstOrderState, isAtStation, isFinal, needDescription, nextOrderState, type NeedResolution, type OrderState, type StageResult } from './order-states';
 import { packOrder } from './pack';
 import { reportToCloud } from './report';
 
@@ -25,12 +25,6 @@ export interface MakeGlassesResult {
   outcome: ManufacturingOutcome;
 }
 
-const DESCRIPTION: Record<string, string> = {
-  [ORDER_STEP.PRINTING]: 'A frame to print.',
-  [ORDER_STEP.EDGING]: 'A plate whose lenses need edging.',
-  [ORDER_STEP.MOUNTING]: 'A plate whose lenses need mounting.',
-  [ORDER_STEP.INSPECTING]: 'A plate ready for final inspection.',
-};
 
 /**
  * Post the order's need for its current step and wait for a machine to end it.
@@ -46,7 +40,7 @@ function postNeed(key: string, orderId: string, state: OrderState, plan: OrderPl
     role: state.step,
     type: ROW_TYPE.NEED,
     subtype: state.step,
-    description: DESCRIPTION[state.step],
+    description: needDescription(orderId, state.step),
     priority,
     metadata: { orderId, attempt: state.attempt, priority, ...facets },
     signalKey: key,
@@ -62,7 +56,7 @@ function postReview(key: string, orderId: string, state: OrderState) {
     role: ROLE.REVIEWER,
     type: ROW_TYPE.REVIEW,
     subtype: state.stoppedAt ?? ORDER_STEP.REVIEWER,
-    description: `Order ${orderId} stopped at ${state.stoppedAt}: ${state.reason}.`,
+    description: `${orderId} needs a reviewer: ${state.reason}`,
     priority: REPRINT_PRIORITY,
     metadata: { orderId, attempt: state.attempt, stoppedAt: state.stoppedAt, reason: state.reason, carrierId: state.carrierId },
     signalKey: key,

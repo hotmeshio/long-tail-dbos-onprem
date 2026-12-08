@@ -49,7 +49,7 @@ describe('rollupBin', () => {
       role: ROLE.BIN,
       type: ESCALATION_TYPE.ROLLUP,
       subtype: ESCALATION_SUBTYPE.BIN,
-      description: 'Boxed orders for Portland. Ships at 12 packages or at the carrier pickup.',
+      description: 'bin-7 is collecting boxes for Portland',
       metadata: { binKey: 'bin-7', binFill: 'rollup-bin-7-g2', destination: 'Portland' },
       accumulate: { max: 12 },
       timeout: '4h',

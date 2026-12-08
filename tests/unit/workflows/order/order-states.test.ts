@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { ORDER_STEP, OUTCOME, PRINT_ATTEMPTS } from '../../../../src/modules/constants';
-import { firstOrderState, isAtStation, isFinal, nextOrderState, type OrderState } from '../../../../src/workflows/order/order-states';
+import { needDescription, firstOrderState, isAtStation, isFinal, nextOrderState, type OrderState } from '../../../../src/workflows/order/order-states';
 
 const { PRINTING, EDGING, MOUNTING, INSPECTING, REVIEWER, PACK, SCRAP } = ORDER_STEP;
 const PLATE = { carrierId: 'PLT-7', serialNumber: 'PRN-001' };
@@ -95,5 +95,12 @@ describe('an order in review', () => {
       expect(nextOrderState(reviewer(), ended)).toMatchObject({ step: SCRAP, reason: 'E-12' });
     }
     expect(nextOrderState(reviewer({ reason: undefined }), null).reason).toBe('review closed');
+  });
+});
+
+describe('needDescription', () => {
+  it('reads as the order needing its step', () => {
+    expect(needDescription('T-8407', 'edging')).toBe('T-8407 needs edging');
+    expect(needDescription('T-8407', 'printing')).toBe('T-8407 needs printing');
   });
 });
