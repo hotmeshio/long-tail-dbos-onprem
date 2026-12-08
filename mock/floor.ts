@@ -58,7 +58,7 @@ export class Floor {
       return;
     }
     this.returns.set(carrierId, count);
-    setTimeout(() => this.enter(carrierId), this.benchMs);
+    setTimeout(() => this.enter(carrierId), this.benchMs).unref();
   }
 
   private move(carrierId: string, from: string | null, to: string | null): void {

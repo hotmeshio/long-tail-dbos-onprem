@@ -12,6 +12,7 @@ mock/
     gantry.ts          the plate gantry over the printer row
     station.ts         a conveyor station on the line spec: edging, mounting, inspecting
     share.ts           how a station reads job files from the site's share over SMB
+  hands.ts             a person's hands: set a plate on the conveyor
 ```
 
 `docker compose up` starts it as the `machines` service (`npx tsx mock/main.ts`). A deployed site set to run the mock floor runs it from the same image as the app.
@@ -149,6 +150,16 @@ Each of these makes one thing go wrong once, so every exception path of the site
 | `STATION_FAULTS` | `edge-01:A-1045` | That station faults mid-job on that order once, under a `CRITICAL` alarm, and the carrier is lost |
 
 [`main.ts`](main.ts) parses each one and fails at start on a malformed entry.
+
+## A person's hands
+
+On a real line a person sets a plate on the conveyor by hand, after lifting it off a printer while the gantry is down, say. The mock takes the same act over HTTP when `HANDS_PORT` is set (3002 in compose, published on `HANDS_HOST_PORT`, 3702):
+
+```bash
+curl -XPOST localhost:3702/conveyor -H 'content-type: application/json' -d '{"carrierId":"PL-HAND01"}'
+```
+
+The plate goes on upstream of the first station and rides the conveyor like any other.
 
 ## Play one more machine
 

@@ -102,6 +102,9 @@ services:
       STATION_FAILS: ${STATION_FAILS:-}
       STATION_PAUSES: ${STATION_PAUSES:-}
       STATION_FAULTS: ${STATION_FAULTS:-}
+      HANDS_PORT: 3002
+    ports:
+      - "${HANDS_HOST_PORT:-3702}:3002"
     volumes:
       - ./src:/app/src
       - ./mock:/app/mock

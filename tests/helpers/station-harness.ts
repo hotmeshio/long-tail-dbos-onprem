@@ -54,7 +54,8 @@ export function processJobFor(carrierId: string, orderId = 'A-1042', overrides: 
 export function makeStationHarness(settings: Partial<StationSettings> = {}, perMachine: Record<string, Partial<StationSettings>> = {}, files: Record<string, Buffer> = {}) {
   const broker = new Machines.MemoryBroker();
   const fleet = floorFleet(FLEET.STATION);
-  const floor = new Floor();
+  // A carrier taken off the line stays on the bench for the length of a test.
+  const floor = new Floor(0, 60_000);
   const readFile = async (path: string) => {
     const content = files[path];
     if (!content) throw new Error(`no such file ${path}`);

@@ -225,6 +225,7 @@ export const LOG_EVENTS = {
   ACCOUNTS_RETIRED: 'site.accounts.retired',
   ROLES_RETIRED: 'site.roles.retired',
   CONVEYOR_MOVED: 'floor.conveyor.moved',
+  HANDS_LISTENING: 'floor.hands.listening',
   TWINS_STARTED: 'site.twins.started',
   MACHINE_ADDED: 'site.machine.added',
   MACHINE_ADD_FAILED: 'site.machine.add_failed',
