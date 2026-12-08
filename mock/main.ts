@@ -9,6 +9,7 @@ import { MockGantry, MockPrinter, MockStation, cardTls, type MachineSettings, ty
 import type { CardTls } from './machines/printer-card';
 import { printErrorOf } from './machines/printer';
 import { shareLogin, smbReader, type ReadFile } from './machines/share';
+import { startHands } from './hands';
 
 type Played = MockPrinter | MockGantry | MockStation;
 
@@ -173,8 +174,10 @@ async function main(): Promise<void> {
   const readFile = () => (reader ??= smbReader(shareLogin()));
   const machines = (one ? [one] : fleets).flatMap((fleet) => machinesOf(fleet, url, floor, mischief, stationCapacity, tls, readFile));
   for (const machine of machines) await machine.start();
+  const handsPort = parseCount('HANDS_PORT', process.env.HANDS_PORT);
+  const hands = handsPort ? startHands(floor, handsPort) : undefined;
 
-  const stop = () => void Promise.all(machines.map((machine) => machine.stop())).finally(() => process.exit(0));
+  const stop = () => void Promise.all(machines.map((machine) => machine.stop())).finally(() => { hands?.close(); process.exit(0); });
   process.once('SIGTERM', stop);
   process.once('SIGINT', stop);
 }
