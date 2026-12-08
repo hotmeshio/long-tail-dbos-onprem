@@ -12,21 +12,27 @@ export const PRESENCE_ITEM = { key: 'presence:{state}:{at}' };
 /** What a watch or an offer row woke its twin with. */
 export interface WatchWake {
   matched?: string;
+  /** Set when a person resolved the row from its embedded form. */
+  action?: string;
   refused?: boolean;
   reason?: string;
   $trigger?: string;
   $accumulated?: Array<{ payload?: Record<string, unknown> } & Record<string, unknown>>;
 }
 
-export type WakeKind = 'cancelled' | 'timeout' | 'alarm' | 'offline' | 'online' | 'elapsed' | 'cleared' | 'bound' | 'other';
+export type WakeKind = 'cancelled' | 'timeout' | 'intercepted' | 'alarm' | 'offline' | 'online' | 'elapsed' | 'cleared' | 'bound' | 'other';
 
 const has = (matched: string | undefined, text: string) => Boolean(matched?.includes(text));
 
-/** Name what ended a watch. A wake with no matched condition is a broker's bind. */
+/**
+ * Name what ended a watch. A wake with an `action` is a person's answer from
+ * the row's form; one with no matched condition and no action is a broker's bind.
+ */
 export function wakeKind(wake: WatchWake | null | false): WakeKind {
   if (wake === null) return 'cancelled';
   if (wake === false || wake.$trigger === TRIGGER.TIMEOUT) return 'timeout';
   if (wake.refused) return 'cancelled';
+  if (typeof wake.action === 'string' && wake.action) return 'intercepted';
   if (!wake.matched) return 'bound';
   if (has(wake.matched, 'alarm=none')) return 'cleared';
   if (has(wake.matched, 'alarm')) return 'alarm';
