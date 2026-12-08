@@ -192,9 +192,9 @@ const NEED = { form_schema: NEED_FORM, list_schema: NEED_LIST, ...ORDER, ...TO_R
 
 /** The machines' own roles: each twin's current state, and what is sent to the machine. */
 const machineRoles: LTRoleConfig[] = [
-  { role: ROLE.PRINTER, title: 'Printers', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: MACHINE_LIST, ...MACHINE },
+  { role: ROLE.PRINTER, title: 'Printer', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: MACHINE_LIST, ...MACHINE },
   { role: ROLE.GANTRY, title: 'Gantry', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: MACHINE_LIST, ...MACHINE },
-  { role: ROLE.STATION, title: 'Stations', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: MACHINE_LIST, ...MACHINE },
+  { role: ROLE.STATION, title: 'Station', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: MACHINE_LIST, ...MACHINE },
 ];
 
 /** What an order needs, one queue per step. */

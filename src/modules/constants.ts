@@ -98,6 +98,26 @@ export type GantryOp = typeof GANTRY_OP[keyof typeof GANTRY_OP];
 /** What a person decides for a print a printer paused with an error. */
 export const PRINT_ABOARD = { RESUME: 'resume', LOST: 'lost' } as const;
 export type PrintAboard = typeof PRINT_ABOARD[keyof typeof PRINT_ABOARD];
+
+/** What a person can ask of a printer from its row: stop and leave the pool, or hold a print for inspection. */
+export const PRINTER_ACTION = { SEND_HOME: 'send-home', PAUSE: 'pause' } as const;
+export type PrinterAction = typeof PRINTER_ACTION[keyof typeof PRINTER_ACTION];
+
+/** Why a person sent a printer home or paused it. */
+export const PRINTER_REASON = {
+  SPAGHETTI: 'spaghetti',
+  FIRST_LAYER: 'first-layer',
+  WARPING: 'warping',
+  LAYER_SHIFT: 'layer-shift',
+  NOZZLE_CLOG: 'nozzle-clog',
+  WRONG_FILAMENT: 'wrong-filament',
+  OTHER: 'other',
+} as const;
+export type PrinterReason = typeof PRINTER_REASON[keyof typeof PRINTER_REASON];
+
+/** The servicing code a person's action leaves: `sent-home:spaghetti`, `paused:warping`. */
+export const actionCode = (action: PrinterAction, reason?: string | null) =>
+  `${action === PRINTER_ACTION.SEND_HOME ? 'sent-home' : 'paused'}:${reason || PRINTER_REASON.OTHER}`;
 export const PRINTER_OP = { PRINT_SPEED: 'print-speed', CHAMBER_LIGHT: 'chamber-light' } as const;
 export const PRINT_SPEED = { SILENT: 'silent', STANDARD: 'standard', SPORT: 'sport', LUDICROUS: 'ludicrous' } as const;
 export type PrintSpeed = typeof PRINT_SPEED[keyof typeof PRINT_SPEED];

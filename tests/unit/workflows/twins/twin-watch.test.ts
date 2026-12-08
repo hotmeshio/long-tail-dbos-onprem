@@ -32,6 +32,12 @@ describe('wakeKind', () => {
     expect(wakeKind({ $trigger: TRIGGER.TIMEOUT, matched: 'is:presence=offline' })).toBe('timeout');
   });
 
+  it('reads a person’s answer from the row form as an intercept, before a bind', () => {
+    expect(wakeKind({ action: 'send-home' })).toBe('intercepted');
+    expect(wakeKind({ action: 'pause', $trigger: TRIGGER.RESOLVE })).toBe('intercepted');
+    expect(wakeKind(null)).toBe('cancelled');
+  });
+
   it('reads a wake with no matched condition as a bind', () => {
     expect(wakeKind({})).toBe('bound');
     expect(wakeKind({ $trigger: TRIGGER.RESOLVE })).toBe('bound');

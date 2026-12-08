@@ -53,7 +53,7 @@ A twin is a workflow that never ends. It keeps one escalation open for the state
 
 A twin waiting for work is an offer: the printer in `idling` and the gantry in `waiting`. A broker's bind resolves the offer with the job, and the twin wakes with it.
 
-A printer's twin, bound to an order, puts the frame file on the printer's SD card over FTPS (`stageOnPrinter`), parks the print job the gateway sends as Bambu's `print.project_file`, and watches that job until the printer finishes, gives up, or pauses with an error. A paused print waits in `print-servicing`: the person resumes it on the same printer, or says it cannot be saved and the order prints again elsewhere. The file comes off the card after the harvest (`clearFromPrinter`).
+A printer's twin, bound to an order, puts the frame file on the printer's SD card over FTPS (`stageOnPrinter`), parks the print job the gateway sends as Bambu's `print.project_file`, and watches that job until the printer finishes, gives up, or pauses with an error. A paused print waits in `print-servicing`: the person resumes it on the same printer, or says it cannot be saved and the order prints again elsewhere. Each row the twin waits on carries the printer form ([`printer-form.ts`](twins/printer/printer-form.ts)) in its envelope, so a person can send the printer home or pause its print with a reason (see [docs/machines.md](../../docs/machines.md#a-person-steps-in-on-a-printer)). The file comes off the card after the harvest (`clearFromPrinter`).
 
 ## Plates
 

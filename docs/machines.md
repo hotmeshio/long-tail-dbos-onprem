@@ -83,6 +83,28 @@ A P1S that hits an error (`print_error`) pauses its print and waits:
 
 A push that fails three times sends the printer to `print-servicing` with `code: push-failed`, and the order prints again elsewhere.
 
+## A person steps in on a printer
+
+The twin embeds a printer form on its row in each state it waits in (`printing`, `idling`, `plating`), in the row's envelope. The gateway leaves printer watch rows unclaimed, so anyone on the role can claim one and answer:
+
+| Field | Shown | What it says |
+|---|---|---|
+| `action` | always | `send-home`, or while printing also `pause` |
+| `reason` | once an action is chosen | spaghetti, first layer, warping, layer shift, nozzle clog, wrong filament, other |
+| `reasonDetail` | when the reason is other | What the person saw |
+| `defects` | once an action is chosen | Pills: stringing, blobs, gaps, rough top, elephant foot |
+| `layer` | while printing | The layer they stopped at |
+| `note` | always | Anything else |
+
+| State | Action | On the wire | The twin |
+|---|---|---|---|
+| `printing` | Send home | `request` `print.stop` for the print job | The order's printing need fails with `sent-home:<reason>`, so the order prints again with that reason; the file comes off the card; `print-servicing` opens with the code and the person's words prefilled |
+| `printing` | Pause for inspection | `request` `print.pause` | `print-servicing` opens with `paused:<reason>` and `printAboard`; it resumes the print or gives it up, as for an error |
+| `idling` | Send home | none | The printer leaves the pool; `print-servicing` opens with `sent-home:<reason>` |
+| `plating` | Send home | none | The plate wait ends; `print-servicing` opens with `sent-home:<reason>` |
+
+A broker's bind carries no `action`, so it still binds an idle printer to an order.
+
 Every mock printer has a spool. `SPOOL_PRINTS` sets how many prints one spool lasts (8 on the mock floor; 0 is an endless spool), and the print after the last runs out at half way. `PRINTER_ALARMS=p1s-02:0300-8008@40` pauses one printer's next print at 40 percent with that `print_error`.
 
 ## A machine drops off the network
