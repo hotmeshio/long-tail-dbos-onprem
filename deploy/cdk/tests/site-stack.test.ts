@@ -138,6 +138,7 @@ describe('SiteStack', () => {
     const [definition] = Object.values(templateOf(site).findResources('AWS::ECS::TaskDefinition'));
     const [app, mock] = definition.Properties.ContainerDefinitions;
     expect(app.Environment).toContainEqual({ Name: 'SITE_FLOOR', Value: 'tutorial' });
+    expect(app.Environment).toContainEqual({ Name: 'MACHINE_RECEIPT_DELAY_MS', Value: '0' });
     expect(mock).toMatchObject({
       Name: 'mock-floor',
       Essential: false,
@@ -152,6 +153,8 @@ describe('SiteStack', () => {
     expect(mock.Environment).toEqual(expect.arrayContaining([
       { Name: 'SITE_ID', Value: 'site-1' },
       { Name: 'MACHINE_MQTT_URL', Value: 'mqtt://127.0.0.1:1883' },
+      { Name: 'SHARE_HOSTS', Value: '*:127.0.0.1' },
+      { Name: 'SHARE_USER', Value: 'line' },
     ]));
     expect(mock).not.toHaveProperty('Secrets');
   });

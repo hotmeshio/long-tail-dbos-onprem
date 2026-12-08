@@ -1,220 +1,378 @@
 [
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/stations/edge-01/presence",
+    "topic": "line/v1/site-1/line-01/eqp-host/c709ebb8-f0d3-4313-a781-b455b29d5db0/telemetry",
     "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "stations",
-        "machine": "edge-01"
-      },
-      "body": {
-        "online": true,
-        "software": "1.4.0",
-        "sessionId": "<uuid>"
-      }
+      "message_name": "connection_status",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "line-01",
+      "machine_id": "<uuid>",
+      "publisher_id": "edge-01",
+      "responding_to_uuid": null,
+      "station_id": "edge-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "connection_id": "<uuid>",
+      "communication_state": "ONLINE",
+      "status_reason": "BIRTH",
+      "plc_connection_state": "CONNECTED",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
     }
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/stations/edge-01/snapshot",
+    "topic": "line/v1/site-1/line-01/eqp-host/c709ebb8-f0d3-4313-a781-b455b29d5db0/events",
     "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "stations",
-        "machine": "edge-01"
-      },
-      "body": {
-        "bootId": "<uuid>",
-        "software": "1.4.0",
-        "mode": "idle",
-        "enabled": true,
-        "recipe": null,
-        "jobs": [],
-        "alarms": [],
-        "cycles": 0
-      }
-    }
-  },
-  {
-    "direction": "from machine",
-    "topic": "line/v1/site-1/stations/edge-01/report/product_entry_scan",
-    "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "stations",
-        "machine": "edge-01"
-      },
-      "body": {
-        "ref": "<uuid>",
-        "carrier_id": "PL-004821",
-        "scan_status": "READ"
-      }
+      "message_name": "product_entry_scan",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "line-01",
+      "machine_id": "<uuid>",
+      "publisher_id": "edge-01",
+      "responding_to_uuid": null,
+      "station_id": "edge-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "carrier_id": "PL-004821",
+      "scan_data": "PL-004821",
+      "scan_status": "READ",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
     }
   },
   {
     "direction": "to machine",
-    "topic": "line/v1/site-1/stations/edge-01/cmd",
+    "topic": "line/v1/site-1/line-01/host-eqp/c709ebb8-f0d3-4313-a781-b455b29d5db0/commands",
     "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "stations",
-        "machine": "edge-01"
+      "message_name": "event_receipt",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "line-01",
+      "machine_id": "<uuid>",
+      "publisher_id": "automation_manager",
+      "responding_to_uuid": null,
+      "message_ids": [
+        "<uuid>"
+      ],
+      "committed_at": "<time>",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
+    }
+  },
+  {
+    "direction": "to machine",
+    "topic": "line/v1/site-1/line-01/host-eqp/c709ebb8-f0d3-4313-a781-b455b29d5db0/commands",
+    "payload": {
+      "message_name": "process_job_create",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "line-01",
+      "machine_id": "<uuid>",
+      "publisher_id": "automation_manager",
+      "responding_to_uuid": null,
+      "command_id": "<uuid>",
+      "process_job_id": "pj-A-1042-3-edging",
+      "process_type": "trimming",
+      "recipe": {
+        "recipe_id": "REC-EDGE-STD",
+        "recipe_version": "1",
+        "artifacts": [
+          {
+            "artifact_id": "A-1042-prescription.json",
+            "file_path": "\\\\site-1\\manufacturing\\esc-1\\prescription.json",
+            "sha256": "<sha256>",
+            "content_type": "application/json",
+            "size_bytes": 9,
+            "product_id": "A-1042"
+          }
+        ],
+        "process_parameters": {
+          "bevel": "V"
+        }
       },
-      "body": {
-        "cmdId": "<uuid>",
-        "op": "process_job_create",
-        "args": {
-          "status": "ACCEPTED",
-          "orderId": "A-1042",
-          "units": [
-            {
-              "unitId": "A-1042"
-            }
-          ]
-        },
-        "respondingTo": "<uuid>"
-      }
+      "processing_mode": "PROCESS",
+      "units": [
+        {
+          "product_id": "A-1042",
+          "work_order_id": "esc-1",
+          "carrier_id": "PL-004821",
+          "nest_id": "nest-01",
+          "process_parameters": {}
+        }
+      ],
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
     }
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/stations/edge-01/report/process_job_create_ack",
+    "topic": "line/v1/site-1/line-01/eqp-host/c709ebb8-f0d3-4313-a781-b455b29d5db0/events",
     "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "stations",
-        "machine": "edge-01"
-      },
-      "body": {
-        "ref": "<uuid>",
-        "carrier_id": "PL-004821",
-        "process_job_id": "A-1042-edging",
-        "result": "ACCEPTED",
-        "reason_code": null
-      }
+      "message_name": "process_job_create_ack",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "line-01",
+      "machine_id": "<uuid>",
+      "publisher_id": "edge-01",
+      "responding_to_uuid": "<uuid>",
+      "station_id": "edge-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "carrier_id": "PL-004821",
+      "result": "ACCEPTED",
+      "reason_code": null,
+      "detail": "Job saved; files verified",
+      "process_job_id": "pj-A-1042-3-edging",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
     }
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/stations/edge-01/report/process_start",
+    "topic": "line/v1/site-1/line-01/eqp-host/c709ebb8-f0d3-4313-a781-b455b29d5db0/events",
     "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "stations",
-        "machine": "edge-01"
-      },
-      "body": {
-        "ref": "<uuid>",
-        "carrier_id": "PL-004821",
-        "process_job_id": "A-1042-edging",
-        "order_id": "A-1042"
-      }
+      "message_name": "process_start",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "line-01",
+      "machine_id": "<uuid>",
+      "publisher_id": "edge-01",
+      "responding_to_uuid": null,
+      "station_id": "edge-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": "REC-EDGE-STD",
+      "carrier_id": "PL-004821",
+      "process_job_id": "pj-A-1042-3-edging",
+      "product_id": "A-1042",
+      "recipe_version": "1",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
+    }
+  },
+  {
+    "direction": "to machine",
+    "topic": "line/v1/site-1/line-01/host-eqp/c709ebb8-f0d3-4313-a781-b455b29d5db0/commands",
+    "payload": {
+      "message_name": "event_receipt",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "line-01",
+      "machine_id": "<uuid>",
+      "publisher_id": "automation_manager",
+      "responding_to_uuid": null,
+      "message_ids": [
+        "<uuid>"
+      ],
+      "committed_at": "<time>",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
     }
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/stations/edge-01/report/process_end",
+    "topic": "line/v1/site-1/line-01/eqp-host/c709ebb8-f0d3-4313-a781-b455b29d5db0/events",
     "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "stations",
-        "machine": "edge-01"
+      "message_name": "process_end",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "line-01",
+      "machine_id": "<uuid>",
+      "publisher_id": "edge-01",
+      "responding_to_uuid": null,
+      "station_id": "edge-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": "REC-EDGE-STD",
+      "carrier_id": "PL-004821",
+      "execution_status": "COMPLETED",
+      "outcome": "PASS",
+      "product_state": "COMPLETE",
+      "consumed_lots": [],
+      "artifacts": [],
+      "process_job_id": "pj-A-1042-3-edging",
+      "product_id": "A-1042",
+      "recipe_version": "1",
+      "fail_reason_code": 0,
+      "defect_catalog_version": "1",
+      "start_ts": "<time>",
+      "stop_ts": "<time>",
+      "duration_sec": 0,
+      "payload": {
+        "edge_diameter_mm": {
+          "value_type": "number",
+          "actual": 52.1,
+          "unit": "mm",
+          "quality": "GOOD",
+          "setpoint": 52,
+          "tolerance_min": 51.8,
+          "tolerance_max": 52.2,
+          "in_spec": true
+        }
       },
-      "body": {
-        "ref": "<uuid>",
-        "carrier_id": "PL-004821",
-        "process_job_id": "A-1042-edging",
-        "order_id": "A-1042",
-        "execution_status": "COMPLETED",
-        "outcome": "PASS",
-        "fail_reason_code": null
-      }
+      "metadata": {},
+      "user_data": {}
+    }
+  },
+  {
+    "direction": "to machine",
+    "topic": "line/v1/site-1/line-01/host-eqp/c709ebb8-f0d3-4313-a781-b455b29d5db0/commands",
+    "payload": {
+      "message_name": "event_receipt",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "line-01",
+      "machine_id": "<uuid>",
+      "publisher_id": "automation_manager",
+      "responding_to_uuid": null,
+      "message_ids": [
+        "<uuid>"
+      ],
+      "committed_at": "<time>",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
     }
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/stations/edge-01/snapshot",
+    "topic": "line/v1/site-1/line-01/eqp-host/c709ebb8-f0d3-4313-a781-b455b29d5db0/events",
     "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "stations",
-        "machine": "edge-01"
-      },
-      "body": {
-        "bootId": "<uuid>",
-        "software": "1.4.0",
-        "mode": "idle",
-        "enabled": true,
-        "recipe": null,
-        "jobs": [],
-        "alarms": [],
-        "cycles": 1
-      }
+      "message_name": "product_exit",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "line-01",
+      "machine_id": "<uuid>",
+      "publisher_id": "edge-01",
+      "responding_to_uuid": null,
+      "station_id": "edge-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "carrier_id": "PL-004821",
+      "product_id": "A-1042",
+      "process_job_id": "pj-A-1042-3-edging",
+      "departure_reason": "NORMAL_TRANSFER",
+      "destination_station_id": "mount-01",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
+    }
+  },
+  {
+    "direction": "to machine",
+    "topic": "line/v1/site-1/line-01/host-eqp/c709ebb8-f0d3-4313-a781-b455b29d5db0/commands",
+    "payload": {
+      "message_name": "event_receipt",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "line-01",
+      "machine_id": "<uuid>",
+      "publisher_id": "automation_manager",
+      "responding_to_uuid": null,
+      "message_ids": [
+        "<uuid>"
+      ],
+      "committed_at": "<time>",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
     }
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/stations/edge-01/report/product_exit",
+    "topic": "line/v1/site-1/line-01/eqp-host/c709ebb8-f0d3-4313-a781-b455b29d5db0/telemetry",
     "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "stations",
-        "machine": "edge-01"
-      },
-      "body": {
-        "ref": "<uuid>",
-        "carrier_id": "PL-004821",
-        "process_job_id": "A-1042-edging",
-        "order_id": "A-1042",
-        "departure_reason": "NORMAL_TRANSFER"
-      }
-    }
-  },
-  {
-    "direction": "from machine",
-    "topic": "line/v1/site-1/stations/edge-01/presence",
-    "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "stations",
-        "machine": "edge-01"
-      },
-      "body": {
-        "online": false,
-        "sessionId": "<uuid>",
-        "reason": "graceful"
-      }
+      "message_name": "connection_status",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "line-01",
+      "machine_id": "<uuid>",
+      "publisher_id": "edge-01",
+      "responding_to_uuid": null,
+      "station_id": "edge-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "connection_id": "<uuid>",
+      "communication_state": "OFFLINE",
+      "status_reason": "GRACEFUL_SHUTDOWN",
+      "plc_connection_state": "DISCONNECTED",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
     }
   }
 ]

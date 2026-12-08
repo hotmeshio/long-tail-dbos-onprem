@@ -12,7 +12,7 @@ afterEach(() => vi.restoreAllMocks());
 describe('MockGantry', () => {
   it('takes an unload at once, answers again when the plate is down, and sets the plate on the conveyor', async () => {
     const { gantry, entered, send, settle, replies } = await rig();
-    const cmdId = send(GANTRY_OP.UNLOAD_PLATE, { printer: 'p1s-02', plateSerial: 'PL-7' });
+    const cmdId = send(GANTRY_OP.UNLOAD_PLATE, { printer: 'p1s-02', carrierId: 'PL-7' });
     await settle();
     expect(replies()).toEqual([
       { cmdId, status: REPLY_STATUS.ACCEPTED, reason: 'unload-plate at p1s-02', preparing: true },
@@ -26,20 +26,20 @@ describe('MockGantry', () => {
     const { entered, send, settle, replies } = await rig();
     const cmdId = send(GANTRY_OP.LOAD_PLATE, { printer: 'p1s-01' });
     await settle();
-    expect(replies()[1]).toEqual({ cmdId, status: REPLY_STATUS.COMPLETED, reason: 'load-plate PL-NEW at p1s-01 done', data: { plateSerial: 'PL-NEW' } });
+    expect(replies()[1]).toEqual({ cmdId, status: REPLY_STATUS.COMPLETED, reason: 'load-plate PL-NEW at p1s-01 done', data: { carrierId: 'PL-NEW' } });
     expect(entered).toEqual([]);
   });
 
   it('reports each milestone of a move, in order, with the printer and the plate', async () => {
     const { send, settle, milestones } = await rig();
-    send(GANTRY_OP.UNLOAD_PLATE, { printer: 'p1s-02', plateSerial: 'PL-7' });
+    send(GANTRY_OP.UNLOAD_PLATE, { printer: 'p1s-02', carrierId: 'PL-7' });
     await settle();
     send(GANTRY_OP.LOAD_PLATE, { printer: 'p1s-02' });
     await settle();
     expect(milestones()).toEqual([
-      { event_code: GANTRY_EVENT.PLATE_PICKED, event_sequence: 1, printer: 'p1s-02', plateSerial: 'PL-7' },
-      { event_code: GANTRY_EVENT.PLATE_ON_CONVEYOR, event_sequence: 2, printer: 'p1s-02', plateSerial: 'PL-7' },
-      { event_code: GANTRY_EVENT.BLANK_PLATE_PLACED, event_sequence: 1, printer: 'p1s-02', plateSerial: 'PL-NEW' },
+      { event_code: GANTRY_EVENT.PLATE_PICKED, event_sequence: 1, printer: 'p1s-02', carrierId: 'PL-7' },
+      { event_code: GANTRY_EVENT.PLATE_ON_CONVEYOR, event_sequence: 2, printer: 'p1s-02', carrierId: 'PL-7' },
+      { event_code: GANTRY_EVENT.BLANK_PLATE_PLACED, event_sequence: 1, printer: 'p1s-02', carrierId: 'PL-NEW' },
     ]);
   });
 
@@ -59,7 +59,7 @@ describe('MockGantry', () => {
     send(GANTRY_OP.LOAD_PLATE, { printer: 'p1s-01' });
     send(GANTRY_OP.LOAD_PLATE, { printer: 'p1s-02' });
     await settle();
-    const serials = replies().filter((body) => body.data).map((body) => body.data.plateSerial);
+    const serials = replies().filter((body) => body.data).map((body) => body.data.carrierId);
     expect(serials).toEqual([expect.stringMatching(/^PL-[0-9A-F]{6}$/), expect.stringMatching(/^PL-[0-9A-F]{6}$/)]);
     expect(serials[0]).not.toBe(serials[1]);
   });
@@ -87,7 +87,7 @@ describe('MockGantry', () => {
     send(GANTRY_OP.LOAD_PLATE, {});
     send(GANTRY_OP.UNLOAD_PLATE, { printer: 'p1s-01' });
     await settle();
-    expect(replies().map((body) => body.reason)).toEqual(['load-plate needs printer', 'unload-plate needs printer and plateSerial']);
+    expect(replies().map((body) => body.reason)).toEqual(['load-plate needs printer', 'unload-plate needs printer and carrierId']);
   });
 
   it('refuses a dispatch', async () => {

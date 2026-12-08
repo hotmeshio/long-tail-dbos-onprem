@@ -5,11 +5,12 @@ export type { FloorMachine } from './machine-request';
 
 function printer(n: number): MachineRequest {
   const id = String(n).padStart(2, '0');
-  return { fleetId: FLEET.PRINTERS, machineId: `p1s-${id}`, serialNumber: `PRN-0${id}`, position: n };
+  return { fleetId: FLEET.PRINTER, machineId: `p1s-${id}`, serialNumber: `PRN-0${id}`, position: n };
 }
 
-const station = (machineId: string, process: StationProcess, recipe: string, description: string): MachineRequest => ({
-  fleetId: FLEET.STATIONS, machineId, process, recipe, description,
+/** A station on the line: its id is its station id, and its UUID names it on the wire. */
+const station = (machineId: string, uuid: string, process: StationProcess, recipe: string, description: string): MachineRequest => ({
+  fleetId: FLEET.STATION, machineId, serialNumber: uuid, process, recipe, description,
 });
 
 /** The machines the tutorial floor runs, as the site is asked to add them. */
@@ -18,17 +19,17 @@ export const tutorialMachines: MachineRequest[] = [
   printer(2),
   printer(3),
   { fleetId: FLEET.GANTRY, machineId: 'gantry-01' },
-  station('edge-01', PROCESS.EDGING, 'RCP-EDGE-A', 'Lens edger'),
-  station('mount-01', PROCESS.MOUNTING, 'RCP-MOUNT-A', 'Lens mounter'),
-  station('inspect-01', PROCESS.INSPECTING, 'RCP-INSPECT-A', 'Final inspection'),
+  station('edge-01', 'c709ebb8-f0d3-4313-a781-b455b29d5db0', PROCESS.EDGING, 'REC-EDGE-STD', 'Lens edger'),
+  station('mount-01', '448d15be-e04b-4cdc-9900-043b21b634b3', PROCESS.MOUNTING, 'REC-MOUNT-STD', 'Lens mounter'),
+  station('inspect-01', 'f7a17f67-15f4-422f-a12e-ee91119604d3', PROCESS.INSPECTING, 'REC-INSPECT-STD', 'Final inspection'),
 ];
 
-/** The same machines, fully defined: three printers in a row, the gantry over them, three stations on a conveyor. */
+/** The same machines, fully defined: three printers in a row, the gantry over them, three stations on a conveyor, line-01. */
 export const tutorialFloor: FloorMachine[] = tutorialMachines.map(defineMachine);
 
 /** The order queues each fleet's machines take work from. */
 export const FLEET_RECEIVERS: Record<FleetId, string[]> = {
-  [FLEET.PRINTERS]: [ROLE.PRINTING],
+  [FLEET.PRINTER]: [ROLE.PRINTING],
   [FLEET.GANTRY]: [ROLE.HARVESTING, ROLE.PLATING],
-  [FLEET.STATIONS]: [ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING],
+  [FLEET.STATION]: [ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING],
 };

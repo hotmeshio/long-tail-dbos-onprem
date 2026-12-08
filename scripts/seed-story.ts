@@ -3,13 +3,13 @@ import { DBOSClient } from '@dbos-inc/dbos-sdk';
 import { log } from '../src/lib/logger';
 import { dbosSystemDatabaseUrl, loadConfig } from '../src/modules/config';
 import { LOG_EVENTS, TASK_QUEUE, WORKFLOW } from '../src/modules/constants';
-import type { ProductionRuns } from '../src/brokers/cloud-intake';
+import type { ManufacturingRuns } from '../src/brokers/cloud-intake';
 import { seedStory } from '../src/services/story';
 
 try { require('dotenv/config'); } catch { /* env comes from the platform */ }
 
 /** Runs started through the DBOS client: the running site picks them up from its queue. */
-function clientRuns(client: DBOSClient, appVersion: string): ProductionRuns {
+function clientRuns(client: DBOSClient, appVersion: string): ManufacturingRuns {
   return {
     async has(runId) {
       return (await client.getWorkflow(runId)) !== undefined;

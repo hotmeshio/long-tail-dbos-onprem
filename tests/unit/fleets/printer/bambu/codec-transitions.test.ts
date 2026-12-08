@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Machines, type FleetDef } from '@hotmeshio/long-tail';
 
-import { bambuCodec as makeCodec } from '../../../../../src/fleets/printers/bambu';
-import { PRINTER_COMMANDS } from '../../../../../src/fleets/printers/commands';
+import { bambuCodec as makeCodec } from '../../../../../src/fleets/printer/bambu';
+import { PRINTER_COMMANDS } from '../../../../../src/fleets/printer/commands';
 import { SERIAL, STATION, fullReport, partial } from '../../../../fixtures/bambu-reports';
 
 const bambuCodec = (opts: { root: string; fleet: FleetDef }) => makeCodec({ ...opts, commands: PRINTER_COMMANDS });
@@ -12,7 +12,7 @@ type Inspection = Machines.Inspection;
 
 const ROOT = 'line/v1';
 const FLEET: FleetDef = {
-  siteId: 'site-1', fleetId: 'printers',
+  siteId: 'site-1', fleetId: 'printer',
   machines: [{
     machineId: STATION, address: SERIAL, process: 'print', description: 'printer', carrier: 'none', cycleSec: 3600, changeoverSec: 0,
     rejectReason: 'PRINT-FAILED', recipes: { 'print-file': ['1'] }, materials: [], measurements: [], faults: {},
@@ -20,7 +20,7 @@ const FLEET: FleetDef = {
 };
 const NEXT = 'lt-print-0002-p1s-01~U-0002';
 
-const report = (codec: ReturnType<typeof bambuCodec>, msg: Record<string, unknown>) => codec.decode(`${ROOT}/site-1/printers/${SERIAL}/report`, JSON.stringify(msg));
+const report = (codec: ReturnType<typeof bambuCodec>, msg: Record<string, unknown>) => codec.decode(`${ROOT}/site-1/printer/${SERIAL}/report`, JSON.stringify(msg));
 const jobEvents = (seen: Inspection[]) => seen.filter((s) => s.parsed?.kind === MESSAGE_KIND.JOB).map((s) => `${s.body?.body.event}:${s.body?.body.unitId}`);
 
 describe('bambu codec: where one print ends and the next begins', () => {
@@ -83,10 +83,10 @@ describe('bambu codec: where one print ends and the next begins', () => {
 
   it('reads a report of temperatures alone as telemetry, so a quiet printer still talks', () => {
     const codec = bambuCodec({ root: ROOT, fleet: FLEET });
-    const seen = codec.decode(`${ROOT}/site-1/printers/${SERIAL}/report`, JSON.stringify({ print: { nozzle_temper: 24, bed_temper: 22, command: 'push_status', msg: 1, sequence_id: '7' } }));
+    const seen = codec.decode(`${ROOT}/site-1/printer/${SERIAL}/report`, JSON.stringify({ print: { nozzle_temper: 24, bed_temper: 22, command: 'push_status', msg: 1, sequence_id: '7' } }));
     expect(seen.map((s) => s.parsed?.kind)).toEqual(['telemetry']);
     expect(seen[0].body?.body).toEqual({ readings: { nozzleC: 24, bedC: 22 } });
     expect(seen.flatMap((s) => s.violations)).toEqual([]);
-    expect(codec.decode(`${ROOT}/site-1/printers/${SERIAL}/report`, JSON.stringify({ print: { wifi_signal: '-44dBm', command: 'push_status', msg: 1, sequence_id: '8' } }))).toEqual([]);
+    expect(codec.decode(`${ROOT}/site-1/printer/${SERIAL}/report`, JSON.stringify({ print: { wifi_signal: '-44dBm', command: 'push_status', msg: 1, sequence_id: '8' } }))).toEqual([]);
   });
 });

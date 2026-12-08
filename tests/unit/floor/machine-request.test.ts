@@ -4,15 +4,15 @@ import { defineMachine, type MachineRequest } from '../../../src/floor/machine-r
 import { FLEET, PROCESS, ROLE } from '../../../src/modules/constants';
 
 const printer = (overrides: Partial<MachineRequest> = {}): MachineRequest => ({
-  fleetId: FLEET.PRINTERS, machineId: 'p1s-04', position: 4, ...overrides,
+  fleetId: FLEET.PRINTER, machineId: 'p1s-04', position: 4, ...overrides,
 });
 
 describe('defineMachine', () => {
   it('defines a printer from its id and position', () => {
     const { fleetId, machine } = defineMachine(printer({ serialNumber: 'PRN-004' }));
-    expect(fleetId).toBe(FLEET.PRINTERS);
+    expect(fleetId).toBe(FLEET.PRINTER);
     expect(machine).toMatchObject({
-      role: ROLE.PRINTERS, machineId: 'p1s-04', address: 'PRN-004', process: PROCESS.PRINT,
+      role: ROLE.PRINTER, machineId: 'p1s-04', address: 'PRN-004', process: PROCESS.PRINT,
       description: 'Frame printer 4', requireArtifact: true,
       attributes: { model: 'P1S', filament: 'PLA', nozzle: '0.4', position: 4 },
     });
@@ -44,14 +44,14 @@ describe('defineMachine', () => {
   });
 
   it('defines a station from its process and recipe', () => {
-    const { machine } = defineMachine({ fleetId: FLEET.STATIONS, machineId: 'edge-02', process: PROCESS.EDGING, recipe: 'RCP-EDGE-B' });
+    const { machine } = defineMachine({ fleetId: FLEET.STATION, machineId: 'edge-02', process: PROCESS.EDGING, recipe: 'RCP-EDGE-B' });
     expect(machine).toMatchObject({
-      role: ROLE.STATIONS, machineId: 'edge-02', process: PROCESS.EDGING, description: 'edging station', recipes: { 'RCP-EDGE-B': ['1'] },
+      role: ROLE.STATION, machineId: 'edge-02', process: PROCESS.EDGING, description: 'edging station', recipes: { 'RCP-EDGE-B': ['1'] },
     });
   });
 
   it('throws for a station with no process or recipe', () => {
-    const station: MachineRequest = { fleetId: FLEET.STATIONS, machineId: 'edge-02' };
+    const station: MachineRequest = { fleetId: FLEET.STATION, machineId: 'edge-02' };
     expect(() => defineMachine({ ...station, recipe: 'RCP' })).toThrow('needs a process');
     expect(() => defineMachine({ ...station, process: 'print' as never, recipe: 'RCP' })).toThrow('needs a process');
     expect(() => defineMachine({ ...station, process: PROCESS.EDGING, recipe: '' })).toThrow('needs a recipe');

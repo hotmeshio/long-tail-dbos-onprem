@@ -40,7 +40,7 @@ export interface PrinterTwinInput {
   printTimeout: string;
   generation?: number;
   state?: PrinterState;
-  plateSerial?: string | null;
+  carrierId?: string | null;
   job?: PrintJob | null;
   orderId?: string | null;
   code?: string | null;
@@ -67,13 +67,13 @@ async function awaitPlate(key: string, input: PrinterTwinInput): Promise<Printer
     timeout: WAIT_TIMEOUT.OPERATOR,
   });
   if (plated === null) return { kind: 'stop' };
-  if (plated && plated.outcome === OUTCOME.DONE && plated.plateSerial) return { kind: 'plated', plateSerial: plated.plateSerial };
+  if (plated && plated.outcome === OUTCOME.DONE && plated.carrierId) return { kind: 'plated', carrierId: plated.carrierId };
   return { kind: 'again' };
 }
 
 /** A plated printer offers itself to the orders that need printing, and watches itself while it waits. */
 async function awaitOrder(key: string, input: PrinterTwinInput, twin: PrinterTwinState): Promise<PrinterWake> {
-  const target = Machines.targetOf({ siteId: input.siteId, fleetId: input.fleetId, machineId: input.machineId, role: ROLE.PRINTERS });
+  const target = Machines.targetOf({ siteId: input.siteId, fleetId: input.fleetId, machineId: input.machineId, role: ROLE.PRINTER });
   const row = Machines.machineWatch(target, { take: { alarm: ALARM_ITEM }, until: { any: [ALARM, OFFLINE] } }, `Printer ${input.serialNumber} is idle with a blank plate.`);
   const wake = await conditional<WatchWake & Partial<PrintJob>>(key, {
     ...row,
@@ -84,7 +84,7 @@ async function awaitOrder(key: string, input: PrinterTwinInput, twin: PrinterTwi
       signalKey: key,
       printerModel: input.printerModel,
       filament: input.filament,
-      plateSerial: twin.plateSerial,
+      carrierId: twin.carrierId,
     },
     signalKey: key,
     accumulate: {},
@@ -102,12 +102,12 @@ async function awaitOrder(key: string, input: PrinterTwinInput, twin: PrinterTwi
 
 /** A printer that went offline keeps its plate and waits to be seen again, for as long as the grace period. */
 async function awaitReconnect(key: string, input: PrinterTwinInput, twin: PrinterTwinState): Promise<PrinterWake> {
-  const target = Machines.targetOf({ siteId: input.siteId, fleetId: input.fleetId, machineId: input.machineId, role: ROLE.PRINTERS });
+  const target = Machines.targetOf({ siteId: input.siteId, fleetId: input.fleetId, machineId: input.machineId, role: ROLE.PRINTER });
   const row = Machines.machineWatch(target, { take: { presence: PRESENCE_ITEM }, until: RECONNECT }, `Printer ${input.serialNumber} is offline.`);
   const wake = await conditional<WatchWake>(key, {
     ...row,
     subtype: PRINTER_STATE.OFFLINE,
-    metadata: { ...row.metadata, ...facetsOf(input), plateSerial: twin.plateSerial },
+    metadata: { ...row.metadata, ...facetsOf(input), carrierId: twin.carrierId },
     signalKey: key,
     accumulate: {},
     timeout: IDLE_WATCH,
@@ -120,7 +120,7 @@ async function awaitReconnect(key: string, input: PrinterTwinInput, twin: Printe
 }
 
 const fleetAccount = (input: PrinterTwinInput) => Machines.controllerName(input.siteId, input.fleetId);
-const targetOf = (input: PrinterTwinInput) => Machines.targetOf({ siteId: input.siteId, fleetId: input.fleetId, machineId: input.machineId, role: ROLE.PRINTERS });
+const targetOf = (input: PrinterTwinInput) => Machines.targetOf({ siteId: input.siteId, fleetId: input.fleetId, machineId: input.machineId, role: ROLE.PRINTER });
 
 /** The print file's name on the printer's card: one per order attempt. */
 const cardName = (job: PrintJob) => `${job.orderId}-${job.attempt}.gcode.3mf`;
@@ -128,7 +128,7 @@ const cardName = (job: PrintJob) => `${job.orderId}-${job.attempt}.gcode.3mf`;
 /** The print job the gateway sends as `print.project_file`, naming the file on the printer's card. */
 function printJobRow(key: string, input: PrinterTwinInput, twin: PrinterTwinState, job: PrintJob & { file: { url: string } }): printJobActivities.PrintJobRow {
   return {
-    role: ROLE.PRINTERS,
+    role: ROLE.PRINTER,
     type: Machines.ROW_TYPE.HANDOFF,
     subtype: PRINTER_STATE.PRINTING,
     description: `Printer ${input.serialNumber} prints order ${job.orderId}.`,
@@ -136,7 +136,7 @@ function printJobRow(key: string, input: PrinterTwinInput, twin: PrinterTwinStat
     metadata: {
       ...facetsOf(input),
       orderId: job.orderId,
-      units: [{ unitId: job.orderId, carrierId: twin.plateSerial }],
+      units: [{ unitId: job.orderId, carrierId: twin.carrierId }],
       jobId: key,
       senderJobId: null,
       orderRef: job.orderId,
@@ -193,7 +193,7 @@ async function awaitPrint(key: string, input: PrinterTwinInput, twin: PrinterTwi
   const wake = await conditional<WatchWake>(key, {
     ...row,
     subtype: PRINTER_STATE.PRINTING,
-    metadata: { ...row.metadata, ...facetsOf(input), orderId: job.orderId, plateSerial: twin.plateSerial, file: job.file?.name },
+    metadata: { ...row.metadata, ...facetsOf(input), orderId: job.orderId, carrierId: twin.carrierId, file: job.file?.name },
     signalKey: key,
     accumulate: {},
     timeout: input.printTimeout,
@@ -220,7 +220,7 @@ async function command(key: string, input: PrinterTwinInput, op: string, args: R
 /**
  * A finished print waits on its plate for the gantry, which leaves a blank plate behind.
  * The harvest ends the order's printing need, so the order moves on with its plate off the printer.
- * Cancelled with an order aboard, the order goes to reviewing and the printer to servicing.
+ * Cancelled with an order aboard, the order goes to the reviewer and the printer to servicing.
  */
 async function awaitHarvest(key: string, input: PrinterTwinInput, twin: PrinterTwinState): Promise<PrinterWake> {
   const completedAt = await stamp();
@@ -235,7 +235,7 @@ async function awaitHarvest(key: string, input: PrinterTwinInput, twin: PrinterT
     metadata: {
       ...facetsOf(input),
       ...(twin.orderId ? { orderId: twin.orderId } : {}),
-      plateSerial: twin.plateSerial,
+      carrierId: twin.carrierId,
       completedAt,
       reload: true,
       kind: STOP_KIND.HARVEST,
@@ -253,11 +253,11 @@ async function awaitHarvest(key: string, input: PrinterTwinInput, twin: PrinterT
   if (!harvested || harvested.outcome !== OUTCOME.DONE) return { kind: 'again' };
   if (twin.job) {
     await resolveNeedAs(fleetAccount(input), twin.job.needId, {
-      outcome: OUTCOME.DONE, plateSerial: twin.plateSerial, serialNumber: input.serialNumber,
+      outcome: OUTCOME.DONE, carrierId: twin.carrierId, serialNumber: input.serialNumber,
     });
     if (twin.job.file) await clearFromPrinter(input.machineId, twin.job.file.name);
   }
-  return { kind: 'plated', plateSerial: harvested.plateSerial ?? null };
+  return { kind: 'plated', carrierId: harvested.carrierId ?? null };
 }
 
 /**
@@ -268,7 +268,7 @@ async function awaitHarvest(key: string, input: PrinterTwinInput, twin: PrinterT
  */
 async function awaitService(key: string, input: PrinterTwinInput, twin: PrinterTwinState): Promise<PrinterWake> {
   const paused = twin.job?.paused ? twin.job : null;
-  const serviced = await conditional<{ plateSerial?: string; note?: string; print?: PrintAboard }>(key, {
+  const serviced = await conditional<{ carrierId?: string; note?: string; print?: PrintAboard }>(key, {
     role: ROLE.PRINT_SERVICING,
     type: ROW_TYPE.SERVICE,
     subtype: PRINTER_STATE.SERVICING,
@@ -279,7 +279,7 @@ async function awaitService(key: string, input: PrinterTwinInput, twin: PrinterT
       ...(twin.orderId ? { orderId: twin.orderId } : {}),
       ...(twin.code ? { code: twin.code } : {}),
       ...(paused ? { printAboard: true, file: paused.file?.name } : {}),
-      plateSerial: twin.plateSerial,
+      carrierId: twin.carrierId,
       machineState: PRINTER_STATE.SERVICING,
     },
     signalKey: key,
@@ -294,7 +294,7 @@ async function awaitService(key: string, input: PrinterTwinInput, twin: PrinterT
     await command(`${key}-stop`, input, Machines.OP.CANCEL, { jobId: paused.jobId });
     await failPrint(input, paused, twin.code ?? 'print-lost');
   }
-  return { kind: 'serviced', plateSerial: serviced.plateSerial?.trim() || null };
+  return { kind: 'serviced', carrierId: serviced.carrierId?.trim() || null };
 }
 
 const WAITS: Record<PrinterState, (key: string, input: PrinterTwinInput, twin: PrinterTwinState) => Promise<PrinterWake>> = {
@@ -315,7 +315,7 @@ export async function printerTwin(input: PrinterTwinInput): Promise<{ machineId:
   const id = twinWorkflowId(input.machineId, generation);
   let twin: PrinterTwinState = {
     state: input.state ?? PRINTER_STATE.PLATING,
-    plateSerial: input.plateSerial ?? null,
+    carrierId: input.carrierId ?? null,
     job: input.job ?? null,
     orderId: input.orderId ?? null,
     code: input.code ?? null,
@@ -331,4 +331,4 @@ export async function printerTwin(input: PrinterTwinInput): Promise<{ machineId:
   return { machineId: input.machineId, stopped: false };
 }
 
-export const printerTwinWorkflow = registerTwin(printerTwin, WORKFLOW.PRINTER_TWIN, ['state', 'plateSerial', 'job', 'orderId', 'code']);
+export const printerTwinWorkflow = registerTwin(printerTwin, WORKFLOW.PRINTER_TWIN, ['state', 'carrierId', 'job', 'orderId', 'code']);

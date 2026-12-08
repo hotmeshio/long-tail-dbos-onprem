@@ -19,12 +19,12 @@ const printer = (n: number, overrides: Partial<BrokerRow> = {}): BrokerRow => ({
   id: `offer-${n}`,
   signal_key: `twin-p1s-0${n}`,
   created_at: `2026-01-01T00:00:0${n}Z`,
-  metadata: { siteId: 'site-1', fleetId: 'printers', serialNumber: `PRN-00${n}`, ...FITS },
+  metadata: { siteId: 'site-1', fleetId: 'printer', serialNumber: `PRN-00${n}`, ...FITS },
   ...overrides,
 });
 
 const floor = (needs: BrokerRow[], printers: BrokerRow[], bound?: boolean | ((needId: string) => boolean)) =>
-  fakeBrokerContext({ [ROLE.PRINTING]: page(needs), [ROLE.PRINTERS]: page(printers) }, bound);
+  fakeBrokerContext({ [ROLE.PRINTING]: page(needs), [ROLE.PRINTER]: page(printers) }, bound);
 
 describe('matchPrinting', () => {
   it('reads the open print needs and the idle printers', async () => {
@@ -32,7 +32,7 @@ describe('matchPrinting', () => {
     await matchPrinting(ctx);
     expect(escalations.listAvailable).toHaveBeenCalledWith({ role: ROLE.PRINTING, type: ROW_TYPE.NEED, limit: PAGE });
     expect(escalations.searchByFacets).toHaveBeenCalledWith({
-      role: ROLE.PRINTERS, status: ESCALATION_STATUS.PENDING, subtypes: [PRINTER_STATE.IDLING], limit: PAGE,
+      role: ROLE.PRINTER, status: ESCALATION_STATUS.PENDING, subtypes: [PRINTER_STATE.IDLING], limit: PAGE,
     });
   });
 
@@ -46,7 +46,7 @@ describe('matchPrinting', () => {
         signalKey: 'twin-p1s-01',
         payload: { needId: 'need-1', orderId: 'A-1', gcodeUrl: 'http://assets.invalid/1.3mf', sha256: 'sha-1', attempt: 1 },
       },
-      assignee: 'line-controller-site-1-printers',
+      assignee: 'line-controller-site-1-printer',
     });
     expect(pass).toEqual({ again: false, counts: { waiting: 2, idle: 2, matched: 2 } });
   });
@@ -89,9 +89,9 @@ describe('matchPrinting', () => {
   });
 
   it('throws when a read fails', async () => {
-    const needs = fakeBrokerContext({ [ROLE.PRINTING]: refusedRead(), [ROLE.PRINTERS]: page([printer(1)]) });
+    const needs = fakeBrokerContext({ [ROLE.PRINTING]: refusedRead(), [ROLE.PRINTER]: page([printer(1)]) });
     await expect(matchPrinting(needs.ctx)).rejects.toThrow('read escalations: forbidden');
-    const offers = fakeBrokerContext({ [ROLE.PRINTING]: page([need(1)]), [ROLE.PRINTERS]: { status: 500 } });
+    const offers = fakeBrokerContext({ [ROLE.PRINTING]: page([need(1)]), [ROLE.PRINTER]: { status: 500 } });
     await expect(matchPrinting(offers.ctx)).rejects.toThrow('read escalations: 500');
     expect(offers.escalations.bind).not.toHaveBeenCalled();
   });

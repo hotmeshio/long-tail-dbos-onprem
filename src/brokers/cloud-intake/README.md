@@ -1,6 +1,6 @@
 # Cloud intake
 
-The site takes its orders from a cloud Long Tail ([long-tail-temporal-cloud](https://github.com/hotmeshio/long-tail-temporal-cloud)). The cloud advertises each approved order as an escalation in its `production` queue. This broker reaches out every 15 seconds over HTTPS, claims the orders, and starts a run for each on the factory LAN. The site makes every connection, outbound from the factory network.
+The site takes its orders from a cloud Long Tail ([long-tail-temporal-cloud](https://github.com/hotmeshio/long-tail-temporal-cloud)). The cloud advertises each approved order as an escalation in its `manufacturing` queue. This broker reaches out every 15 seconds over HTTPS, claims the orders, and starts a run for each on the factory LAN. The site makes every connection, outbound from the factory network.
 
 | Module | Does |
 |---|---|
@@ -17,7 +17,7 @@ sequenceDiagram
   participant S as Site (intake broker)
   participant C as Cloud Long Tail
   participant D as DBOS
-  S->>C: POST /api/escalations/claim-by-facets (role production, as site-1)
+  S->>C: POST /api/escalations/claim-by-facets (role manufacturing, as site-1)
   C-->>S: the rows this pass claimed
   S->>C: list the rows site-1 holds
   loop each held row with no run yet
@@ -32,8 +32,8 @@ The second half reads the site's own claims, so an order claimed just before a c
 
 ## The way back
 
-The order's last step, [`workflows/order/report.ts`](../../workflows/order/report.ts), resolves the cloud's escalation by its signal key `production-<orderId>` with a `ProductionOutcome`. While the cloud is out of reach it retries with capped backoff for as long as it takes. If the cloud stopped waiting, a `shift-lead` escalation on the site records that the order closed without a report.
+The order's last step, [`workflows/order/report.ts`](../../workflows/order/report.ts), resolves the cloud's escalation by its signal key `manufacturing-<orderId>` with a `ManufacturingOutcome`. While the cloud is out of reach it retries with capped backoff for as long as it takes. If the cloud stopped waiting, a `shift-lead` escalation on the site records that the order closed without a report.
 
-The client for the cloud's HTTP API is [`lib/cloud-client/`](../../lib/cloud-client/). The story orders (`npm run seed:story`, [`services/story.ts`](../../services/story.ts)) fill the same `ProductionRuns` contract through the DBOS client: they stage their files where a claimed order keeps them and enqueue `makeGlasses` with the workflow id `story-<orderId>`, with the cloud out of the picture.
+The client for the cloud's HTTP API is [`lib/cloud-client/`](../../lib/cloud-client/). The story orders (`npm run seed:story`, [`services/story.ts`](../../services/story.ts)) fill the same `ManufacturingRuns` contract through the DBOS client: they stage their files where a claimed order keeps them and enqueue `makeGlasses` with the workflow id `story-<orderId>`, with the cloud out of the picture.
 
 Read more: [The queue is the network edge](https://hotmesh.io/blog/the-queue-is-the-network-edge).

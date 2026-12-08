@@ -60,6 +60,8 @@ export interface AppConfig {
   assets: { workDir: string; port: number; baseUrl: string };
   /** The site every machine and fleet is declared under. */
   siteId: string;
+  /** The line spec: the site's time zone, and the share its machines read job files from. */
+  line: { timezone: string; share: { host: string; name: string } };
   /** The floor whose machines the site provisions at start. Unset, machines are provisioned on request. */
   floor?: FloorName;
   /** What a print asks of a printer, and how long a print may take. */
@@ -116,7 +118,7 @@ export function loadConfig(env: Env = process.env): AppConfig {
       },
     },
     intake: {
-      role: envStr(env, 'INTAKE_ROLE', CLOUD_ROLE.PRODUCTION),
+      role: envStr(env, 'INTAKE_ROLE', CLOUD_ROLE.MANUFACTURING),
       claimMinutes: envPositive(env, 'INTAKE_CLAIM_MINUTES', 10_080),
       batch: envPositive(env, 'INTAKE_BATCH', 5),
     },
@@ -126,6 +128,10 @@ export function loadConfig(env: Env = process.env): AppConfig {
       baseUrl: envStr(env, 'ASSET_BASE_URL', `http://localhost:${assetPort}`).replace(/\/+$/, ''),
     },
     siteId: envStr(env, 'SITE_ID', 'site-1'),
+    line: {
+      timezone: envStr(env, 'SITE_TIMEZONE', 'America/Chicago'),
+      share: { host: envStr(env, 'SHARE_HOST', 'site-1'), name: envStr(env, 'SHARE_NAME', 'manufacturing') },
+    },
     floor: envFloor(env),
     print: {
       model: envStr(env, 'PRINT_MODEL', 'P1S'),

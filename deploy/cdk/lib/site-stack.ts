@@ -27,6 +27,10 @@ const MOCK_FLOOR = {
   PRINTER_HOSTS: '*:127.0.0.1',
   PRINTER_FTPS_PORTS: 'p1s-01:9901,p1s-02:9902,p1s-03:9903',
   PRINTER_CODES: '*:mock-printer',
+  /** The stations read job files from the share in site-services on the same machine; the login is the mock\'s. */
+  SHARE_HOSTS: '*:127.0.0.1',
+  SHARE_USER: 'line',
+  SHARE_PASSWORD: 'mock-share',
 } as const;
 
 export interface SiteStackProps extends cdk.StackProps {
@@ -115,6 +119,8 @@ export class SiteStack extends cdk.Stack {
         ASSET_BASE_URL: config.assetBaseUrl,
         MACHINE_TRANSPORT: 'mqtt',
         MACHINE_MQTT_URL: config.mqttUrl,
+        // The line spec confirms each event with its own receipt as soon as the site has saved it.
+        MACHINE_RECEIPT_DELAY_MS: '0',
         ...(config.oauthIssuer ? { LT_OAUTH_ISSUER: config.oauthIssuer } : {}),
         ...(config.mockFloor
           ? { SITE_FLOOR: MOCK_FLOOR.FLOOR, BAMBU_HOSTS: MOCK_FLOOR.PRINTER_HOSTS, BAMBU_FTPS_PORTS: MOCK_FLOOR.PRINTER_FTPS_PORTS, BAMBU_ACCESS_CODES: MOCK_FLOOR.PRINTER_CODES }
@@ -150,6 +156,9 @@ export class SiteStack extends cdk.Stack {
           STATION_SECONDS: MOCK_FLOOR.STATION_SECONDS,
           BAMBU_FTPS_PORTS: MOCK_FLOOR.PRINTER_FTPS_PORTS,
           BAMBU_ACCESS_CODES: MOCK_FLOOR.PRINTER_CODES,
+          SHARE_HOSTS: MOCK_FLOOR.SHARE_HOSTS,
+          SHARE_USER: MOCK_FLOOR.SHARE_USER,
+          SHARE_PASSWORD: MOCK_FLOOR.SHARE_PASSWORD,
         },
         logging: logTo(MOCK_FLOOR.NAME),
         enableRestartPolicy: true,

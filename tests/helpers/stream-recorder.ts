@@ -1,6 +1,7 @@
 import { Machines } from '@hotmeshio/long-tail';
 
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+const LOCAL_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?[+-]\d{2}:\d{2}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 const OBSERVER = 'stream-recorder';
@@ -23,6 +24,7 @@ function steady(value: unknown): unknown {
   }
   if (typeof value !== 'string') return value;
   if (TIME.test(value)) return '<time>';
+  if (LOCAL_TIME.test(value)) return '<local time>';
   if (UUID.test(value)) return '<uuid>';
   if (SHA256.test(value)) return '<sha256>';
   return value;
@@ -31,13 +33,13 @@ function steady(value: unknown): unknown {
 /** Record every message of one fleet, in order, with run-to-run values replaced. */
 export function recordStream(broker: Broker, topicRoot: string, siteId: string, fleetId: string) {
   const messages: StreamMessage[] = [];
-  const toMachine = [`/${Machines.CHANNEL.CMD}`, '/request'];
+  const toMachine = [`/${Machines.CHANNEL.CMD}`, '/request', '/commands'];
   broker.connect(OBSERVER);
-  broker.subscribe(OBSERVER, Machines.lineFilter(topicRoot, siteId, fleetId), (msg: { topic: string; payload: string; retain?: boolean }) => {
+  broker.subscribe(OBSERVER, Machines.lineFilter(topicRoot, siteId, fleetId), (msg: { topic: string; payload: string; retained?: boolean }) => {
     messages.push({
       direction: toMachine.some((end) => msg.topic.endsWith(end)) ? 'to machine' : 'from machine',
       topic: msg.topic,
-      ...(msg.retain ? { retained: true as const } : {}),
+      ...(msg.retained ? { retained: true as const } : {}),
       payload: steady(JSON.parse(msg.payload)),
     });
   });

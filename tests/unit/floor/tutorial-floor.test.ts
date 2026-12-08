@@ -4,8 +4,8 @@ import { FLEET_RECEIVERS, tutorialFloor } from '../../../src/floor/tutorial-floo
 import { FLEET, PROCESS, ROLE } from '../../../src/modules/constants';
 
 const inFleet = (fleetId: string) => tutorialFloor.filter((entry) => entry.fleetId === fleetId).map((entry) => entry.machine);
-const printers = inFleet(FLEET.PRINTERS);
-const stations = inFleet(FLEET.STATIONS);
+const printers = inFleet(FLEET.PRINTER);
+const stations = inFleet(FLEET.STATION);
 
 describe('tutorialFloor', () => {
   it('runs three printers, one gantry and three stations', () => {
@@ -20,14 +20,20 @@ describe('tutorialFloor', () => {
   });
 
   it('puts each machine in the role of its fleet', () => {
-    expect(printers.map((machine) => machine.role)).toEqual([ROLE.PRINTERS, ROLE.PRINTERS, ROLE.PRINTERS]);
+    expect(printers.map((machine) => machine.role)).toEqual([ROLE.PRINTER, ROLE.PRINTER, ROLE.PRINTER]);
     expect(inFleet(FLEET.GANTRY).map((machine) => machine.role)).toEqual([ROLE.GANTRY]);
-    expect(stations.map((machine) => machine.role)).toEqual([ROLE.STATIONS, ROLE.STATIONS, ROLE.STATIONS]);
+    expect(stations.map((machine) => machine.role)).toEqual([ROLE.STATION, ROLE.STATION, ROLE.STATION]);
   });
 
   it('sets the printers in a row, each at its own position with its own serial', () => {
     expect(printers.map((machine) => machine.address)).toEqual(['PRN-001', 'PRN-002', 'PRN-003']);
     expect(printers.map((machine) => machine.attributes?.position)).toEqual([1, 2, 3]);
+  });
+
+  it('names each station on the wire by its own UUID', () => {
+    expect(stations.map((machine) => machine.address)).toEqual([
+      'c709ebb8-f0d3-4313-a781-b455b29d5db0', '448d15be-e04b-4cdc-9900-043b21b634b3', 'f7a17f67-15f4-422f-a12e-ee91119604d3',
+    ]);
   });
 
   it('declares what each printer can print', () => {
@@ -46,9 +52,9 @@ describe('tutorialFloor', () => {
 
   it('gives each station one process and one recipe', () => {
     expect(stations.map((machine) => [machine.process, machine.recipes])).toEqual([
-      [PROCESS.EDGING, { 'RCP-EDGE-A': ['1'] }],
-      [PROCESS.MOUNTING, { 'RCP-MOUNT-A': ['1'] }],
-      [PROCESS.INSPECTING, { 'RCP-INSPECT-A': ['1'] }],
+      [PROCESS.EDGING, { 'REC-EDGE-STD': ['1'] }],
+      [PROCESS.MOUNTING, { 'REC-MOUNT-STD': ['1'] }],
+      [PROCESS.INSPECTING, { 'REC-INSPECT-STD': ['1'] }],
     ]);
   });
 
@@ -63,9 +69,9 @@ describe('tutorialFloor', () => {
 describe('FLEET_RECEIVERS', () => {
   it('names the queues each fleet takes work from', () => {
     expect(FLEET_RECEIVERS).toEqual({
-      [FLEET.PRINTERS]: [ROLE.PRINTING],
+      [FLEET.PRINTER]: [ROLE.PRINTING],
       [FLEET.GANTRY]: [ROLE.HARVESTING, ROLE.PLATING],
-      [FLEET.STATIONS]: [ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING],
+      [FLEET.STATION]: [ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING],
     });
   });
 

@@ -2,7 +2,7 @@ import { ApiRequestError } from '../../lib/api-request';
 import { getCloud } from '../../lib/cloud-client';
 import { log } from '../../lib/logger';
 import { ESCALATION_STATUS, LOG_EVENTS, REPORT_STATE, type ReportState } from '../../modules/constants';
-import type { ProductionOutcome } from '../../types/production';
+import type { ManufacturingOutcome } from '../../types/manufacturing';
 
 export interface ReportResult {
   state: ReportState;
@@ -39,7 +39,7 @@ async function readSettled(escalationId: string): Promise<ReportResult> {
  * waiting), refused, or unreachable (try again later). A report the cloud
  * already holds from this site counts as resolved.
  */
-export async function reportOutcome(escalationId: string, signalKey: string, outcome: ProductionOutcome): Promise<ReportResult> {
+export async function reportOutcome(escalationId: string, signalKey: string, outcome: ManufacturingOutcome): Promise<ReportResult> {
   try {
     await getCloud().resolve(signalKey, outcome);
     return settle(escalationId, { state: REPORT_STATE.RESOLVED });

@@ -2,11 +2,11 @@
 
 export const ROLE = {
   /** The printers' own role: their twins' watches and the jobs sent to them. */
-  PRINTERS: 'printers',
+  PRINTER: 'printer',
   /** The gantry's own role: its twin's watch and the moves asked of it. */
   GANTRY: 'gantry',
   /** The stations' own role: their twins' watches, their requests and notices. */
-  STATIONS: 'stations',
+  STATION: 'station',
   /** Orders that need a frame printed. The printing broker binds each to an idle printer. */
   PRINTING: 'printing',
   /** Orders whose plate needs its lenses edged. */
@@ -16,7 +16,7 @@ export const ROLE = {
   /** Orders whose plate needs inspecting. */
   INSPECTING: 'inspecting',
   /** Orders a person decides the next step for. */
-  REVIEWING: 'reviewing',
+  REVIEWER: 'reviewer',
   /** Printers that need a blank plate. */
   PLATING: 'plating',
   /** Printers whose printed plate needs lifting off. */
@@ -26,7 +26,7 @@ export const ROLE = {
   /** The gantry, when a person services it. */
   GANTRY_SERVICING: 'gantry-servicing',
   /** One boxed order waiting to be scanned into a bin. */
-  PACKAGE: 'package',
+  PACKAGING: 'packaging',
   /** One open bin per destination. */
   BIN: 'bin',
   /** People who decide an order the cloud stopped waiting for, and who ship a bin early. */
@@ -34,7 +34,7 @@ export const ROLE = {
 } as const;
 
 /** The cloud queue this site claims its orders from. */
-export const CLOUD_ROLE = { PRODUCTION: 'production' } as const;
+export const CLOUD_ROLE = { MANUFACTURING: 'manufacturing' } as const;
 
 export const ROLE_TYPE = { SUPERADMIN: 'superadmin', MEMBER: 'member' } as const;
 export const ROLE_SCOPE = { ALL: 'all', NONE: 'none' } as const;
@@ -49,7 +49,7 @@ export const ESCALATION_SUBTYPE = {
   UNLOAD: 'unload',
   EXIT: 'exit',
   BIN: 'bin',
-  PACKAGE: 'package',
+  PACKAGING: 'packaging',
 } as const;
 
 export const ESCALATION_STATUS = {
@@ -126,7 +126,7 @@ export const STATION_STATE = {
   OFFLINE: 'offline',
 } as const;
 export type StationState = typeof STATION_STATE[keyof typeof STATION_STATE];
-export const TASK_QUEUE = 'production';
+export const TASK_QUEUE = 'manufacturing';
 
 /** How one attempt to report an outcome to the cloud ended. */
 export const REPORT_STATE = {
@@ -181,8 +181,10 @@ export const binWaitKey = (binKey: string) => `bin-${binKey}`;
 export const binWorkflowId = (binKey: string, generation: number) => `rollup-${binKey}-g${generation}`;
 /** The run a story order is started under: its own id, so starting it twice starts it once. */
 export const storyRunId = (orderId: string) => `story-${orderId}`;
-/** The signal key the cloud gives the production wait of one order. */
-export const productionKey = (orderId: string) => `production-${orderId}`;
+/** The signal key the cloud gives the manufacturing wait of one order. */
+export const manufacturingKey = (orderId: string) => `manufacturing-${orderId}`;
+/** The job id a station reports one need's work under. */
+export const processJobId = (needKey: string) => `pj-${needKey}`;
 export const reportClosedKey = (escalationId: string) => `report-closed-${escalationId}`;
 
 export const LOG_EVENTS = {
@@ -241,7 +243,7 @@ export type LogEvent = typeof LOG_EVENTS[keyof typeof LOG_EVENTS];
 /** Why a failed twin was left down. */
 export const TWIN_RESTART_SKIP = { FAILED_AGAIN: 'failed-again', STILL_RUNNING: 'still-running' } as const;
 
-export const FLEET = { PRINTERS: 'printers', GANTRY: 'gantry', STATIONS: 'stations' } as const;
+export const FLEET = { PRINTER: 'printer', GANTRY: 'gantry', STATION: 'line-01' } as const;
 /** Roles the platform declares for itself. */
 export const PLATFORM_ROLES = ['admin', 'superadmin', 'system', 'engineer', 'reviewer'] as const;
 
@@ -269,7 +271,7 @@ export const ORDER_STEP = {
   EDGING: 'edging',
   MOUNTING: 'mounting',
   INSPECTING: 'inspecting',
-  REVIEWING: 'reviewing',
+  REVIEWER: 'reviewer',
   PACK: 'pack',
   SCRAP: 'scrap',
 } as const;
@@ -292,24 +294,6 @@ export const HARVEST_CANCELLED_CODE = 'harvest-cancelled';
 /** How often a running station's watch closes with its report. */
 export const STATION_REPORT_EVERY = '1h';
 
-/** What a station says on its report channel, and the commands it takes. */
-export const STATION_MESSAGE = {
-  ENTRY_CALL: 'product_entry_call',
-  ENTRY_SCAN: 'product_entry_scan',
-  JOB_CREATE: 'process_job_create',
-  JOB_CREATE_ACK: 'process_job_create_ack',
-  PROCESS_START: 'process_start',
-  PROCESS_END: 'process_end',
-  PRODUCT_EXIT: 'product_exit',
-  EVENT_RECEIPT: 'event_receipt',
-} as const;
-/** Where the site confirms the station reports it is done with. */
-export const STATION_RECEIPT_CHANNEL = `cmd/${STATION_MESSAGE.EVENT_RECEIPT}`;
-export const STATION_STATUS = { READ: 'READ', ACCEPTED: 'ACCEPTED', REJECTED: 'REJECTED', COMPLETED: 'COMPLETED', PASS: 'PASS', FAIL: 'FAIL' } as const;
-/** Why a plate left a station: passed on down the line, or taken off by hand. */
-export const DEPARTURE_REASON = { NORMAL_TRANSFER: 'NORMAL_TRANSFER', MANUAL_REMOVAL: 'MANUAL_REMOVAL' } as const;
-/** Why the site turns a scanned plate away. */
-export const NO_OPEN_NEED = 'no-open-need';
 export const ALARM_LEVEL = { PAUSED: 'warning', FATAL: 'critical' } as const;
 
 export const BROKER = { PRINTING: 'printing', GANTRY: 'gantry', INTAKE: 'intake' } as const;

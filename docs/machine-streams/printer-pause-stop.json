@@ -1,12 +1,12 @@
 [
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/printers/PRN-001/bridge",
+    "topic": "line/v1/site-1/printer/PRN-001/bridge",
     "payload": 1
   },
   {
     "direction": "to machine",
-    "topic": "line/v1/site-1/printers/PRN-001/request",
+    "topic": "line/v1/site-1/printer/PRN-001/request",
     "payload": {
       "print": {
         "sequence_id": "row-1:dispatch",
@@ -32,7 +32,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/printers/PRN-001/report",
+    "topic": "line/v1/site-1/printer/PRN-001/report",
     "payload": {
       "print": {
         "sequence_id": "row-1:dispatch",
@@ -45,7 +45,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/printers/PRN-001/report",
+    "topic": "line/v1/site-1/printer/PRN-001/report",
     "payload": {
       "print": {
         "subtask_name": "twin-p1s-01-13-printing~A-1042",
@@ -58,7 +58,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/printers/PRN-001/report",
+    "topic": "line/v1/site-1/printer/PRN-001/report",
     "payload": {
       "print": {
         "gcode_state": "RUNNING",
@@ -76,7 +76,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/printers/PRN-001/report",
+    "topic": "line/v1/site-1/printer/PRN-001/report",
     "payload": {
       "print": {
         "stg_cur": 1,
@@ -88,7 +88,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "line/v1/site-1/printers/PRN-001/request",
+    "topic": "line/v1/site-1/printer/PRN-001/request",
     "payload": {
       "print": {
         "sequence_id": "cmd-pause",
@@ -99,7 +99,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/printers/PRN-001/report",
+    "topic": "line/v1/site-1/printer/PRN-001/report",
     "payload": {
       "print": {
         "sequence_id": "cmd-pause",
@@ -112,7 +112,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/printers/PRN-001/report",
+    "topic": "line/v1/site-1/printer/PRN-001/report",
     "payload": {
       "print": {
         "gcode_state": "PAUSE",
@@ -124,7 +124,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "line/v1/site-1/printers/PRN-001/request",
+    "topic": "line/v1/site-1/printer/PRN-001/request",
     "payload": {
       "print": {
         "sequence_id": "cmd-resume",
@@ -135,7 +135,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/printers/PRN-001/report",
+    "topic": "line/v1/site-1/printer/PRN-001/report",
     "payload": {
       "print": {
         "sequence_id": "cmd-resume",
@@ -148,7 +148,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/printers/PRN-001/report",
+    "topic": "line/v1/site-1/printer/PRN-001/report",
     "payload": {
       "print": {
         "gcode_state": "RUNNING",
@@ -161,7 +161,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "line/v1/site-1/printers/PRN-001/request",
+    "topic": "line/v1/site-1/printer/PRN-001/request",
     "payload": {
       "print": {
         "sequence_id": "cmd-stop",
@@ -172,7 +172,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/printers/PRN-001/report",
+    "topic": "line/v1/site-1/printer/PRN-001/report",
     "payload": {
       "print": {
         "sequence_id": "cmd-stop",
@@ -185,7 +185,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/printers/PRN-001/report",
+    "topic": "line/v1/site-1/printer/PRN-001/report",
     "payload": {
       "print": {
         "gcode_state": "FAILED",
@@ -199,7 +199,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/printers/PRN-001/bridge",
+    "topic": "line/v1/site-1/printer/PRN-001/bridge",
     "payload": 0
   }
 ]

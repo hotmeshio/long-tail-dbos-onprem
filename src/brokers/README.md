@@ -10,7 +10,7 @@ A broker is a function Long Tail runs when an escalation changes on the queues i
 
 | Folder | Broker | Wakes on | Reads | Policy | Binds |
 |---|---|---|---|---|---|
-| [`printing/`](printing/) | `printing` ([`match-printing.ts`](printing/match-printing.ts)) | `printing`, `printers` | Needs in `printing`; printers `idling` in `printers` | [`pair-prints.ts`](printing/pair-prints.ts): same model and filament; the most urgent order first, a reprint ahead of a first print; the printer idle longest | The order's need to the printer, with the frame file and its hash |
+| [`printing/`](printing/) | `printing` ([`match-printing.ts`](printing/match-printing.ts)) | `printing`, `printer` | Needs in `printing`; printers `idling` in `printer` | [`pair-prints.ts`](printing/pair-prints.ts): same model and filament; the most urgent order first, a reprint ahead of a first print; the printer idle longest | The order's need to the printer, with the frame file and its hash |
 | [`gantry/`](gantry/) | `gantry` ([`sequence-gantry.ts`](gantry/sequence-gantry.ts)) | `harvesting`, `plating`, `gantry` | The gantry `waiting` in `gantry`; needs in `harvesting` and `plating` | [`next-stop.ts`](gantry/next-stop.ts): head for the printer waiting longest, and serve the nearest printer on the way | The printer's need to the gantry, as one stop: lift, set, or both |
 | [`cloud-intake/`](cloud-intake/) | `intake` ([`pull-orders.ts`](cloud-intake/pull-orders.ts)) | Every 15 seconds | The cloud's `production` queue, over HTTPS | One atomic claim per pass | Starts one `makeGlasses` run per claimed order ([README](cloud-intake/README.md)) |
 
@@ -23,8 +23,8 @@ sequenceDiagram
   participant B as printing broker
   participant T as printerTwin
   O->>Q: need in printing (model, filament, frame file)
-  T->>Q: offer in printers (idling)
-  Q-->>B: a row changed on printing or printers
+  T->>Q: offer in printer (idling)
+  Q-->>B: a row changed on printing or printer
   B->>Q: read needs and idle printers
   B->>B: pairPrints(needs, printers)
   B->>Q: bind(need, offer, fleet account)

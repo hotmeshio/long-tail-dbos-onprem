@@ -4,7 +4,7 @@ import type { FleetCommands } from '../../types/fleet-commands';
 const printer = { type: 'string', title: 'Printer', description: 'The serial number of the printer to stop over.', examples: ['PRN-001'] };
 const position = { type: 'integer', title: 'Position', description: "The printer's place in the row.", examples: [1] };
 
-const plateSerial = { type: 'string', title: 'Plate', description: 'The serial of the plate on the bed.', examples: ['PL-004821'] };
+const carrierId = { type: 'string', title: 'Plate', description: 'The serial of the plate on the bed.', examples: ['PL-004821'] };
 
 /**
  * What the gantry may be sent: the plate moves and a check that it is there.
@@ -23,8 +23,8 @@ export const GANTRY_COMMANDS: FleetCommands = {
     {
       op: GANTRY_OP.UNLOAD_PLATE,
       does: 'Lift a plate off a printer onto the conveyor. The gantry reports the plate picked, then the plate on the conveyor.',
-      args: { printer, position, plateSerial },
-      required: ['printer', 'plateSerial'],
+      args: { printer, position, carrierId },
+      required: ['printer', 'carrierId'],
     },
     {
       op: GANTRY_OP.SWAP_PLATE,
@@ -32,10 +32,10 @@ export const GANTRY_COMMANDS: FleetCommands = {
       args: {
         printer,
         position,
-        plateSerial,
+        carrierId,
         reload: { type: 'boolean', title: 'Reload', description: 'Set a blank plate on the bed after the pickup.', default: true, examples: [true] },
       },
-      required: ['printer', 'plateSerial'],
+      required: ['printer', 'carrierId'],
     },
     {
       op: GANTRY_OP.COMM_CHECK,

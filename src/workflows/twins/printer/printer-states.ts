@@ -20,7 +20,7 @@ export interface PrintJob {
 /** What a printer's twin remembers between states. */
 export interface PrinterTwinState {
   state: PrinterState;
-  plateSerial: string | null;
+  carrierId: string | null;
   /** The order's print, held from the bind until its plate is harvested. */
   job: PrintJob | null;
   /** The order whose print the printer last held. */
@@ -33,7 +33,7 @@ export interface PrinterTwinState {
 export type PrinterWake =
   | { kind: 'stop' }
   | { kind: 'again' }
-  | { kind: 'plated'; plateSerial: string | null }
+  | { kind: 'plated'; carrierId: string | null }
   | { kind: 'offline' }
   | { kind: 'online' }
   | { kind: 'trouble'; code?: string | null }
@@ -41,12 +41,12 @@ export type PrinterWake =
   | { kind: 'printed'; ok: boolean; code?: string | null; job?: PrintJob }
   | { kind: 'paused'; code: string | null; job: PrintJob }
   | { kind: 'resumed' }
-  | { kind: 'serviced'; plateSerial: string | null };
+  | { kind: 'serviced'; carrierId: string | null };
 
-const blank = (plateSerial: string | null): PrinterTwinState =>
-  plateSerial
-    ? { state: PRINTER_STATE.IDLING, plateSerial, job: null, orderId: null, code: null }
-    : { state: PRINTER_STATE.PLATING, plateSerial: null, job: null, orderId: null, code: null };
+const blank = (carrierId: string | null): PrinterTwinState =>
+  carrierId
+    ? { state: PRINTER_STATE.IDLING, carrierId, job: null, orderId: null, code: null }
+    : { state: PRINTER_STATE.PLATING, carrierId: null, job: null, orderId: null, code: null };
 
 /** A printer's next state. Null ends the twin. */
 export function nextPrinterState(twin: PrinterTwinState, wake: PrinterWake): PrinterTwinState | null {
@@ -63,7 +63,7 @@ export function nextPrinterState(twin: PrinterTwinState, wake: PrinterWake): Pri
       return { ...twin, state: PRINTER_STATE.SERVICING, job: null, orderId: twin.job?.orderId ?? twin.orderId, code: wake.code ?? null };
     case 'plated':
     case 'serviced':
-      return blank(wake.plateSerial);
+      return blank(wake.carrierId);
     case 'bound':
       return twin.state === PRINTER_STATE.IDLING ? { ...twin, state: PRINTER_STATE.PRINTING, job: wake.job } : twin;
     case 'printed':

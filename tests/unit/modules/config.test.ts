@@ -52,7 +52,7 @@ describe('loadConfig defaults', () => {
   });
 
   it('defaults intake, assets, the print, the gantry, the bin and the report backoff', () => {
-    expect(config.intake).toEqual({ role: CLOUD_ROLE.PRODUCTION, claimMinutes: 10_080, batch: 5 });
+    expect(config.intake).toEqual({ role: CLOUD_ROLE.MANUFACTURING, claimMinutes: 10_080, batch: 5 });
     expect(config.assets).toEqual({ workDir: './work', port: 3001, baseUrl: 'http://localhost:3001' });
     expect(config.siteId).toBe('site-1');
     expect(config.print).toEqual({ model: 'P1S', filament: 'PLA', timeout: '4h' });

@@ -84,15 +84,15 @@ export class MockGantry extends MockMachine {
     const { printer } = args;
     const picks = op !== GANTRY_OP.LOAD_PLATE;
     const places = op === GANTRY_OP.LOAD_PLATE || (op === GANTRY_OP.SWAP_PLATE && args.reload !== false);
-    if (typeof printer !== 'string' || (picks && typeof args.plateSerial !== 'string')) {
-      return { status: REPLY_STATUS.REFUSED, reason: `${op} needs printer${picks ? ' and plateSerial' : ''}` };
+    if (typeof printer !== 'string' || (picks && typeof args.carrierId !== 'string')) {
+      return { status: REPLY_STATUS.REFUSED, reason: `${op} needs printer${picks ? ' and carrierId' : ''}` };
     }
     if (this.refused < (this.settings.refuses ?? 0)) {
       this.refused += 1;
       log(LOG_EVENTS.GANTRY_MOVE_FAILED, { op, printer, reason: 'refused' });
       return { status: REPLY_STATUS.REFUSED, reason: `${op} at ${printer} refused` };
     }
-    const visit: Visit = { op, printer, picked: picks ? args.plateSerial : null, placed: places ? (this.settings.mintPlate ?? mintPlate)() : null };
+    const visit: Visit = { op, printer, picked: picks ? args.carrierId : null, placed: places ? (this.settings.mintPlate ?? mintPlate)() : null };
     const move = async () => {
       this.work = this.work.then(() => this.move(visit, cmdId)).catch((err) => {
         log(LOG_EVENTS.GANTRY_MOVE_FAILED, { op, printer, reason: err instanceof Error ? err.message : String(err) });
@@ -104,8 +104,8 @@ export class MockGantry extends MockMachine {
 
   private async move(visit: Visit, cmdId: string): Promise<void> {
     const { op, printer, picked, placed } = visit;
-    const plateSerial = picked ?? placed;
-    log(LOG_EVENTS.GANTRY_MOVE_STARTED, { op, printer, plateSerial });
+    const carrierId = picked ?? placed;
+    log(LOG_EVENTS.GANTRY_MOVE_STARTED, { op, printer, carrierId });
     const milestones = [
       ...(picked ? [[GANTRY_EVENT.PLATE_PICKED, picked], [GANTRY_EVENT.PLATE_ON_CONVEYOR, picked]] : []),
       ...(placed ? [[GANTRY_EVENT.BLANK_PLATE_PLACED, placed]] : []),
@@ -121,12 +121,12 @@ export class MockGantry extends MockMachine {
     for (const [index, [event_code, serial]] of milestones.entries()) {
       await sleep(step);
       this.at = printer;
-      await this.publishReport(GANTRY_REPORT, { event_code, event_sequence: index + 1, printer, plateSerial: serial });
+      await this.publishReport(GANTRY_REPORT, { event_code, event_sequence: index + 1, printer, carrierId: serial });
     }
     this.cycles += 1;
     await this.publishSnapshot();
-    await this.answerLater(cmdId, { status: REPLY_STATUS.COMPLETED, reason: `${op} ${plateSerial} at ${printer} done`, ...(placed ? { data: { plateSerial: placed } } : {}) });
-    log(LOG_EVENTS.GANTRY_MOVE_DONE, { op, printer, plateSerial });
+    await this.answerLater(cmdId, { status: REPLY_STATUS.COMPLETED, reason: `${op} ${carrierId} at ${printer} done`, ...(placed ? { data: { carrierId: placed } } : {}) });
+    log(LOG_EVENTS.GANTRY_MOVE_DONE, { op, printer, carrierId });
     if (picked) this.floor.enter(picked);
   }
 

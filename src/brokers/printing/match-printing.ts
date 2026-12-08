@@ -31,7 +31,7 @@ const printerOf = (row: BrokerRow): IdlePrinter => ({
 export async function matchPrinting({ lt, signal }: BrokerContext): Promise<BrokerPass> {
   const [needs, offers] = await Promise.all([
     lt.escalations.listAvailable({ role: ROLE.PRINTING, type: ROW_TYPE.NEED, limit: PAGE }),
-    lt.escalations.searchByFacets({ role: ROLE.PRINTERS, status: ESCALATION_STATUS.PENDING, subtypes: [PRINTER_STATE.IDLING], limit: PAGE }),
+    lt.escalations.searchByFacets({ role: ROLE.PRINTER, status: ESCALATION_STATUS.PENDING, subtypes: [PRINTER_STATE.IDLING], limit: PAGE }),
   ]);
   const waiting = rowsOf(needs).map(needOf);
   const idle = rowsOf(offers).map(printerOf).filter((printer) => printer.signalKey);

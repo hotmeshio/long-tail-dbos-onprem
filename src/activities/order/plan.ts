@@ -1,14 +1,8 @@
 import { loadConfig } from '../../modules/config';
-import { ASSET, WAIT_TIMEOUT } from '../../modules/constants';
+import { ASSET, WAIT_TIMEOUT, type StationProcess } from '../../modules/constants';
 import { assetUrl } from '../../services/asset-server';
-import type { MakeGlassesInput } from '../../types/production';
-
-/** A file a station fetches for the plate it works. */
-export interface JobFile {
-  name: string;
-  url: string;
-  sha256: string;
-}
+import type { MakeGlassesInput } from '../../types/manufacturing';
+import { stationJobs, type StationJob } from './station-job';
 
 /** What a print asks of a printer. */
 export interface PrintPlan {
@@ -29,7 +23,7 @@ export interface PackPlan {
 export interface OrderPlan {
   site: string;
   print: PrintPlan;
-  jobFiles: JobFile[];
+  stations: Record<StationProcess, StationJob>;
   pack: PackPlan;
   report: { baseSeconds: number; capSeconds: number };
 }
@@ -39,11 +33,6 @@ export async function planOrder(input: MakeGlassesInput): Promise<OrderPlan> {
   const config = loadConfig();
   const frame = input.assets.find((asset) => asset.as === ASSET.FRAME);
   if (!frame) throw new Error(`order ${input.orderId} has no "${ASSET.FRAME}" file to print`);
-  const jobFiles = input.assets.map((asset) => ({
-    name: asset.name,
-    url: assetUrl(config.assets.baseUrl, input.escalationId, asset.name),
-    sha256: asset.sha256,
-  }));
   return {
     site: config.siteId,
     print: {
@@ -52,7 +41,7 @@ export async function planOrder(input: MakeGlassesInput): Promise<OrderPlan> {
       printerModel: config.print.model,
       filament: config.print.filament,
     },
-    jobFiles,
+    stations: stationJobs(input, config.line.share),
     pack: {
       binKey: config.bin.key,
       destination: config.bin.destination,

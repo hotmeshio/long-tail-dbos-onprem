@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../../../src/brokers/cloud-intake/stage-files', () => ({ stageAssets: vi.fn() }));
 
 import { LOG_EVENTS } from '../../../../src/modules/constants';
-import type { ProductionRuns } from '../../../../src/brokers/cloud-intake/dbos-runs';
+import type { ManufacturingRuns } from '../../../../src/brokers/cloud-intake/dbos-runs';
 import { runIntakeOnce, type IntakeOptions } from '../../../../src/brokers/cloud-intake/run-intake';
 import { stageAssets } from '../../../../src/brokers/cloud-intake/stage-files';
 import { apiError } from '../../../helpers/api-error-fixture';
@@ -17,7 +17,7 @@ const STAGED = orderData().assets.map((asset) => ({ ...asset, name: 'round-48.gc
 const listed = (id: string, overrides = {}) => cloudRow({ id, escalation_payload: null, ...overrides });
 
 let cloud: FakeCloudClient;
-let runs: { has: ReturnType<typeof vi.fn<ProductionRuns['has']>>; start: ReturnType<typeof vi.fn<ProductionRuns['start']>> };
+let runs: { has: ReturnType<typeof vi.fn<ManufacturingRuns['has']>>; start: ReturnType<typeof vi.fn<ManufacturingRuns['start']>> };
 let logged: ReturnType<typeof spyOnLog>;
 const options = (): IntakeOptions => ({ cloud, runs, role: INTAKE_ROLE, batch: 5, claimMinutes: 60, workDir: '/srv/work', downloadTimeoutMs: 1000 });
 
@@ -97,7 +97,7 @@ describe('runIntakeOnce', () => {
     const pass = await runIntakeOnce(options());
     expect(pass).toEqual({ claimed: 0, started: ['esc-2'], skipped: ['esc-1'] });
     expect(logged.contexts(LOG_EVENTS.INTAKE_ORDER_SKIPPED)).toEqual([
-      { escalationId: 'esc-1', error: 'escalation esc-1 is not a production order: orderId is missing' },
+      { escalationId: 'esc-1', error: 'escalation esc-1 is not a manufacturing order: orderId is missing' },
     ]);
     expect(runs.start).toHaveBeenCalledTimes(1);
   });

@@ -5,7 +5,7 @@ import { GANTRY_EVENT, GANTRY_FAIL, GANTRY_OP, LOG_EVENTS } from '../../../../sr
 import { makeGantryHarness as rig } from '../../../helpers/gantry-harness';
 
 const { CHANNEL, REPLY_STATUS } = Machines;
-const SWAP = { printer: 'p1s-02', plateSerial: 'PL-7' };
+const SWAP = { printer: 'p1s-02', carrierId: 'PL-7' };
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -16,12 +16,12 @@ describe('MockGantry swap-plate', () => {
     await settle();
     expect(replies()).toEqual([
       { cmdId, status: REPLY_STATUS.ACCEPTED, reason: 'swap-plate at p1s-02', preparing: true },
-      { cmdId, status: REPLY_STATUS.COMPLETED, reason: 'swap-plate PL-7 at p1s-02 done', data: { plateSerial: 'PL-NEW' } },
+      { cmdId, status: REPLY_STATUS.COMPLETED, reason: 'swap-plate PL-7 at p1s-02 done', data: { carrierId: 'PL-NEW' } },
     ]);
     expect(milestones()).toEqual([
-      { event_code: GANTRY_EVENT.PLATE_PICKED, event_sequence: 1, printer: 'p1s-02', plateSerial: 'PL-7' },
-      { event_code: GANTRY_EVENT.PLATE_ON_CONVEYOR, event_sequence: 2, printer: 'p1s-02', plateSerial: 'PL-7' },
-      { event_code: GANTRY_EVENT.BLANK_PLATE_PLACED, event_sequence: 3, printer: 'p1s-02', plateSerial: 'PL-NEW' },
+      { event_code: GANTRY_EVENT.PLATE_PICKED, event_sequence: 1, printer: 'p1s-02', carrierId: 'PL-7' },
+      { event_code: GANTRY_EVENT.PLATE_ON_CONVEYOR, event_sequence: 2, printer: 'p1s-02', carrierId: 'PL-7' },
+      { event_code: GANTRY_EVENT.BLANK_PLATE_PLACED, event_sequence: 3, printer: 'p1s-02', carrierId: 'PL-NEW' },
     ]);
     expect(entered).toEqual(['PL-7']);
   });
@@ -30,7 +30,7 @@ describe('MockGantry swap-plate', () => {
     const { heard, send, settle, replies } = await rig();
     send(GANTRY_OP.SWAP_PLATE, { ...SWAP, reload: true });
     await settle();
-    expect(replies()[1].data).toEqual({ plateSerial: 'PL-NEW' });
+    expect(replies()[1].data).toEqual({ carrierId: 'PL-NEW' });
     expect(heard.filter((h) => h.channel === CHANNEL.SNAPSHOT).at(-1)?.body).toMatchObject({ cycles: 1 });
   });
 
@@ -47,7 +47,7 @@ describe('MockGantry swap-plate', () => {
     const { send, settle, replies } = await rig();
     send(GANTRY_OP.SWAP_PLATE, { printer: 'p1s-02' });
     await settle();
-    expect(replies()).toEqual([expect.objectContaining({ status: REPLY_STATUS.REFUSED, reason: 'swap-plate needs printer and plateSerial' })]);
+    expect(replies()).toEqual([expect.objectContaining({ status: REPLY_STATUS.REFUSED, reason: 'swap-plate needs printer and carrierId' })]);
   });
 });
 
@@ -75,7 +75,7 @@ describe('MockGantry with no part on the bed', () => {
     const { send, settle, replies } = await rig({ emptyBeds: 1 });
     send(GANTRY_OP.LOAD_PLATE, { printer: 'p1s-01' });
     await settle();
-    expect(replies().at(-1)).toMatchObject({ status: REPLY_STATUS.COMPLETED, data: { plateSerial: 'PL-NEW' } });
+    expect(replies().at(-1)).toMatchObject({ status: REPLY_STATUS.COMPLETED, data: { carrierId: 'PL-NEW' } });
   });
 });
 

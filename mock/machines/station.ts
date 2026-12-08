@@ -1,81 +1,179 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { Machines, type FleetDef, type MachineDef, type MachineLink } from '@hotmeshio/long-tail';
 
+import {
+  ACK_RESULT, COMMUNICATION, DEPARTURE, EXECUTION_STATUS, HEARTBEAT_SECONDS, MESSAGE, PLC_CONNECTION, PROCESSING_MODE,
+  PROCESS_OUTCOME, PRODUCT_STATE, REASON_CODE, SCAN_STATUS, SEVERITY, SPEC_CHANNEL, STATUS_REASON, specTopic, stationMessage,
+  type JobBody, type StationScope,
+} from '../../src/fleets/station/spec';
 import { log } from '../../src/lib/logger';
-import { ALARM_LEVEL, DEPARTURE_REASON, LOG_EVENTS, STATION_MESSAGE, STATION_STATUS } from '../../src/modules/constants';
+import { LOG_EVENTS } from '../../src/modules/constants';
 import type { Floor } from '../floor';
-import { MockMachine, sleep, type MachineSettings, type Reply } from './machine';
+import { sleep } from './machine';
+import type { ReadFile } from './share';
 
-const { LEVEL, REPLY_STATUS } = Machines;
+const { QOS } = Machines;
 
-/** The protocol level each station alarm goes out at. */
-export const WIRE_LEVEL = { [ALARM_LEVEL.PAUSED]: LEVEL.WARNING, [ALARM_LEVEL.FATAL]: LEVEL.CRITICAL } as const;
-export const STATION_ALARM = { PAUSED: 'station-paused', FAULT: 'station-fault' } as const;
+export const STATION_ALARM = { PAUSED: 'STATION-PAUSED', FAULT: 'STATION-FAULT' } as const;
+const ALARM_CATALOG_VERSION = '1';
+const DEFECT_CATALOG_VERSION = '1';
+/** How long a passed carrier takes to leave the station after its end. */
+const EXIT_MS = 1000;
 
-export interface StationSettings extends MachineSettings {
+export interface StationSettings {
+  topicRoot: string;
+  timezone: string;
+  cycleMs: number;
+  /** connection_status on a timer; tests turn it off. */
+  heartbeats: boolean;
+  /** Reads a job's files from the site's share. */
+  readFile: ReadFile;
+  /** Orders the station fails once. */
+  failOrders?: string[];
   /** Orders the station pauses on once, then finishes. */
   pauseOrders?: string[];
   /** Orders the station faults on once, mid-job. */
   faultOrders?: string[];
-  /** Plates the station works at once; one when unset. */
+  /** Carriers the station works at once; one when unset. */
   capacity?: number;
 }
 
-interface Visit { ref: string; carrierId: string }
+interface Job extends JobBody { message_id: string }
+interface Measure { name: string; unit: string; setpoint: number; tolerance: number; drift: number }
+interface EventOptions { respondingTo?: string; recipeId?: string | null; payload?: Record<string, unknown> }
+
+/** The defect each station reports when it fails a carrier. */
+const DEFECT: Record<string, number> = { edging: 101, mounting: 201, inspecting: 301 };
+/** The value each station measures as it works. */
+const MEASURE: Record<string, Measure> = {
+  edging: { name: 'edge_diameter_mm', unit: 'mm', setpoint: 52, tolerance: 0.2, drift: 0.1 },
+  mounting: { name: 'mount_torque_ncm', unit: 'Ncm', setpoint: 12, tolerance: 0.5, drift: 0.2 },
+  inspecting: { name: 'power_error_d', unit: 'D', setpoint: 0, tolerance: 0.12, drift: 0.06 },
+};
+
+const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex');
+
+/** What the station measured on the carrier, as `process_end` reports it in `payload`. */
+export function measured(process: string, failed: boolean): Record<string, unknown> {
+  const m = MEASURE[process];
+  if (!m) return {};
+  const actual = Number((m.setpoint + (failed ? m.tolerance * 2 : m.drift)).toFixed(3));
+  return {
+    [m.name]: {
+      value_type: 'number', actual, unit: m.unit, quality: 'GOOD', setpoint: m.setpoint,
+      tolerance_min: m.setpoint - m.tolerance, tolerance_max: m.setpoint + m.tolerance, in_spec: !failed,
+    },
+  };
+}
 
 /**
- * A conveyor station that asks before it works. It scans each plate that
- * arrives and reports the scan; the answer to that report names the job. An
- * accepted plate is processed and passed on; a rejected one is taken off the
- * conveyor. A plate whose job failed or faulted stays, and is scanned again.
- * A plate the site calls for is set down at the station's entry. The station
- * works up to `capacity` plates at once, each under its own scan.
+ * A station on the conveyor that speaks the line spec. It scans each carrier
+ * that arrives and waits for the job. It reads the job's files from the
+ * site's share and checks each hash, acknowledges, works the carrier, and
+ * reports its start, its end and its exit. A BYPASS job passes the carrier on
+ * untouched. A carrier that failed or was refused is taken off the line for a
+ * person; one lost to a fault leaves the line.
  */
-export class MockStation extends MockMachine {
-  private readonly visits = new Map<string, Visit>();
+export class MockStation {
+  private readonly waiting = new Set<string>();
   private readonly seen = new Set<string>();
+  private readonly jobs = new Set<string>();
   private readonly places: Promise<void>[];
   private readonly load: number[];
+  private readonly scope: StationScope;
+  private connectionId = randomUUID();
+  private work: Promise<void> = Promise.resolve();
+  private beat?: NodeJS.Timeout;
 
-  constructor(def: MachineDef, fleet: FleetDef, link: MachineLink, protected readonly settings: StationSettings, private readonly floor: Floor) {
-    super(def, fleet, link, settings, {
-      online: LOG_EVENTS.STATION_ONLINE,
-      queued: LOG_EVENTS.STATION_JOB_QUEUED,
-      done: LOG_EVENTS.STATION_JOB_DONE,
-      failed: LOG_EVENTS.STATION_JOB_FAILED,
-    });
+  constructor(private readonly def: MachineDef, fleet: FleetDef, private readonly link: MachineLink, private readonly settings: StationSettings, private readonly floor: Floor) {
     const capacity = Math.max(1, settings.capacity ?? 1);
     this.places = Array.from({ length: capacity }, () => Promise.resolve());
     this.load = Array.from({ length: capacity }, () => 0);
-    floor.join(def.process, (carrierId) => this.queue(() => this.scan(carrierId)));
+    this.scope = {
+      siteId: fleet.siteId, lineId: fleet.fleetId, machineId: def.address ?? def.machineId,
+      timezone: settings.timezone, stationId: def.machineId, recipeId: null,
+    };
+    floor.join(def.process, (carrierId) => this.queue(() => this.scan(carrierId)), def.machineId);
   }
 
-  override async idle(): Promise<void> {
-    await super.idle();
+  get machineId(): string {
+    return this.def.machineId;
+  }
+
+  async start(): Promise<void> {
+    // 1. Connect with a Last Will, so a lost link reads as offline
+    this.connectionId = randomUUID();
+    const will = { topic: this.topic(SPEC_CHANNEL.TELEMETRY), payload: JSON.stringify(this.connection(STATUS_REASON.LWT)), retain: true };
+    const clientId = `${this.scope.siteId}-${this.scope.lineId}-${this.scope.machineId}`;
+    await this.link.connect({ clientId, will, onRestored: () => void this.status(STATUS_REASON.BIRTH) });
+
+    // 2. Take the site's commands, then say it is here
+    await this.link.subscribe(this.topic(SPEC_CHANNEL.COMMANDS), (msg) => this.command(msg.payload));
+    await this.status(STATUS_REASON.BIRTH);
+    if (this.settings.heartbeats) this.beat = setInterval(() => void this.status(STATUS_REASON.HEARTBEAT), HEARTBEAT_SECONDS * 1000);
+    log(LOG_EVENTS.STATION_ONLINE, { machineId: this.def.machineId, address: this.scope.machineId });
+  }
+
+  async stop(): Promise<void> {
+    clearInterval(this.beat);
+    if (!this.link.connected) return;
+    await this.status(STATUS_REASON.GRACEFUL_SHUTDOWN);
+    await this.link.disconnect(true);
+  }
+
+  /** Resolves when every carrier scanned so far has been worked. */
+  async idle(): Promise<void> {
+    await this.work;
     await Promise.all(this.places);
   }
 
-  protected async dispatch(): Promise<Reply> {
-    return { status: REPLY_STATUS.REFUSED, reason: `the station asks for its jobs; answer its ${STATION_MESSAGE.ENTRY_SCAN}` };
+  private topic(channel: string): string {
+    return specTopic(this.settings.topicRoot, { siteId: this.scope.siteId, lineId: this.scope.lineId, address: this.scope.machineId }, channel);
   }
 
-  protected command(op: string, args: Record<string, any>, _cmdId: string, respondingTo?: string): Promise<Reply> | null {
-    if (op === STATION_MESSAGE.ENTRY_CALL) return Promise.resolve(this.call(args));
-    if (op !== STATION_MESSAGE.JOB_CREATE) return null;
-    const visit = this.visits.get(respondingTo ?? '') ?? [...this.visits.values()].find((each) => each.carrierId === args.carrier_id);
-    if (!visit) return Promise.resolve({ status: REPLY_STATUS.REFUSED, reason: 'no plate waits for that answer', silent: true });
-    this.visits.delete(visit.ref);
-    const after = async () => this.occupy(() => this.run(visit, args));
-    return Promise.resolve({ status: REPLY_STATUS.ACCEPTED, reason: `job for ${visit.carrierId}`, silent: true, after });
+  private connection(reason: string): Record<string, unknown> {
+    const lwt = reason === STATUS_REASON.LWT;
+    const online = reason === STATUS_REASON.BIRTH || reason === STATUS_REASON.HEARTBEAT;
+    const plc = lwt ? PLC_CONNECTION.UNKNOWN : online ? PLC_CONNECTION.CONNECTED : PLC_CONNECTION.DISCONNECTED;
+    return stationMessage(MESSAGE.CONNECTION_STATUS, this.scope, { messageId: randomUUID(), at: lwt ? null : new Date() }, {
+      connection_id: this.connectionId,
+      communication_state: online ? COMMUNICATION.ONLINE : COMMUNICATION.OFFLINE,
+      status_reason: reason,
+      plc_connection_state: plc,
+      ...(lwt ? { prepared_at: new Date().toISOString() } : {}),
+    });
   }
 
-  /** Take a named plate at the entry; it is scanned like any plate that arrives. */
-  private call(args: Record<string, any>): Reply {
-    const carrierId = typeof args.carrier_id === 'string' ? args.carrier_id : '';
-    if (!carrierId) return { status: REPLY_STATUS.REFUSED, reason: 'the call names no plate' };
-    const after = async () => this.floor.place(carrierId, this.def.process);
-    return { status: REPLY_STATUS.ACCEPTED, reason: `plate ${carrierId} called`, after };
+  private async status(reason: string): Promise<void> {
+    if (!this.link.connected) return;
+    await this.link.publish(this.topic(SPEC_CHANNEL.TELEMETRY), JSON.stringify(this.connection(reason)), { qos: QOS.RELIABLE, retain: true });
+  }
+
+  /** Publish one event about a carrier; resolves with its message id. */
+  private async event(name: string, carrierId: string, fields: Record<string, unknown>, options: EventOptions = {}): Promise<string> {
+    const messageId = randomUUID();
+    const scope = { ...this.scope, recipeId: options.recipeId ?? null };
+    const stamp = { messageId, at: new Date(), respondingTo: options.respondingTo ?? null };
+    const message = stationMessage(name, scope, stamp, { carrier_id: carrierId, ...fields }, options.payload ?? {});
+    if (this.link.connected) await this.link.publish(this.topic(SPEC_CHANNEL.EVENTS), JSON.stringify(message), { qos: QOS.RELIABLE, retain: false });
+    return messageId;
+  }
+
+  /** A command from the site: a job for a carrier waiting at the entry. A job sent again is taken once. */
+  private command(payload: Buffer | string): void {
+    let msg: Record<string, any>;
+    try {
+      msg = JSON.parse(payload.toString());
+    } catch {
+      return;
+    }
+    if (msg?.message_name !== MESSAGE.PROCESS_JOB_CREATE || this.jobs.has(msg.message_id)) return;
+    this.jobs.add(msg.message_id);
+    const job = msg as Job;
+    const carrierId = job.units?.[0]?.carrier_id ?? '';
+    if (!this.waiting.delete(carrierId)) return;
+    this.occupy(() => this.run(carrierId, job));
   }
 
   private queue(step: () => Promise<void>): void {
@@ -94,59 +192,104 @@ export class MockStation extends MockMachine {
   }
 
   private async scan(carrierId: string): Promise<void> {
-    const visit: Visit = { ref: randomUUID(), carrierId };
-    this.visits.set(visit.ref, visit);
-    await this.publishReport(STATION_MESSAGE.ENTRY_SCAN, { ref: visit.ref, carrier_id: carrierId, scan_status: STATION_STATUS.READ });
+    this.waiting.add(carrierId);
+    await this.event(MESSAGE.PRODUCT_ENTRY_SCAN, carrierId, { scan_data: carrierId, scan_status: SCAN_STATUS.READ });
   }
 
-  private async run(visit: Visit, args: Record<string, any>): Promise<void> {
-    // 1. Acknowledge the answer; a rejected plate leaves the conveyor
-    const tag = { ref: visit.ref, carrier_id: visit.carrierId };
-    const orderId: string = args.orderId ?? args.orderRef ?? args.units?.[0]?.unitId ?? visit.carrierId;
-    const job = { ...tag, process_job_id: args.process_job_id ?? `${orderId}-${this.def.process}` };
-    if (args.status === STATION_STATUS.REJECTED) {
-      await this.publishReport(STATION_MESSAGE.JOB_CREATE_ACK, { ...job, result: STATION_STATUS.REJECTED, reason_code: args.reason ?? null });
-      await this.publishReport(STATION_MESSAGE.PRODUCT_EXIT, { ...job, departure_reason: DEPARTURE_REASON.MANUAL_REMOVAL });
+  /** Each of the job's files read from the share and checked against its hash: the first problem, else null. */
+  private async unreadable(job: Job): Promise<string | null> {
+    for (const artifact of job.recipe?.artifacts ?? []) {
+      try {
+        if (sha256(await this.settings.readFile(artifact.file_path)) !== artifact.sha256) return `${artifact.file_path} does not match its sha256`;
+      } catch (err) {
+        return `${artifact.file_path} could not be read: ${err instanceof Error ? err.message : String(err)}`;
+      }
+    }
+    return null;
+  }
+
+  private async run(carrierId: string, job: Job): Promise<void> {
+    const unit = job.units[0];
+    const tag = { process_job_id: job.process_job_id };
+    const ack = (result: string, reason: string | null, detail: string) =>
+      this.event(MESSAGE.PROCESS_JOB_CREATE_ACK, carrierId, { result, reason_code: reason, detail, ...tag }, { respondingTo: job.message_id });
+    const exit = (reason: string, to: string | null) =>
+      this.event(MESSAGE.PRODUCT_EXIT, carrierId, { product_id: unit.product_id, ...tag, departure_reason: reason, destination_station_id: to });
+    const takeOff = async (reason: string) => {
+      await exit(reason, null);
+      this.floor.setAside(carrierId);
+    };
+
+    // 1. A BYPASS job: the carrier passes on untouched
+    if (job.processing_mode === PROCESSING_MODE.BYPASS) {
+      await ack(ACK_RESULT.ACCEPTED, null, 'Bypass recorded');
+      await exit(DEPARTURE.BYPASS_TRANSFER, this.floor.nextStation(this.def.process));
+      this.floor.pass(carrierId, this.def.process, true);
       return;
     }
-    await this.publishReport(STATION_MESSAGE.JOB_CREATE_ACK, { ...job, result: STATION_STATUS.ACCEPTED, reason_code: null });
 
-    // 2. Work the job, pausing or faulting where told to
-    log(LOG_EVENTS.STATION_JOB_QUEUED, { machineId: this.machineId, orderId, carrierId: visit.carrierId });
-    await this.publishReport(STATION_MESSAGE.PROCESS_START, { ...job, order_id: orderId });
-    if (this.once(STATION_ALARM.PAUSED, this.settings.pauseOrders, orderId)) await this.alarm(STATION_ALARM.PAUSED, ALARM_LEVEL.PAUSED, orderId);
+    // 2. Read and check the job's files, then acknowledge
+    const problem = await this.unreadable(job);
+    if (problem) {
+      log(LOG_EVENTS.STATION_JOB_FAILED, { machineId: this.machineId, carrierId, reason: problem });
+      await ack(ACK_RESULT.REJECTED, REASON_CODE.RECIPE_UNAVAILABLE, problem);
+      return takeOff(DEPARTURE.REJECTED_ENTRY);
+    }
+    await ack(ACK_RESULT.ACCEPTED, null, 'Job saved; files verified');
+
+    // 3. Work the carrier, pausing or faulting where told to
+    const orderId = unit.product_id;
+    const recipe = { recipeId: job.recipe.recipe_id };
+    const product = { ...tag, product_id: orderId };
+    const startTs = new Date();
+    log(LOG_EVENTS.STATION_JOB_QUEUED, { machineId: this.machineId, orderId, carrierId });
+    await this.event(MESSAGE.PROCESS_START, carrierId, { ...product, recipe_version: job.recipe.recipe_version }, recipe);
+    if (this.once(STATION_ALARM.PAUSED, this.settings.pauseOrders, orderId)) await this.alarm(STATION_ALARM.PAUSED, SEVERITY.WARNING, false, carrierId, orderId);
     await sleep(this.settings.cycleMs);
     if (this.once(STATION_ALARM.FAULT, this.settings.faultOrders, orderId)) {
       log(LOG_EVENTS.STATION_JOB_FAILED, { machineId: this.machineId, orderId, reason: STATION_ALARM.FAULT });
-      await this.alarm(STATION_ALARM.FAULT, ALARM_LEVEL.FATAL, orderId);
-      return this.scan(visit.carrierId);
+      await this.alarm(STATION_ALARM.FAULT, SEVERITY.CRITICAL, true, carrierId, orderId);
+      await exit(DEPARTURE.MANUAL_REMOVAL, null);
+      return;
     }
 
-    // 3. Report the outcome; a passed plate moves on, a failed one is scanned again
-    const failed = this.once(STATION_STATUS.FAIL, this.settings.failOrders, orderId);
-    this.cycles += 1;
-    await this.publishReport(STATION_MESSAGE.PROCESS_END, {
-      ...job, order_id: orderId,
-      execution_status: STATION_STATUS.COMPLETED,
-      outcome: failed ? STATION_STATUS.FAIL : STATION_STATUS.PASS,
-      fail_reason_code: failed ? this.def.rejectReason : null,
-    });
-    await this.publishSnapshot();
+    // 4. Report the end; a passed carrier moves on, a failed one is taken off for a person
+    const failed = this.once(PROCESS_OUTCOME.FAIL, this.settings.failOrders, orderId);
+    const stopTs = new Date();
+    const lot = unit.process_parameters?.lot_number;
+    await this.event(MESSAGE.PROCESS_END, carrierId, {
+      execution_status: EXECUTION_STATUS.COMPLETED,
+      outcome: failed ? PROCESS_OUTCOME.FAIL : PROCESS_OUTCOME.PASS,
+      product_state: failed ? PRODUCT_STATE.HOLD : PRODUCT_STATE.COMPLETE,
+      consumed_lots: typeof lot === 'string' ? [{ material_id: 'LENS-BLANK', lot_number: lot, quantity: 2, unit_of_measure: 'lenses' }] : [],
+      artifacts: [],
+      ...product,
+      recipe_version: job.recipe.recipe_version,
+      fail_reason_code: failed ? DEFECT[this.def.process] ?? 1 : 0,
+      defect_catalog_version: DEFECT_CATALOG_VERSION,
+      start_ts: startTs.toISOString(),
+      stop_ts: stopTs.toISOString(),
+      duration_sec: Number(((stopTs.getTime() - startTs.getTime()) / 1000).toFixed(1)),
+    }, { ...recipe, payload: measured(this.def.process, failed) });
     if (failed) {
-      log(LOG_EVENTS.STATION_JOB_FAILED, { machineId: this.machineId, orderId, reason: this.def.rejectReason });
-      await sleep(this.settings.cycleMs);
-      return this.scan(visit.carrierId);
+      log(LOG_EVENTS.STATION_JOB_FAILED, { machineId: this.machineId, orderId, reason: DEFECT[this.def.process] });
+      return takeOff(DEPARTURE.MANUAL_REMOVAL);
     }
-    await this.publishReport(STATION_MESSAGE.PRODUCT_EXIT, { ...job, order_id: orderId, departure_reason: DEPARTURE_REASON.NORMAL_TRANSFER });
+    await sleep(Math.min(this.settings.cycleMs, EXIT_MS));
+    await exit(DEPARTURE.NORMAL_TRANSFER, this.floor.nextStation(this.def.process));
     log(LOG_EVENTS.STATION_JOB_DONE, { machineId: this.machineId, orderId });
-    this.floor.pass(visit.carrierId, this.def.process);
+    this.floor.pass(carrierId, this.def.process);
   }
 
   /** Raise an alarm, hold for a cycle, and clear it. */
-  private async alarm(alarmId: string, level: keyof typeof WIRE_LEVEL, orderId: string): Promise<void> {
-    await this.raiseAlarm(alarmId, alarmId, WIRE_LEVEL[level], `${level} on ${orderId}`);
+  private async alarm(code: string, severity: string, causedStop: boolean, carrierId: string, orderId: string): Promise<void> {
+    const text = `${code === STATION_ALARM.FAULT ? 'Station fault' : 'Station paused'} on ${orderId}`;
+    const fields = { alarm_uuid: randomUUID(), alarm_code: code, alarm_catalog_version: ALARM_CATALOG_VERSION, severity, message: text, caused_stop: causedStop };
+    const raisedAt = new Date().toISOString();
+    await this.event(MESSAGE.ALARM_OCCURRED, carrierId, { ...fields, active: true });
     await sleep(this.settings.cycleMs);
-    await this.clearAlarm(alarmId);
+    const cleared = { active: false, cleared_ts: new Date().toISOString(), triggered_ts: raisedAt, ack_ts: null, downtime_event_id: null };
+    await this.event(MESSAGE.ALARM_CLEARED, carrierId, { ...fields, ...cleared });
   }
 
   /** Whether an order is listed and this is the first time it is asked about. */

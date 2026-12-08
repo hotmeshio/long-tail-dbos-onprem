@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import * as cloudActivities from '../../../../src/activities/cloud/report-outcome';
 import { sleepSeconds } from '../../../../src/lib/durable';
 import { ESCALATION_TYPE, ORDER_STATUS, REPORT_STATE, ROLE, reportClosedKey } from '../../../../src/modules/constants';
-import type { ProductionOutcome } from '../../../../src/types/production';
+import type { ManufacturingOutcome } from '../../../../src/types/manufacturing';
 import { reportToCloud } from '../../../../src/workflows/order/report';
 import { makeGlassesInput } from '../../../helpers/order-fixtures';
 import { orderPlan } from '../../../helpers/order-plan-fixture';
@@ -23,7 +23,7 @@ const sleeps = vi.mocked(sleepSeconds);
 const reportOutcome = vi.mocked(cloudActivities.reportOutcome);
 
 const input = makeGlassesInput();
-const OUTCOME: ProductionOutcome = { completed: true, site: 'site-1', binKey: 'bin-7', destination: 'Portland' };
+const OUTCOME: ManufacturingOutcome = { completed: true, site: 'site-1', binKey: 'bin-7', destination: 'Portland' };
 const UNREACHABLE = { state: REPORT_STATE.UNREACHABLE, detail: 'POST http://cloud.invalid/api/test failed' };
 const RESOLVED = { state: REPORT_STATE.RESOLVED };
 const CLOSED_WAIT = 'report-closed';

@@ -8,7 +8,7 @@ import { ROLE, ROLE_SCOPE, ROLE_TYPE } from '../../../src/modules/constants';
 
 const PASSWORD = 'pw-for-test';
 const REVIEWER_QUEUES = [
-  ROLE.REVIEWING, ROLE.PRINTING, ROLE.PLATING, ROLE.HARVESTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING,
+  ROLE.REVIEWER, ROLE.PRINTING, ROLE.PLATING, ROLE.HARVESTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING,
 ];
 
 describe('seedPeople', () => {
@@ -27,7 +27,7 @@ describe('seedPeople', () => {
     const roles = people.flatMap((person) => person.roles);
     expect(roles).toEqual([
       ROLE.HARVESTING, ROLE.PLATING, ROLE.PRINT_SERVICING, ROLE.GANTRY_SERVICING, ...REVIEWER_QUEUES,
-      ROLE.PACKAGE, ROLE.BIN, ROLE.SHIFT_LEAD, ROLE.REVIEWING,
+      ROLE.PACKAGING, ROLE.BIN, ROLE.SHIFT_LEAD, ROLE.REVIEWER,
     ]);
     expect(new Set(people.map((person) => person.externalId)).size).toBe(people.length);
   });
@@ -39,11 +39,11 @@ describe('seedPeople', () => {
       external_id: 'pat-packer',
       display_name: 'Pat (packer)',
       password: PASSWORD,
-      roles: [{ role: ROLE.PACKAGE, type: ROLE_TYPE.MEMBER }, { role: ROLE.BIN, type: ROLE_TYPE.MEMBER }],
+      roles: [{ role: ROLE.PACKAGING, type: ROLE_TYPE.MEMBER }, { role: ROLE.BIN, type: ROLE_TYPE.MEMBER }],
     });
   });
 
-  it('seats the reviewer on reviewing and on every queue a machine works', async () => {
+  it('seats the reviewer on the reviewer queue and on every queue a machine works', async () => {
     await seedPeople(PASSWORD);
     const olive = users.createUser.mock.calls.map(([input]) => input).find((input) => input.external_id === 'olive-operator');
     expect(olive.display_name).toBe('Olive (reviewer)');
@@ -66,7 +66,7 @@ describe('seedPeople', () => {
   };
 
   it('leaves a person who already holds their queues', async () => {
-    existing('pat-packer', [ROLE.PACKAGE, ROLE.BIN], 'Pat (packer)');
+    existing('pat-packer', [ROLE.PACKAGING, ROLE.BIN], 'Pat (packer)');
     const { created, seated } = await seedPeople(PASSWORD);
     expect(created).not.toContain('pat-packer');
     expect(created).toHaveLength(people.length - 1);
@@ -77,7 +77,7 @@ describe('seedPeople', () => {
 
   it('seats a person already on the site on the queues they have yet to work', async () => {
     const readOnly = { role: ROLE.EDGING, write_scope: ROLE_SCOPE.NONE };
-    existing('olive-operator', ['line-operator', ROLE.REVIEWING, { role: ROLE.PRINTING, write_scope: ROLE_SCOPE.ALL }, readOnly]);
+    existing('olive-operator', ['line-operator', ROLE.REVIEWER, { role: ROLE.PRINTING, write_scope: ROLE_SCOPE.ALL }, readOnly]);
     const { created, seated } = await seedPeople(PASSWORD);
     expect(seated).toEqual(['olive-operator']);
     expect(created).not.toContain('olive-operator');
@@ -100,7 +100,7 @@ describe('seedPeople', () => {
   });
 
   it('throws when a person cannot join a queue', async () => {
-    existing('pat-packer', [ROLE.PACKAGE]);
+    existing('pat-packer', [ROLE.PACKAGING]);
     users.addUserRole.mockResolvedValue({ status: 500, error: 'boom' });
     await expect(seedPeople(PASSWORD)).rejects.toThrow(`seat pat-packer on ${ROLE.BIN}: boom`);
   });

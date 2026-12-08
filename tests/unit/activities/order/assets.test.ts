@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { cleanWorkDir, verifyAssets } from '../../../../src/activities/order/assets';
 import { ASSET } from '../../../../src/modules/constants';
-import type { StagedAsset } from '../../../../src/types/production';
+import type { StagedAsset } from '../../../../src/types/manufacturing';
 import { FRAME_BYTES, sha256Of } from '../../../helpers/order-fixtures';
 import { makeWorkDir, type TempWorkDir } from '../../../helpers/temp-work-dir';
 

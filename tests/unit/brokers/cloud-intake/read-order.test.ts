@@ -36,12 +36,12 @@ describe('readOrder', () => {
 
   it('names the row and keeps the cause when the data is not JSON', () => {
     const err = (() => { try { readOrder(rowWith('{not json')); } catch (caught) { return caught as Error; } })();
-    expect(err?.message).toBe('escalation esc-7 is not a production order: its data is not JSON');
+    expect(err?.message).toBe('escalation esc-7 is not a manufacturing order: its data is not JSON');
     expect(err?.cause).toBeInstanceOf(SyntaxError);
   });
 
   it.each([null, 'null', '"text"', '7'])('throws when the row carries no data: %s', (data) => {
-    expect(() => readOrder(rowWith(data))).toThrow('escalation esc-7 is not a production order: it carries no data');
+    expect(() => readOrder(rowWith(data))).toThrow('escalation esc-7 is not a manufacturing order: it carries no data');
   });
 
   it.each([
@@ -54,7 +54,7 @@ describe('readOrder', () => {
     ['assets', 'it lists no assets'],
     ['prescription', 'prescription is missing'],
   ])('throws when %s is missing', (key, what) => {
-    expect(() => readOrder(rowWith(without(key)))).toThrow(`escalation esc-7 is not a production order: ${what}`);
+    expect(() => readOrder(rowWith(without(key)))).toThrow(`escalation esc-7 is not a manufacturing order: ${what}`);
   });
 
   it.each([
@@ -83,6 +83,6 @@ describe('readOrder', () => {
     [{ as: ASSET.FRAME, sha256: SHA, size: -1 }, `asset "${ASSET.FRAME}" has no size`],
     [{ as: ASSET.FRAME, sha256: SHA, size: '5' }, `asset "${ASSET.FRAME}" has no size`],
   ])('throws for the asset %j', (asset, what) => {
-    expect(() => readOrder(rowWith({ ...orderData(), assets: [asset] }))).toThrow(`escalation esc-7 is not a production order: ${what}`);
+    expect(() => readOrder(rowWith({ ...orderData(), assets: [asset] }))).toThrow(`escalation esc-7 is not a manufacturing order: ${what}`);
   });
 });

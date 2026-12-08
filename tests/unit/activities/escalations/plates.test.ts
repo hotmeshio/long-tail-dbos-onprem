@@ -1,72 +1,76 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const escalations = vi.hoisted(() => ({ create: vi.fn() }));
+const escalations = vi.hoisted(() => ({ claimByMetadata: vi.fn(), accumulate: vi.fn(), searchByFacets: vi.fn() }));
 const createClient = vi.hoisted(() => vi.fn());
 const machines = vi.hoisted(() => ({
   MAX_MACHINE_PAGE: 500,
   listMachines: vi.fn(),
-  targetOf: (machine: Record<string, string>) => ({ siteId: machine.siteId, lineId: machine.fleetId, machineId: machine.machineId, role: machine.role }),
-  commandRow: (target: Record<string, string>, op: string, args: Record<string, unknown>) => ({
-    role: target.role, type: 'machine-command', subtype: op, priority: 2,
-    metadata: { siteId: target.siteId, lineId: target.lineId, machineId: target.machineId, op, args },
-  }),
+  controllerName: (siteId: string, lineId: string) => `line-controller-${siteId}-${lineId}`,
+  answerItem: (args: Record<string, unknown>, op?: string) => ({ itemKey: 'answer', payload: { args, op } }),
 }));
+const needs = vi.hoisted(() => ({ findNeed: vi.fn(), needHasNote: vi.fn(), noteNeedAs: vi.fn(), releaseNeedOf: vi.fn(), resolveNeedAs: vi.fn() }));
 const bot = vi.hoisted(() => ({ workflowBotId: vi.fn() }));
 vi.mock('@hotmeshio/long-tail', () => ({ api: {}, Machines: machines, createClient }));
 vi.mock('../../../../src/config/workflow-bot', () => bot);
+vi.mock('../../../../src/activities/escalations/needs', () => needs);
 
-import { callPlate } from '../../../../src/activities/escalations/plates';
-import { loadConfig } from '../../../../src/modules/config';
-import { FLEET, PROCESS, ROLE, STATION_MESSAGE } from '../../../../src/modules/constants';
+import { admitPlate, bypassJob, processJob } from '../../../../src/activities/escalations/plates';
+import { MESSAGE, PROCESSING_MODE } from '../../../../src/fleets/station/spec/protocol';
+import { FLEET, PROCESS } from '../../../../src/modules/constants';
+import { stationJobs } from '../../../../src/activities/order/station-job';
+import { makeGlassesInput } from '../../../helpers/order-fixtures';
 
-const KEY = 'A-1042-3-reviewing-call';
-const station = (machineId: string, enabled = true) => ({ siteId: loadConfig().siteId, fleetId: FLEET.STATIONS, machineId, process: PROCESS.MOUNTING, role: ROLE.STATIONS, enabled });
-const call = () => callPlate(KEY, PROCESS.MOUNTING, 'PLT-7', 'A-1042');
+const STATION = { machineId: 'edge-01', process: PROCESS.EDGING, serialNumber: 'u-1', fleetAccount: 'acct', recipe: { id: 'REC-EDGE-STD', version: '1' } };
+const JOB = stationJobs(makeGlassesInput(), { host: 'site-1', name: 'manufacturing' })[PROCESS.EDGING];
+const scan = { rowId: 'row-1', siteId: 'site-1', lineId: FLEET.STATION, machineId: 'edge-01', event: { message_name: MESSAGE.PRODUCT_ENTRY_SCAN, message_id: 'f00dcafe-0000-4000-8000-000000000001', carrier_id: 'PL-7' } };
 
-describe('callPlate', () => {
+describe('processJob', () => {
+  it('runs the station\'s recipe on the order\'s files and settings, under the need\'s job id', () => {
+    const job = processJob(STATION, 'PL-7', { id: 'need-1', metadata: { orderId: 'A-1042', processJobId: 'pj-A-1042-3-edging', job: JOB } });
+    expect(job).toEqual({
+      process_job_id: 'pj-A-1042-3-edging',
+      process_type: 'trimming',
+      recipe: { recipe_id: 'REC-EDGE-STD', recipe_version: '1', artifacts: JOB.artifacts, process_parameters: JOB.recipeParameters },
+      processing_mode: PROCESSING_MODE.PROCESS,
+      units: [{ product_id: 'A-1042', work_order_id: 'esc-1', carrier_id: 'PL-7', nest_id: 'nest-01', process_parameters: JOB.unitParameters }],
+    });
+  });
+});
+
+describe('bypassJob', () => {
+  it('keeps the recipe fields with null ids and empty files and settings', () => {
+    const job = bypassJob(STATION, 'PL-7', 'f00dcafe-0000', { orderId: 'A-1042', workOrderId: 'esc-1' });
+    expect(job).toMatchObject({
+      process_job_id: 'pj-bypass-f00dcafe',
+      processing_mode: PROCESSING_MODE.BYPASS,
+      recipe: { recipe_id: null, recipe_version: null, artifacts: [], process_parameters: {} },
+      units: [{ product_id: 'A-1042', work_order_id: 'esc-1', carrier_id: 'PL-7', nest_id: 'nest-01', process_parameters: {} }],
+    });
+  });
+});
+
+describe('admitPlate', () => {
   beforeEach(() => {
-    escalations.create.mockReset();
-    escalations.create.mockResolvedValue({ status: 201, data: { id: 'call-1' } });
-    machines.listMachines.mockReset();
-    machines.listMachines.mockResolvedValue({ machines: [station('mount-01')] });
+    for (const fn of [...Object.values(escalations), ...Object.values(needs)]) fn.mockReset();
+    escalations.accumulate.mockResolvedValue({ status: 200 });
+    machines.listMachines.mockResolvedValue({ machines: [{ machineId: 'edge-01', address: 'u-1', process: PROCESS.EDGING, definition: { recipes: { 'REC-EDGE-STD': ['1'] } } }] });
     bot.workflowBotId.mockResolvedValue('workflow-bot-id');
     createClient.mockReturnValue({ escalations });
   });
 
-  it('reads the stations of the process on this site', async () => {
-    await call();
-    expect(machines.listMachines).toHaveBeenCalledWith({ site: loadConfig().siteId, fleet: FLEET.STATIONS, process: PROCESS.MOUNTING, limit: machines.MAX_MACHINE_PAGE });
+  it('sends a BYPASS job for a carrier with no need at the station, naming the order it rides with', async () => {
+    escalations.claimByMetadata.mockResolvedValue({ status: 404 });
+    escalations.searchByFacets.mockResolvedValue({ status: 200, data: [{ id: 'need-9', metadata: { orderId: 'A-1042', job: JOB } }] });
+    expect(await admitPlate(scan)).toEqual({ accepted: false });
+    const [{ payload }] = escalations.accumulate.mock.calls.map(([call]) => call);
+    expect(payload).toMatchObject({ op: MESSAGE.PROCESS_JOB_CREATE, args: { processing_mode: PROCESSING_MODE.BYPASS, units: [{ product_id: 'A-1042', work_order_id: 'esc-1' }] } });
+    expect(needs.noteNeedAs).not.toHaveBeenCalled();
   });
 
-  it('parks one command per key on the station queue, naming the plate and the order', async () => {
-    expect(await call()).toEqual({ machineId: 'mount-01' });
-    expect(escalations.create).toHaveBeenCalledTimes(1);
-    expect(escalations.create).toHaveBeenCalledWith({
-      role: ROLE.STATIONS,
-      type: 'machine-command',
-      subtype: STATION_MESSAGE.ENTRY_CALL,
-      priority: 2,
-      metadata: {
-        siteId: loadConfig().siteId, lineId: FLEET.STATIONS, machineId: 'mount-01',
-        op: STATION_MESSAGE.ENTRY_CALL, args: { carrier_id: 'PLT-7' }, orderId: 'A-1042',
-      },
-      signal_key: KEY,
-    });
-  });
-
-  it('calls the first enabled station', async () => {
-    machines.listMachines.mockResolvedValue({ machines: [station('mount-01', false), station('mount-02')] });
-    expect(await call()).toEqual({ machineId: 'mount-02' });
-  });
-
-  it('calls no station when the process has none', async () => {
-    machines.listMachines.mockResolvedValue({ machines: [station('mount-01', false)] });
-    expect(await call()).toEqual({ machineId: null });
-    expect(escalations.create).not.toHaveBeenCalled();
-  });
-
-  it('throws when the site refuses the command', async () => {
-    escalations.create.mockResolvedValue({ status: 403, error: 'forbidden' });
-    await expect(call()).rejects.toThrow('call plate PLT-7 to mount-01: forbidden');
+  it('names the carrier as the product when no order rides with it', async () => {
+    escalations.claimByMetadata.mockResolvedValue({ status: 404 });
+    escalations.searchByFacets.mockResolvedValue({ status: 200, data: [] });
+    await admitPlate(scan);
+    expect(escalations.accumulate.mock.calls[0][0].payload.args.units[0]).toMatchObject({ product_id: 'PL-7', carrier_id: 'PL-7' });
   });
 });

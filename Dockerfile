@@ -3,8 +3,8 @@ ARG NODE_IMAGE=node:22-bookworm-slim
 
 FROM ${NODE_IMAGE} AS dev
 WORKDIR /app
-# openssl makes the mock printers' FTPS certificate.
-RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
+# openssl makes the mock printers' FTPS certificate; smbclient reads the mock stations' job files.
+RUN apt-get update && apt-get install -y --no-install-recommends openssl smbclient && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json* ./
 RUN npm ci
 COPY tsconfig.json tsconfig.build.json ./
@@ -18,7 +18,7 @@ RUN npm run build
 
 FROM ${NODE_IMAGE} AS production
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends openssl smbclient && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production
 COPY package.json package-lock.json* ./
 RUN npm ci --omit=dev

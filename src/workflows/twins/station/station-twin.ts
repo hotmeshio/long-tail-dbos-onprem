@@ -37,7 +37,7 @@ const DESCRIPTION = {
 
 /** Watch the station in its current state until the state ends or the report period closes. */
 function watchStation(key: string, input: StationTwinInput, state: StationState) {
-  const target = Machines.targetOf({ siteId: input.siteId, fleetId: input.fleetId, machineId: input.machineId, role: ROLE.STATIONS });
+  const target = Machines.targetOf({ siteId: input.siteId, fleetId: input.fleetId, machineId: input.machineId, role: ROLE.STATION });
   const row = Machines.machineWatch(
     target,
     { take: { alarm: ALARM_ITEM, presence: PRESENCE_ITEM }, until: UNTIL[state] },

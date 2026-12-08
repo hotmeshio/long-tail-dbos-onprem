@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ASSET, BOT, CLOUD_ROLE, ESCALATION_STATUS, ESCALATION_SUBTYPE, ESCALATION_TYPE, LOG_EVENTS, ORDER_STATUS, REPORT_STATE, ROLE,
   ROUTE_STATUS, SCAN_SCHEME, SHIP_VIA, TASK_QUEUE, TRIGGER, WORKFLOW,
-  binWaitKey, binWorkflowId, packageKey, productionKey, reportClosedKey, routeKey, storyRunId,
+  binWaitKey, binWorkflowId, packageKey, manufacturingKey, reportClosedKey, routeKey, storyRunId,
 } from '../../../src/modules/constants';
 
 describe('key builders', () => {
@@ -27,7 +27,7 @@ describe('key builders', () => {
   });
 
   it('builds the cloud signal key and the story run id from the order id', () => {
-    expect(productionKey('A-1042')).toBe('production-A-1042');
+    expect(manufacturingKey('A-1042')).toBe('manufacturing-A-1042');
     expect(storyRunId('A-1042')).toBe('story-A-1042');
   });
 
@@ -55,8 +55,8 @@ describe('constant groups', () => {
   });
 
   it('names the cloud queue, the task queue and the workflows', () => {
-    expect(CLOUD_ROLE.PRODUCTION).toBe('production');
-    expect(TASK_QUEUE).toBe('production');
+    expect(CLOUD_ROLE.MANUFACTURING).toBe('manufacturing');
+    expect(TASK_QUEUE).toBe('manufacturing');
     expect(WORKFLOW).toEqual({
       MAKE_GLASSES: 'makeGlasses', ROLLUP_BIN: 'rollupBin', PROVISION_MACHINE: 'provisionMachine', PRINTER_TWIN: 'printerTwin',
       GANTRY_TWIN: 'gantryTwin', STATION_TWIN: 'stationTwin', PLATE_IN: 'plateIn', PLATE_OUT: 'plateOut', PLATE_NOTE: 'plateNote',

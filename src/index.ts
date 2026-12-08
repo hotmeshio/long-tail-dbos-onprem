@@ -49,7 +49,7 @@ async function main(): Promise<void> {
     search,
     workers,
     brokers,
-    machines: { fleets: [], codecs: fleetCodecs(config.siteId, root) },
+    machines: { fleets: [], codecs: fleetCodecs(config.siteId, root, config.line.timezone) },
     branding: { themes: [midnightTheme] },
   });
   configureLongTail(await workflowConnection());

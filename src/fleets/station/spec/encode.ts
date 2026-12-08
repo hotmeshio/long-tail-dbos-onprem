@@ -1,0 +1,35 @@
+import type { MachineIdent } from '@hotmeshio/long-tail';
+
+import { siteMessage, stableMessageId, type SpecScope } from './envelope';
+import { MESSAGE, SPEC_CHANNEL } from './protocol';
+import { specTopic } from './topics';
+
+interface Command { cmdId: string; op: string; args?: Record<string, unknown>; retry?: boolean; issuedAt?: string }
+export interface WireMessage { topic: string; payload: string }
+
+const scopeOf = (ident: MachineIdent, timezone: string): SpecScope =>
+  ({ siteId: ident.siteId, lineId: ident.lineId, machineId: ident.address ?? ident.machineId, timezone });
+
+const commandsTopic = (root: string, ident: MachineIdent) =>
+  specTopic(root, { siteId: ident.siteId, lineId: ident.lineId, address: ident.address ?? ident.machineId }, SPEC_CHANNEL.COMMANDS);
+
+/**
+ * The job that answers a carrier's entry scan, as `process_job_create`. Its
+ * message id comes from the command id, so a resend keeps it and says `is_retry`.
+ */
+export function encodeCommand(root: string, timezone: string, ident: MachineIdent, command: Command): WireMessage[] {
+  if (command.op !== MESSAGE.PROCESS_JOB_CREATE) return [];
+  const at = command.issuedAt ? new Date(command.issuedAt) : new Date();
+  const stamp = { messageId: stableMessageId(command.cmdId, MESSAGE.PROCESS_JOB_CREATE), at, isRetry: Boolean(command.retry) };
+  const message = siteMessage(MESSAGE.PROCESS_JOB_CREATE, scopeOf(ident, timezone), stamp, { command_id: command.cmdId, ...command.args });
+  return [{ topic: commandsTopic(root, ident), payload: JSON.stringify(message) }];
+}
+
+/** One `event_receipt` per event the site has saved, each naming that one event. */
+export function encodeReceipts(root: string, timezone: string, ident: MachineIdent, messageIds: string[], now = new Date()): WireMessage[] {
+  return messageIds.map((id) => {
+    const stamp = { messageId: stableMessageId(id, MESSAGE.EVENT_RECEIPT), at: now };
+    const message = siteMessage(MESSAGE.EVENT_RECEIPT, scopeOf(ident, timezone), stamp, { message_ids: [id], committed_at: now.toISOString() });
+    return { topic: commandsTopic(root, ident), payload: JSON.stringify(message) };
+  });
+}
