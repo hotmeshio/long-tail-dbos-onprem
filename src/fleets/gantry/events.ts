@@ -16,7 +16,7 @@ const { CHANNEL, JOB_EVENT, JOB_RESULT, REPLY_STATUS } = Machines;
  *   process_job_create_ack REJECTED        →   reply refused, job withdrawn dispatch refused
  *   process_start (plate read at pick)     →   job started, carrierId       item started
  *   processing_event_occurred              →   job progress, stage          item stage:<event code>
- *   process_end COMPLETED PASS             →   job arrived, job finished    resolved: received
+ *   process_end COMPLETED PASS             →   job arrived, the seated plate resolved: received
  *   process_end otherwise                  →   job withdrawn, reason        resolved: withdrawn
  *   product_exit                           →   job released                 the printed plate is on the outfeed
  *   ready_for_work                         →   ready                        the next action may be sent
@@ -42,7 +42,7 @@ export function gantryEvents(sent: SentMoves): EventReader {
         const passed = msg.execution_status === EXECUTION_STATUS.COMPLETED && msg.outcome === PROCESS_OUTCOME.PASS;
         if (!passed) return [job(JOB_EVENT.WITHDRAWN, { reason: msg.fail_reason_code ? defectReason(msg.fail_reason_code) : String(msg.execution_status ?? 'failed') })];
         const placed = msg.payload?.placed_carrier_id ?? null;
-        return [job(JOB_EVENT.ARRIVED, {}), job(JOB_EVENT.FINISHED, { result: JOB_RESULT.OK, detail: { placedCarrierId: placed } }, 'finished')];
+        return [job(JOB_EVENT.ARRIVED, { result: JOB_RESULT.OK, detail: { placedCarrierId: placed } })];
       }
       case MESSAGE.PRODUCT_EXIT:
         return [job(JOB_EVENT.RELEASED, {})];

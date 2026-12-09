@@ -62,14 +62,12 @@ describe('gantryEvents', () => {
     expect(progress.body?.body).toMatchObject({ event: JOB_EVENT.PROGRESS, stage: GANTRY_EVENT.EMPTY_TRAY_PLACED, detail: { sequence: 2, carrierId: 'PL-NEW' } });
   });
 
-  it('reads a passed end as arrived, receipted, then finished under its own id with the seated plate', () => {
+  it('reads a passed end as one arrival, receipted, carrying the seated plate', () => {
     const end = fromGantry(MESSAGE.PROCESS_END, { carrier_id: 'PL-7', execution_status: EXECUTION_STATUS.COMPLETED, outcome: PROCESS_OUTCOME.PASS }, { placed_carrier_id: 'PL-NEW' });
-    const [arrived, finished] = decode(end);
-    expect(arrived.body?.body).toMatchObject({ event: JOB_EVENT.ARRIVED, carrierId: 'PL-7' });
-    expect(arrived.receiptId).toBe(end.message_id);
-    expect(finished.body?.body).toMatchObject({ event: JOB_EVENT.FINISHED, result: JOB_RESULT.OK, detail: { placedCarrierId: 'PL-NEW' } });
-    expect(finished.receiptId).toBeUndefined();
-    expect(finished.body?.id).not.toBe(end.message_id);
+    const decoded = decode(end);
+    expect(decoded).toHaveLength(1);
+    expect(decoded[0].body?.body).toMatchObject({ event: JOB_EVENT.ARRIVED, carrierId: 'PL-7', result: JOB_RESULT.OK, detail: { placedCarrierId: 'PL-NEW' } });
+    expect(decoded[0].receiptId).toBe(end.message_id);
   });
 
   it('reads a failed end as the job withdrawn, its defect code read as the site names it', () => {
