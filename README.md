@@ -212,7 +212,7 @@ Olive is the reviewer. She works the `reviewer` queue and holds a seat on every 
 
 Scan schemes ([`src/config/scan-schemes.ts`](src/config/scan-schemes.ts)): `11` badge, `12` unit (`12:0:A-1042-1`), `14` bag (`14:0:S-1001`), `21` printer (`21:1:PRN-001`), `22` plate. Scanning a unit at final inspection holds it and names its bag; scanning that bag puts the unit in it. A wrong bag is refused with the right one named, a bag that is not open yet is refused, and a unit already in the bag is harmless. Scanning a printer opens what it waits on a person for. Scanning a plate shows the unit riding it and offers the reviewer **Send to the reviewer**.
 
-The Pace Board follows a unit through Prioritizing, Printing, Harvesting, Edging, Mounting, Inspecting and Packaging.
+The Pace Board follows a unit through Prioritizing, Printing, Harvesting, Edging, Mounting, Inspecting and Packaging, then its sales order through Collating. Reviewing comes last: a unit reaches it from any step.
 
 The search bar in the header finds every escalation of a unit by `unitId`, of an order by `orderId` and of a sales order by `salesOrderId`, including each printer, gantry and station escalation that worked it, of a machine by `serialNumber` and of a plate by `carrierId`, newest first.
 

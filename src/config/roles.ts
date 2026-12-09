@@ -244,6 +244,7 @@ const orderRoles: LTRoleConfig[] = [
     form_schema: REVIEW_FORM,
     enforce_schema: true,
     ...UNIT,
+    ...step(ROLE.COLLATING, 30, 6),
     portals: [
       {
         key: 'floor',
@@ -287,6 +288,7 @@ const packRoles: LTRoleConfig[] = [
     list_schema: COLLATING_LIST,
     entity_facet: 'salesOrderId',
     entity_state_source: ENTITY.BY_ROLE,
+    ...step(ROLE.PACKAGING, 120, 4),
     properties: { badge_grant: { ttl_seconds: 600, max_uses: 0 } },
   },
   { role: ROLE.SHIFT_LEAD, title: 'Shift leads' },

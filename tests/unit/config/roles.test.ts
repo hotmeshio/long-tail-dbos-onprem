@@ -42,8 +42,8 @@ describe('roles', () => {
     expect(NEED_FORM.properties.outcome['x-lt-options'].map((option) => option.value)).toEqual([OUTCOME.DONE, OUTCOME.FAILED]);
   });
 
-  it('charts the floor as one sequence from prioritizing to final inspection', () => {
-    const sequence = [ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.HARVESTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.PACKAGING];
+  it('charts the floor as one sequence from prioritizing to the bag, then the reviewer', () => {
+    const sequence = [ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.HARVESTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.PACKAGING, ROLE.COLLATING, ROLE.REVIEWER];
     sequence.forEach((name, i) => {
       const entry = roleOf(name);
       expect(entry.ops_visible).toBe(true);
@@ -52,7 +52,7 @@ describe('roles', () => {
       expect(entry.target_per_hour).toBeGreaterThan(0);
       expect(entry.priority_threshold_minutes).toBe(entry.sla_minutes);
     });
-    expect(sequence.map((name) => roleOf(name).title)).toEqual(['Prioritizing', 'Printing', 'Harvesting', 'Edging', 'Mounting', 'Inspecting', 'Packaging']);
+    expect(sequence.map((name) => roleOf(name).title)).toEqual(['Prioritizing', 'Printing', 'Harvesting', 'Edging', 'Mounting', 'Inspecting', 'Packaging', 'Collating', 'Reviewing']);
     expect(roleOf(ROLE.PRINTING).ops_home_default).toBe(true);
   });
 
