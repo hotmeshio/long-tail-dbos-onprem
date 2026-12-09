@@ -24,7 +24,7 @@ describe('MockStation connection', () => {
     const [kept] = rig.broker.retained(`line/v1/site-1/line-01/eqp-host/${EDGE_UUID}/telemetry`);
     expect(JSON.parse(kept.payload)).toEqual(birth.body);
     expect(birth.body).toMatchObject({
-      message_name: MESSAGE.CONNECTION_STATUS, machine_id: EDGE_UUID, station_id: EDGE, line_id: 'line-01', schema_version: '1.0',
+      message_name: MESSAGE.CONNECTION_STATUS, machine_id: EDGE_UUID, station_id: EDGE, line_id: 'line-01', schema_version: '1.2',
       communication_state: COMMUNICATION.ONLINE, status_reason: STATUS_REASON.BIRTH, plc_connection_state: PLC_CONNECTION.CONNECTED,
     });
     expect(keysOf(birth.body)).toEqual(specKeysOf(MESSAGE.CONNECTION_STATUS));

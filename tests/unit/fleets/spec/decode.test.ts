@@ -2,6 +2,7 @@ import { Machines } from '@hotmeshio/long-tail';
 import { describe, expect, it } from 'vitest';
 
 import { MESSAGE, specCodec } from '../../../../src/fleets/spec';
+import { specReader } from '../../../../src/fleets/spec/decode';
 import { stationEvents } from '../../../../src/fleets/station/events';
 import { STATION_COMMANDS } from '../../../../src/fleets/station/commands';
 import { floorFleet } from '../../../helpers/station-harness';
@@ -41,5 +42,21 @@ describe('spec decode', () => {
     expect(codec.decode(EVENTS_TOPIC.replace(/[0-9a-f-]{36}/, 'nobody'), scan)).toEqual([]);
     expect(codec.decode(EVENTS_TOPIC.replace('line-01', 'line-02'), scan)).toEqual([]);
     expect(codec.decode(EVENTS_TOPIC, '{not json')).toEqual([]);
+  });
+
+  it('remembers the attempt each receipted event arrived as, once, for its receipt', () => {
+    const reader = specReader('line/v1', floorFleet('line-01'), stationEvents);
+    const scan = fromEdge(MESSAGE.PRODUCT_ENTRY_SCAN, { carrier_id: 'PL-1', scan_data: 'PL-1', scan_status: 'READ', retry: 2 });
+    reader.decode(EVENTS_TOPIC, JSON.stringify(scan));
+    expect(reader.retryOf(String(scan.message_id))).toBe(2);
+    expect(reader.retryOf(String(scan.message_id))).toBe(0);
+  });
+
+  it('writes each receipt with the attempt of the event it confirms', () => {
+    const scan = fromEdge(MESSAGE.PRODUCT_ENTRY_SCAN, { carrier_id: 'PL-1', scan_data: 'PL-1', scan_status: 'READ', retry: 1 });
+    codec.decode(EVENTS_TOPIC, JSON.stringify(scan));
+    const ident = Machines.identOf(floorFleet('line-01'), 'edge-01');
+    const [receipt] = codec.receipt!(ident, [String(scan.message_id)]);
+    expect(JSON.parse(receipt.payload)).toMatchObject({ message_name: MESSAGE.EVENT_RECEIPT, responding_to_uuid: scan.message_id, retry_attempt_no: 1 });
   });
 });

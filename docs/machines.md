@@ -120,22 +120,22 @@ The gantry speaks the line spec, the same envelope and topics as the stations, a
 | # | Message | Body | On the site |
 |---|---|---|---|
 | 1 | `connection_status` | BIRTH, with a Last Will registered at connect; a heartbeat every 60 seconds | The gantry is online |
-| 2 | `ready_for_work` | `position`, the printer it last stopped over | A ready row: the gateway may send one action |
-| 3 | `process_job_create` to the gantry | `action` (`SWAP`, `LOAD` or `UNLOAD`), `target_machine_id` (the printer's serial), `expected_carrier_id`, `product_id` (the unit), `process_job_id`, `plate_type`, `expires_at` | The action's handoff is sent; the twin's `working` row watches it |
-| 4 | `process_job_create_ack` | `ACCEPTED`, or `REJECTED` with `reason_code` (`INVALID_PAYLOAD`, `COMMAND_EXPIRED`); `command_id` and `responding_to_uuid` name the job | The handoff is claimed, or refused |
+| 2 | `ready_for_work` | the envelope, `retry`, `carrier_id: null`, an empty `payload` | A ready row: the gateway may send one action |
+| 3 | `process_job_create` to the gantry | `command_id`, `process_job_id`, `process_type: plate_transfer` (an agreed extension), `processing_mode: PROCESS`, `recipe` with `recipe_id: move-plate` and `process_parameters` `{ action: SWAP, LOAD or UNLOAD, target_machine_id: the printer's serial, plate_type }`, and one unit `{ product_id: the unit, work_order_id, carrier_id: the plate expected on the bed, nest_id: gripper }` | The action's handoff is sent; the twin's `working` row watches it |
+| 4 | `process_job_create_ack` | `ACCEPTED`, or `REJECTED` with `reason_code` (`INVALID_PAYLOAD`); `detail`, `process_job_id`, and `responding_to_uuid`: the job's `message_id` | The handoff is claimed, or refused |
 | 5 | `process_start` | `carrier_id`, the plate the gantry read at pick | Kept on the watch |
-| 6 | `processing_event_occurred` | `TRAY_PICKED` (1), `EMPTY_TRAY_PLACED` (2) with the blank plate, `TRAY_ON_OUTFEED` (3) | Each event is an item on the watch |
-| 7 | `process_end` | `COMPLETED`, `PASS`, and `payload.placed_carrier_id`, the blank plate now on the bed | The printer's `harvesting` need resolves as the gantry; the unit's `printing` need resolves as the printer with the plate read at pick; the printer goes to `idling` on the blank one |
-| 8 | `product_exit` | `NORMAL_TRANSFER` | The printed plate is on the outfeed, on its way to edging |
+| 6 | `processing_event_occurred` | `event_code` `TRAY_PICKED`, `EMPTY_TRAY_PLACED` (with the blank plate in `carrier_id`), `TRAY_ON_OUTFEED`; `event_sequence` 1 to 3 per unit within the job, `event_catalog_version`, `process_step` | Each event is an item on the watch |
+| 7 | `process_end` | `COMPLETED`, `PASS`, `fail_reason_code: 0`, `start_ts`, `stop_ts`, `duration_sec`, and `payload.placed_carrier_id`, the blank plate now on the bed | The printer's `harvesting` need resolves as the gantry; the unit's `printing` need resolves as the printer with the plate read at pick; the printer goes to `idling` on the blank one |
+| 8 | `product_exit` | `NORMAL_TRANSFER`, `destination_station_id: edge-01` | The printed plate is on the outfeed, on its way to edging |
 | 9 | `event_receipt` to the gantry | One per `process_start`, `process_end` and `product_exit` | |
-| 10 | `machine_state_change`, `ready_for_work` | `EXECUTE` to `IDLE`, then ready again | The gantry is `waiting`; the next action may go |
+| 10 | `machine_state_change`, `ready_for_work` | PackML `state_previous: EXECUTE`, `state_current: IDLE`, then ready again | The gantry is `waiting`; the next action may go |
 
 The blank plate is seated before the printed one goes to the outfeed, since the gantry carries both. A harvest is `SWAP`, a printer with a bare bed gets `LOAD`, and `UNLOAD` lifts a plate off a printer leaving the pool. A repeated `process_job_create` gets its stored acknowledgement again and nothing moves twice. An idle gantry repeats `ready_for_work` with its heartbeat, so a site that was down when it first said it still sends it work.
 
 | What happens | On the site |
 |---|---|
 | The gantry reads a different plate at pick than the site expected | The plate it read is the truth: the unit's `printing` need resolves with it and keeps `expectedCarrierId`, the stations admit the unit by the plate they scan, and the handoff records `carrier-mismatch` |
-| The bed is empty at pick (`process_end` `FAILED`, `fail_reason_code: no-part-on-bed`) | The action is withdrawn; the printer's `harvesting` need is posted again and the gantry goes to `gantry-servicing` with that code until a person signs it back |
+| The bed is empty at pick (`process_end` `FAILED`, `fail_reason_code: 2001`, read as `no-part-on-bed`) | The action is withdrawn; the printer's `harvesting` need is posted again and the gantry goes to `gantry-servicing` with that code until a person signs it back |
 | The gantry rejects the action | The handoff is refused, the need is posted again, and the gantry goes to `gantry-servicing` with the reason code |
 | The gantry raises an alarm during an action | The action fails with the alarm's code and the gantry goes to `gantry-servicing` |
 
@@ -143,7 +143,7 @@ On the mock floor, `GANTRY_WRONG_TRAYS=1` has the gantry misread its next pickup
 
 ## A station works a carrier
 
-The three stations on `line-01` speak the line spec: the message definitions the line's stations implement. Topics, envelopes, field names and values follow it exactly; only names that identify a party are generic here. Every message carries the full envelope (`message_name`, `schema_version` `1.0`, `message_id`, `is_retry`, `ts`, `local_ts`, `local_timezone`, `site_id`, `line_id`, `machine_id`, `publisher_id`, `responding_to_uuid`, `payload`, `metadata`, `user_data`), and a station adds `station_id`, `operator_id`, `shift_id` and `recipe_id`. The topic names each station by its UUID (`machine_id`); `station_id` is `edge-01`, `mount-01` or `inspect-01`.
+The three stations on `line-01` speak the line spec: the message definitions the line's stations implement. Topics, envelopes, field names and values follow it exactly; only names that identify a party are generic here. It follows Message Definitions v1.0.0. Every message carries the full envelope (`message_name`, `schema_version` `1.2`, `message_id`, `ts`, `local_ts`, `local_timezone`, `site_id`, `line_id`, `machine_id`, `publisher_id`, `responding_to_uuid`, `payload`, `metadata`, `user_data`), a machine adds `station_id`, `operator_id`, `shift_id` and `recipe_id`, and every message but a receipt counts its resends in `retry` (0 first, the same `message_id` on every attempt). Every event carries `carrier_id`, null when it concerns no carrier. The topic names each station by its UUID (`machine_id`); `station_id` is `edge-01`, `mount-01` or `inspect-01`.
 
 | Channel | Topic | Carries |
 |---|---|---|
@@ -156,15 +156,15 @@ The unit parks its need for the station before the carrier gets there. On the fl
 | # | Message | Direction | Fields that matter | What the site does |
 |---|---|---|---|---|
 | 1 | `product_entry_scan` | events | `carrier_id`, `scan_data`, `scan_status: READ` | `plateIn` claims the parked need at that station by `carrierId` and keeps the scan on it |
-| 2 | `event_receipt` | commands | `message_ids`: the scan's `message_id`, `committed_at` | The scan is saved |
-| 3 | `process_job_create` | commands | `command_id`, `process_job_id` (`pj-<need key>`), `process_type`, `processing_mode: PROCESS`, `recipe` with `artifacts` (each file's UNC path on the share, `sha256`, `size_bytes`) and `process_parameters`, `units` with `product_id` (the order), `work_order_id`, `carrier_id`, `nest_id` | The job is kept on the need |
+| 2 | `event_receipt` | commands | `responding_to_uuid`: the scan's `message_id`, `retry_attempt_no`, `committed_at` | The scan is saved |
+| 3 | `process_job_create` | commands | `retry`, `command_id`, `process_job_id` (`pj-<need key>`), `process_type`, `processing_mode: PROCESS`, `recipe` with `artifacts` (each file's UNC path on the share, `sha256`, `size_bytes`) and `process_parameters`, `units` with `product_id` (the order), `work_order_id`, `carrier_id`, `nest_id` | The job is kept on the need |
 | 4 | `process_job_create_ack` | events | `result: ACCEPTED`, `responding_to_uuid`: the job's `message_id`, `process_job_id`, `detail` | `plateNote` keeps it on the need. A station reads and checks every file before it acknowledges |
-| 5 | `process_start` | events | `process_job_id`, `product_id`, `recipe_id`, `recipe_version` | `plateNote` keeps it on the need |
-| 6 | `event_receipt` | commands | the start's `message_id` | |
-| 7 | `process_end` | events | `execution_status: COMPLETED`, `outcome: PASS` or `FAIL`, `product_state`, `fail_reason_code` (0 on a pass), `start_ts`, `stop_ts`, `duration_sec`, `consumed_lots`, the value measured in `payload` | `plateOut` keeps it on the need; a `FAIL` resolves the need as failed |
-| 8 | `event_receipt` | commands | the end's `message_id` | |
+| 5 | `process_start` | events | `process_job_id`, `product_id`, `carrier_id`, `recipe_id`, `recipe_version` | `plateNote` keeps it on the need |
+| 6 | `event_receipt` | commands | `responding_to_uuid`: the start's `message_id` | |
+| 7 | `process_end` | events | `execution_status: COMPLETED`, `outcome: PASS` or `FAIL`, `fail_reason_code` (0 on a pass) with `defect_catalog_version`, `start_ts`, `stop_ts`, `duration_sec`, `consumed_lots`, `artifacts`, the value measured in `payload` | `plateOut` keeps it on the need; a `FAIL` resolves the need as failed |
+| 8 | `event_receipt` | commands | `responding_to_uuid`: the end's `message_id` | |
 | 9 | `product_exit` | events | `departure_reason: NORMAL_TRANSFER`, `destination_station_id` | `plateOut` keeps it on the need and resolves the need as done; the unit wakes and parks its next need |
-| 10 | `event_receipt` | commands | the exit's `message_id` | |
+| 10 | `event_receipt` | commands | `responding_to_uuid`: the exit's `message_id` | |
 
 Each receipt confirms one event, as soon as the site has saved it (`MACHINE_RECEIPT_DELAY_MS=0`). The spec receipts the scan, the start, the end, the exit and both alarm events; the ack and `connection_status` go at QoS 1 with no receipt. Messages from a station are found by `process_job_id`, and by `carrier_id` when a message has none.
 

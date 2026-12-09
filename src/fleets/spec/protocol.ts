@@ -1,9 +1,9 @@
 /**
  * The line spec's vocabulary: topic directions and channels, message names,
- * and the values its fields take. Message Definitions v0.9, sent as schema 1.0.
+ * and the values its fields take. Message Definitions v1.0.0, sent as schema 1.2.
  */
 
-export const SCHEMA_VERSION = '1.0';
+export const SCHEMA_VERSION = '1.2';
 
 /** Who sends: the site to a machine, or a machine to the site. A topic level, never a JSON field. */
 export const DIRECTION = { TO_MACHINE: 'host-eqp', TO_SITE: 'eqp-host' } as const;
@@ -50,7 +50,6 @@ export const ACK_RESULT = { ACCEPTED: 'ACCEPTED', REJECTED: 'REJECTED' } as cons
 export const PROCESSING_MODE = { PROCESS: 'PROCESS', BYPASS: 'BYPASS' } as const;
 export const EXECUTION_STATUS = { COMPLETED: 'COMPLETED', FAILED: 'FAILED', ABORTED: 'ABORTED' } as const;
 export const PROCESS_OUTCOME = { PASS: 'PASS', FAIL: 'FAIL', PENDING: 'PENDING' } as const;
-export const PRODUCT_STATE = { COMPLETE: 'COMPLETE', SCRAPPED: 'SCRAPPED', HOLD: 'HOLD' } as const;
 export const DEPARTURE = {
   NORMAL_TRANSFER: 'NORMAL_TRANSFER',
   BYPASS_TRANSFER: 'BYPASS_TRANSFER',
@@ -62,9 +61,12 @@ export const COMMUNICATION = { ONLINE: 'ONLINE', OFFLINE: 'OFFLINE' } as const;
 export const STATUS_REASON = { BIRTH: 'BIRTH', HEARTBEAT: 'HEARTBEAT', GRACEFUL_SHUTDOWN: 'GRACEFUL_SHUTDOWN', LWT: 'LWT' } as const;
 export const PLC_CONNECTION = { CONNECTED: 'CONNECTED', DISCONNECTED: 'DISCONNECTED', UNKNOWN: 'UNKNOWN' } as const;
 /** Why a machine turns a job down. */
-export const REASON_CODE = { RECIPE_UNAVAILABLE: 'RECIPE_UNAVAILABLE', INVALID_PAYLOAD: 'INVALID_PAYLOAD', COMMAND_EXPIRED: 'COMMAND_EXPIRED' } as const;
-/** What a machine is doing, as `machine_state_change` says it. */
-export const MACHINE_STATE = { IDLE: 'IDLE', EXECUTE: 'EXECUTE', STOPPED: 'STOPPED' } as const;
+export const REASON_CODE = { RECIPE_UNAVAILABLE: 'RECIPE_UNAVAILABLE', INVALID_PAYLOAD: 'INVALID_PAYLOAD', RECOVERY_REQUIRED: 'RECOVERY_REQUIRED' } as const;
+/** What a machine is doing, as `machine_state_change` says it: PackML states, the unit mode and the safety state. */
+export const STATE_MODEL = 'PACKML_TR88_2022';
+export const MACHINE_STATE = { IDLE: 'IDLE', EXECUTE: 'EXECUTE', STOPPED: 'STOPPED', HELD: 'HELD' } as const;
+export const UNIT_MODE = { PRODUCE: 'PRODUCE', MAINTENANCE: 'MAINTENANCE', MANUAL: 'MANUAL' } as const;
+export const SAFETY_STATE = { NORMAL: 'NORMAL', ESTOP_ACTIVE: 'ESTOP_ACTIVE', INTERLOCK_OPEN: 'INTERLOCK_OPEN', UNKNOWN: 'UNKNOWN' } as const;
 
 /** A machine sends `connection_status` at least this often. */
 export const HEARTBEAT_SECONDS = 60;

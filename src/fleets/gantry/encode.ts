@@ -1,21 +1,26 @@
 import { Machines, type MachineIdent } from '@hotmeshio/long-tail';
 
-import { GANTRY_MOVE } from '../../modules/constants';
-import { MESSAGE, jobMessage, stableMessageId, type SpecCommand, type WireMessage } from '../spec';
+import { GANTRY_MOVE, GANTRY_RECIPE } from '../../modules/constants';
+import { MESSAGE, PROCESSING_MODE, jobMessage, stableMessageId, type SpecCommand, type WireMessage } from '../spec';
+import { GANTRY_NEST } from './catalog';
 
-/** The process type a gantry action runs as. */
+/** The process type a gantry action runs as: an agreed extension of the spec's list. */
 export const PLATE_TRANSFER = 'plate_transfer';
 
-/** What the gantry is told in one action, beyond its envelope and `command_id`. */
+/** What the gantry is told in one action, beyond its envelope, `retry` and `command_id`. */
 export interface MoveFields {
   process_job_id: string;
   process_type: string;
-  action: string;
-  target_machine_id: string;
-  plate_type: string | null;
-  product_id: string | null;
-  expected_carrier_id: string | null;
-  expires_at: string | null;
+  processing_mode: string;
+  recipe: {
+    recipe_id: string;
+    recipe_version: string;
+    /** The action, the printer it is for, and the one plate type this gantry handles. */
+    process_parameters: { action: string; target_machine_id: string; plate_type: string | null };
+    artifacts: never[];
+  };
+  /** One unit: the printed plate to pick (its expected id), or for a load the job itself with no plate. */
+  units: Array<{ product_id: string; work_order_id: string; carrier_id: string | null; nest_id: string }>;
 }
 
 /** The commands sent to the gantry, by message id, so an acknowledgement that names only the message finds its command. */
@@ -42,15 +47,20 @@ export function moveFields(command: SpecCommand): MoveFields | null {
   const action = String(parameters.action ?? GANTRY_MOVE.SWAP);
   const target = parameters.targetMachineId;
   if (typeof target !== 'string' || !target || !args.jobId) return null;
+  const jobId = String(args.jobId);
+  const load = action === GANTRY_MOVE.LOAD;
+  const productId = load ? jobId : String(unit?.unitId ?? jobId);
   return {
-    process_job_id: String(args.jobId),
+    process_job_id: jobId,
     process_type: PLATE_TRANSFER,
-    action,
-    target_machine_id: target,
-    plate_type: typeof parameters.plateType === 'string' ? parameters.plateType : null,
-    product_id: action === GANTRY_MOVE.LOAD ? null : unit?.unitId ?? null,
-    expected_carrier_id: action === GANTRY_MOVE.LOAD ? null : unit?.carrierId ?? null,
-    expires_at: typeof args.expiresAt === 'string' ? args.expiresAt : null,
+    processing_mode: PROCESSING_MODE.PROCESS,
+    recipe: {
+      recipe_id: String(args.recipe?.id ?? GANTRY_RECIPE),
+      recipe_version: String(args.recipe?.version ?? '1'),
+      process_parameters: { action, target_machine_id: target, plate_type: typeof parameters.plateType === 'string' ? parameters.plateType : null },
+      artifacts: [],
+    },
+    units: [{ product_id: productId, work_order_id: String(args.orderRef ?? productId), carrier_id: load ? null : unit?.carrierId ?? null, nest_id: GANTRY_NEST }],
   };
 }
 

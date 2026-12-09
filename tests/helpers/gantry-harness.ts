@@ -20,7 +20,6 @@ export interface MoveRequest {
   unitId?: string;
   carrierId?: string | null;
   jobId?: string;
-  expiresAt?: string;
 }
 
 /** A mock gantry on an in-memory broker, with every spec message it sends kept in order. */
@@ -30,7 +29,7 @@ export async function makeGantryHarness(settings: Partial<GantrySettings> = {}) 
   const fleet = floorFleet(FLEET.GANTRY);
   const floor = new Floor();
   const entered: string[] = [];
-  floor.join(PROCESS.EDGING, (carrierId) => entered.push(carrierId));
+  floor.join(PROCESS.EDGING, (carrierId) => entered.push(carrierId), 'edge-01');
   const def = fleet.machines[0];
   const gantry = new MockGantry(def, fleet, new Machines.MemoryMachineLink(broker), {
     topicRoot: GANTRY_TOPIC_ROOT, timezone: TIMEZONE, cycleMs: 3, heartbeats: false, mintPlate: () => 'PL-NEW', ...settings,
@@ -47,15 +46,17 @@ export async function makeGantryHarness(settings: Partial<GantrySettings> = {}) 
   const ident = Machines.identOf(fleet, def.machineId);
   const sent = new SentMoves();
   /** Send one action as the site's codec writes it; returns its message. */
-  const sendMove = (request: MoveRequest = {}, cmdId: string = randomUUID(), retry = false): Record<string, any> => {
+  const sendMove = (request: MoveRequest = {}, cmdId: string = randomUUID(), attempt = 1): Record<string, any> => {
     const move = request.move ?? GANTRY_MOVE.SWAP;
+    const unitId = request.unitId ?? 'A-1042-1';
     const args = {
       jobId: request.jobId ?? `job-${cmdId}`,
-      units: [{ unitId: request.unitId ?? 'A-1042-1', carrierId: request.carrierId === undefined ? 'PL-7' : request.carrierId }],
-      ...(request.expiresAt ? { expiresAt: request.expiresAt } : {}),
+      orderRef: unitId,
+      recipe: { id: 'move-plate', version: '1' },
+      units: [{ unitId, carrierId: request.carrierId === undefined ? 'PL-7' : request.carrierId }],
       parameters: { action: move, targetMachineId: request.printer ?? 'PRN-002', plateType: 'textured-pei' },
     };
-    const [wire] = encodeMove(GANTRY_TOPIC_ROOT, TIMEZONE, ident, { cmdId, op: Machines.OP.DISPATCH, args, retry }, sent);
+    const [wire] = encodeMove(GANTRY_TOPIC_ROOT, TIMEZONE, ident, { cmdId, op: Machines.OP.DISPATCH, args, attempt, retry: attempt > 1 }, sent);
     broker.publish(wire.topic, wire.payload);
     return JSON.parse(wire.payload);
   };

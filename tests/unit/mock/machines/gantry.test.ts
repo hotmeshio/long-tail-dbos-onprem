@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  ACK_RESULT, COMMUNICATION, DEPARTURE, EXECUTION_STATUS, MACHINE_STATE, MESSAGE, PROCESS_OUTCOME, STATUS_REASON,
+  ACK_RESULT, COMMUNICATION, DEPARTURE, EXECUTION_STATUS, MACHINE_STATE, MESSAGE, PROCESS_OUTCOME, SAFETY_STATE, STATE_MODEL, STATUS_REASON, UNIT_MODE,
 } from '../../../../src/fleets/spec';
+import { keysOf, specKeysOf } from '../../../fixtures/spec-keys';
 import { GANTRY_EVENT, GANTRY_MOVE, LOG_EVENTS } from '../../../../src/modules/constants';
 import { makeGantryHarness as rig } from '../../../helpers/gantry-harness';
 
@@ -17,13 +18,27 @@ describe('MockGantry', () => {
     await gantry.stop();
   });
 
-  it('acknowledges an action with its command, its job and the message it answers', async () => {
+  it('acknowledges an action with its job and the message it answers, in the spec shape', async () => {
     const { sendMove, settle, acks } = await rig();
     const sent = sendMove({}, 'cmd-1');
     await settle();
-    expect(acks()).toEqual([expect.objectContaining({
-      command_id: 'cmd-1', process_job_id: sent.process_job_id, result: ACK_RESULT.ACCEPTED, reason_code: null, responding_to_uuid: sent.message_id,
-    })]);
+    const [ack] = acks();
+    expect(keysOf(ack)).toEqual(specKeysOf(MESSAGE.PROCESS_JOB_CREATE_ACK));
+    expect(ack).toMatchObject({
+      process_job_id: sent.process_job_id, result: ACK_RESULT.ACCEPTED, reason_code: null, responding_to_uuid: sent.message_id, carrier_id: null, retry: 0,
+    });
+    expect(ack.detail).toEqual(expect.any(String));
+    expect(ack).not.toHaveProperty('command_id');
+  });
+
+  it('writes each event with the keys the spec lists, and ready_for_work with none of its own', async () => {
+    const { sendMove, settle, events } = await rig();
+    sendMove();
+    await settle();
+    for (const name of [MESSAGE.READY_FOR_WORK, MESSAGE.PROCESS_START, MESSAGE.PROCESSING_EVENT_OCCURRED, MESSAGE.PROCESS_END, MESSAGE.PRODUCT_EXIT, MESSAGE.MACHINE_STATE_CHANGE]) {
+      expect(keysOf(events(name)[0])).toEqual(specKeysOf(name));
+    }
+    expect(events(MESSAGE.READY_FOR_WORK)[0]).toMatchObject({ carrier_id: null, payload: {} });
   });
 
   it('swaps: reads the plate at pick, seats the blank before the printed plate leaves, and names the seated plate', async () => {
@@ -39,10 +54,16 @@ describe('MockGantry', () => {
     expect(events(MESSAGE.PROCESSING_EVENT_OCCURRED).map((e) => [e.event_code, e.event_sequence, e.carrier_id])).toEqual([
       [GANTRY_EVENT.TRAY_PICKED, 1, 'PL-7'], [GANTRY_EVENT.EMPTY_TRAY_PLACED, 2, 'PL-NEW'], [GANTRY_EVENT.TRAY_ON_OUTFEED, 3, 'PL-7'],
     ]);
-    expect(events(MESSAGE.PROCESS_END)[0]).toMatchObject({
-      execution_status: EXECUTION_STATUS.COMPLETED, outcome: PROCESS_OUTCOME.PASS, carrier_id: 'PL-7', payload: { placed_carrier_id: 'PL-NEW' },
+    expect(events(MESSAGE.PROCESSING_EVENT_OCCURRED)[0]).toMatchObject({
+      work_order_id: 'A-1042-1', recipe_id: 'move-plate', recipe_version: '1', event_catalog_version: 'gantry-1', process_step: GANTRY_MOVE.SWAP,
+      payload: { target_machine_id: 'PRN-002' },
     });
-    expect(events(MESSAGE.PRODUCT_EXIT)[0]).toMatchObject({ carrier_id: 'PL-7', departure_reason: DEPARTURE.NORMAL_TRANSFER });
+    expect(events(MESSAGE.PROCESS_END)[0]).toMatchObject({
+      execution_status: EXECUTION_STATUS.COMPLETED, outcome: PROCESS_OUTCOME.PASS, fail_reason_code: 0, defect_catalog_version: 'gantry-1',
+      carrier_id: 'PL-7', consumed_lots: [], artifacts: [], payload: { target_machine_id: 'PRN-002', placed_carrier_id: 'PL-NEW' },
+    });
+    expect(events(MESSAGE.PROCESS_END)[0].duration_sec).toEqual(expect.any(Number));
+    expect(events(MESSAGE.PRODUCT_EXIT)[0]).toMatchObject({ carrier_id: 'PL-7', departure_reason: DEPARTURE.NORMAL_TRANSFER, destination_station_id: 'edge-01' });
     expect(entered).toEqual(['PL-7']);
     expect(gantry.position).toBe('PRN-002');
   });
@@ -51,18 +72,24 @@ describe('MockGantry', () => {
     const { sendMove, settle, events } = await rig();
     sendMove();
     await settle();
-    expect(events(MESSAGE.MACHINE_STATE_CHANGE).map((e) => [e.previous_state, e.current_state])).toEqual([
+    const changes = events(MESSAGE.MACHINE_STATE_CHANGE);
+    expect(changes.map((e) => [e.state_previous, e.state_current])).toEqual([
       [MACHINE_STATE.IDLE, MACHINE_STATE.EXECUTE], [MACHINE_STATE.EXECUTE, MACHINE_STATE.IDLE],
     ]);
+    expect(changes[0]).toMatchObject({
+      state_model: STATE_MODEL, unit_mode_current: UNIT_MODE.PRODUCE, safety_state: SAFETY_STATE.NORMAL, state_reason_code: GANTRY_MOVE.SWAP, carrier_id: null,
+    });
   });
 
   it('loads a bare bed: no pick, no exit, one plate seated', async () => {
     const { sendMove, settle, events, entered } = await rig();
     sendMove({ move: GANTRY_MOVE.LOAD, carrierId: null });
     await settle();
-    expect(events(MESSAGE.PROCESS_START)[0]).toMatchObject({ carrier_id: null, product_id: null });
+    const sent = events(MESSAGE.PROCESS_START)[0];
+    expect(sent).toMatchObject({ carrier_id: null });
+    expect(sent.product_id).toMatch(/^job-/);
     expect(events(MESSAGE.PROCESSING_EVENT_OCCURRED).map((e) => e.event_code)).toEqual([GANTRY_EVENT.EMPTY_TRAY_PLACED]);
-    expect(events(MESSAGE.PROCESS_END)[0].payload).toEqual({ placed_carrier_id: 'PL-NEW' });
+    expect(events(MESSAGE.PROCESS_END)[0].payload).toEqual({ target_machine_id: 'PRN-002', placed_carrier_id: 'PL-NEW' });
     expect(events(MESSAGE.PRODUCT_EXIT)).toEqual([]);
     expect(entered).toEqual([]);
   });
@@ -72,7 +99,7 @@ describe('MockGantry', () => {
     sendMove({ move: GANTRY_MOVE.UNLOAD, carrierId: 'PL-9' });
     await settle();
     expect(events(MESSAGE.PROCESSING_EVENT_OCCURRED).map((e) => e.event_code)).toEqual([GANTRY_EVENT.TRAY_PICKED, GANTRY_EVENT.TRAY_ON_OUTFEED]);
-    expect(events(MESSAGE.PROCESS_END)[0].payload).toEqual({ placed_carrier_id: null });
+    expect(events(MESSAGE.PROCESS_END)[0].payload).toEqual({ target_machine_id: 'PRN-002', placed_carrier_id: null });
     expect(entered).toEqual(['PL-9']);
   });
 

@@ -6,6 +6,7 @@ import { SentMoves } from '../../../../src/fleets/gantry/encode';
 import { gantryEvents } from '../../../../src/fleets/gantry/events';
 import { ACK_RESULT, EXECUTION_STATUS, MESSAGE, PROCESS_OUTCOME, specCodec, stationMessage, type StationScope } from '../../../../src/fleets/spec';
 import { GANTRY_COMMANDS } from '../../../../src/fleets/gantry/commands';
+import { GANTRY_DEFECT } from '../../../../src/fleets/gantry/catalog';
 import { GANTRY_EVENT, GANTRY_FAIL } from '../../../../src/modules/constants';
 import { floorFleet } from '../../../helpers/station-harness';
 
@@ -71,11 +72,18 @@ describe('gantryEvents', () => {
     expect(finished.body?.id).not.toBe(end.message_id);
   });
 
-  it('reads a failed end as the job withdrawn with its reason', () => {
+  it('reads a failed end as the job withdrawn, its defect code read as the site names it', () => {
     const [withdrawn] = decode(fromGantry(MESSAGE.PROCESS_END, {
-      execution_status: EXECUTION_STATUS.FAILED, outcome: PROCESS_OUTCOME.FAIL, fail_reason_code: GANTRY_FAIL.NO_PART_ON_BED,
+      execution_status: EXECUTION_STATUS.FAILED, outcome: PROCESS_OUTCOME.FAIL, fail_reason_code: GANTRY_DEFECT.NO_PART_ON_BED,
     }));
     expect(withdrawn.body?.body).toMatchObject({ event: JOB_EVENT.WITHDRAWN, reason: GANTRY_FAIL.NO_PART_ON_BED });
+  });
+
+  it('keeps a defect code it does not know as the code itself, and an aborted end without one as its status', () => {
+    const [unknown] = decode(fromGantry(MESSAGE.PROCESS_END, { execution_status: EXECUTION_STATUS.FAILED, outcome: PROCESS_OUTCOME.FAIL, fail_reason_code: 2999 }));
+    expect(unknown.body?.body).toMatchObject({ event: JOB_EVENT.WITHDRAWN, reason: '2999' });
+    const [aborted] = decode(fromGantry(MESSAGE.PROCESS_END, { execution_status: EXECUTION_STATUS.ABORTED, outcome: PROCESS_OUTCOME.FAIL, fail_reason_code: null }));
+    expect(aborted.body?.body).toMatchObject({ event: JOB_EVENT.WITHDRAWN, reason: EXECUTION_STATUS.ABORTED });
   });
 
   it('reads the exit as the job released', () => {
@@ -84,10 +92,10 @@ describe('gantryEvents', () => {
   });
 
   it('reads ready_for_work as the ready signal, and keeps anything else as a report', () => {
-    const [ready] = decode(fromGantry(MESSAGE.READY_FOR_WORK, { position: null }));
+    const [ready] = decode(fromGantry(MESSAGE.READY_FOR_WORK, { carrier_id: null }));
     expect(ready.parsed).toMatchObject({ kind: CHANNEL.READY });
     expect(ready.body?.body).toEqual({ ready: true });
-    const [state] = decode(fromGantry(MESSAGE.MACHINE_STATE_CHANGE, { previous_state: 'IDLE', current_state: 'EXECUTE' }));
+    const [state] = decode(fromGantry(MESSAGE.MACHINE_STATE_CHANGE, { state_previous: 'IDLE', state_current: 'EXECUTE', state_model: 'PACKML_TR88_2022' }));
     expect(state.parsed).toMatchObject({ kind: 'report', key: MESSAGE.MACHINE_STATE_CHANGE });
   });
 });

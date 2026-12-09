@@ -21,12 +21,15 @@ export type EventReader = (ident: MachineIdent, msg: SpecMessage, line: LineWrit
 /** Reads one fleet's spec messages into line-protocol inspections; `events` reads each event that is not an alarm. */
 export function specReader(root: string, fleet: FleetDef, events: EventReader) {
   const machines = new Map(fleet.machines.map((m) => [m.address ?? m.machineId, m.machineId]));
+  /** The attempt of each event awaiting its receipt, so the receipt copies it. */
+  const attempts = new Map<string, number>();
 
   const line: LineWriter = (ident, channel, body, msg, { retained, id } = {}) => {
     const at = typeof msg.ts === 'string' ? msg.ts : typeof msg.prepared_at === 'string' ? msg.prepared_at : undefined;
     const env = buildEnvelope(ident, body, { id: id ?? String(msg.message_id), ...(at ? { at } : {}) });
     const inspected = inspectMessage(root, machineTopic(root, ident, channel), JSON.stringify(env), retained);
     const receipted = !id && RECEIPTED.includes(String(msg.message_name));
+    if (receipted) attempts.set(String(msg.message_id), Number(msg.retry ?? 0));
     return { ...inspected, parsed: inspected.parsed && { ...inspected.parsed, ident }, ...(receipted ? { receiptId: String(msg.message_id) } : {}) };
   };
 
@@ -79,5 +82,12 @@ export function specReader(root: string, fleet: FleetDef, events: EventReader) {
     return events(ident, msg, line);
   }
 
-  return { decode };
+  /** The attempt a receipted event arrived as; forgotten once the receipt is written. */
+  function retryOf(messageId: string): number {
+    const attempt = attempts.get(messageId) ?? 0;
+    attempts.delete(messageId);
+    return attempt;
+  }
+
+  return { decode, retryOf };
 }
