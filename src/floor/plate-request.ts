@@ -1,4 +1,4 @@
-import { ACK_RESULT, PROCESS_OUTCOME } from '../fleets/station/spec/protocol';
+import { ACK_RESULT, PROCESS_OUTCOME } from '../fleets/spec/protocol';
 import { FLEET } from '../modules/constants';
 
 /** A station's message, as the gateway hands it to a workflow. A message a person sends carries no row and no site. */

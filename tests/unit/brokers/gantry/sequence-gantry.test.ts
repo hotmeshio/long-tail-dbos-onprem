@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { BrokerRow } from '../../../../src/brokers/rows';
 import { sequenceGantry } from '../../../../src/brokers/gantry/sequence-gantry';
-import { ESCALATION_STATUS, GANTRY_HOLD_MINUTES, GANTRY_STATE, ROLE, ROW_TYPE, STOP_KIND } from '../../../../src/modules/constants';
+import { ESCALATION_STATUS, GANTRY_HOLD_MINUTES, GANTRY_MOVE, GANTRY_STATE, ROLE, ROW_TYPE, STOP_KIND } from '../../../../src/modules/constants';
 import { fakeBrokerContext, page, refusedRead } from '../../../helpers/fake-broker-context';
 
 const PAGE = 50;
@@ -53,14 +53,14 @@ describe('sequenceGantry', () => {
   });
 
   it('binds the chosen stop: the need is held for the gantry, the gantry is handed the stop', async () => {
-    const harvest = stop(3, STOP_KIND.HARVEST, { reload: true, carrierId: 'PLT-9' });
+    const harvest = stop(3, STOP_KIND.HARVEST, { move: GANTRY_MOVE.SWAP, carrierId: 'PLT-9' });
     const { ctx, escalations } = floor([gantry()], [harvest]);
     expect(await sequenceGantry(ctx)).toEqual({ counts: { free: 1, stops: 1, sent: 1 } });
     expect(escalations.bind).toHaveBeenCalledWith({
       need: { id: 'stop-3', holdMinutes: GANTRY_HOLD_MINUTES, metadata: { gantry: 'GAN-001' } },
       offer: {
         signalKey: 'twin-gantry-01',
-        payload: { needId: 'stop-3', serialNumber: 'PRN-003', machineId: 'p1s-03', position: 3, kind: STOP_KIND.HARVEST, reload: true, carrierId: 'PLT-9', unitId: null },
+        payload: { needId: 'stop-3', serialNumber: 'PRN-003', machineId: 'p1s-03', position: 3, kind: STOP_KIND.HARVEST, move: GANTRY_MOVE.SWAP, carrierId: 'PLT-9', unitId: null },
       },
       assignee: 'line-controller-site-1-gantry',
     });
@@ -72,10 +72,16 @@ describe('sequenceGantry', () => {
     expect(escalations.bind.mock.calls[0][0]).toMatchObject({ offer: { payload: { unitId: 'A-1042' } } });
   });
 
-  it('sends a plate stop with no reload and no plate aboard', async () => {
+  it('sends a plate stop with the load its need asks for and no plate aboard', async () => {
+    const { ctx, escalations } = floor([gantry()], [], [stop(2, STOP_KIND.PLATE, { move: GANTRY_MOVE.LOAD })]);
+    await sequenceGantry(ctx);
+    expect(escalations.bind.mock.calls[0][0]).toMatchObject({ offer: { payload: { kind: STOP_KIND.PLATE, move: GANTRY_MOVE.LOAD, carrierId: null } } });
+  });
+
+  it('hands on no action when the need names none', async () => {
     const { ctx, escalations } = floor([gantry()], [], [stop(2, STOP_KIND.PLATE)]);
     await sequenceGantry(ctx);
-    expect(escalations.bind.mock.calls[0][0]).toMatchObject({ offer: { payload: { kind: STOP_KIND.PLATE, reload: false, carrierId: null } } });
+    expect(escalations.bind.mock.calls[0][0]).toMatchObject({ offer: { payload: { move: null } } });
   });
 
   it('serves a stop on the way to the one waiting longest, by the time its print completed', async () => {

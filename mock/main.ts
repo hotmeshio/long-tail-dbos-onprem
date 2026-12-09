@@ -30,6 +30,7 @@ export interface Mischief {
   spoolPrints: number;
   gantryRefuses: number;
   gantryEmptyBeds: number;
+  gantryWrongTrays: number;
   stationFails: Record<string, string[]>;
   stationPauses: Record<string, string[]>;
   stationFaults: Record<string, string[]>;
@@ -143,9 +144,13 @@ function machinesOf(fleet: FleetDef, url: string, floor: Floor, mischief: Mischi
       const card = { ...printerLogin(id), tls: tls() };
       return new MockPrinter(def, fleet, link, { topicRoot: settings.topicRoot, cycleMs: settings.cycleMs, heartbeats: settings.heartbeats, alarm: mischief.printerAlarms[id], ...spoolOf(mischief.spoolPrints, index), card });
     }
-    if (def.process === PROCESS.MOVE) return new MockGantry(def, fleet, link, { ...settings, refuses: mischief.gantryRefuses, emptyBeds: mischief.gantryEmptyBeds }, floor);
-    const orders = { failOrders: mischief.stationFails[id], pauseOrders: mischief.stationPauses[id], faultOrders: mischief.stationFaults[id] };
     const timezone = process.env.SITE_TIMEZONE || DEFAULTS.TIMEZONE;
+    if (def.process === PROCESS.MOVE) {
+      return new MockGantry(def, fleet, link, {
+        ...settings, timezone, refuses: mischief.gantryRefuses, emptyBeds: mischief.gantryEmptyBeds, wrongTrays: mischief.gantryWrongTrays,
+      }, floor);
+    }
+    const orders = { failOrders: mischief.stationFails[id], pauseOrders: mischief.stationPauses[id], faultOrders: mischief.stationFaults[id] };
     return new MockStation(def, fleet, link, { ...settings, ...orders, timezone, readFile: readFile(), capacity: stationCapacity }, floor);
   });
 }
@@ -157,6 +162,7 @@ async function main(): Promise<void> {
     spoolPrints: parseCount('SPOOL_PRINTS', process.env.SPOOL_PRINTS),
     gantryRefuses: parseCount('GANTRY_REFUSES', process.env.GANTRY_REFUSES),
     gantryEmptyBeds: parseCount('GANTRY_EMPTY_BEDS', process.env.GANTRY_EMPTY_BEDS),
+    gantryWrongTrays: parseCount('GANTRY_WRONG_TRAYS', process.env.GANTRY_WRONG_TRAYS),
     stationFails: parseOrders('STATION_FAILS', process.env.STATION_FAILS),
     stationPauses: parseOrders('STATION_PAUSES', process.env.STATION_PAUSES),
     stationFaults: parseOrders('STATION_FAULTS', process.env.STATION_FAULTS),

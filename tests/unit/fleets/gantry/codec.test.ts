@@ -1,25 +1,26 @@
 import { describe, expect, it } from 'vitest';
 
 import { gantryCodec } from '../../../../src/fleets/gantry/codec';
-import { GANTRY_OP } from '../../../../src/modules/constants';
-import { rowOpForm, rowOpNames } from '../../../helpers/row-ops';
+import { rowOpNames } from '../../../helpers/row-ops';
+import { floorFleet } from '../../../helpers/station-harness';
+
+const codec = gantryCodec('line/v1', 'America/Chicago')(floorFleet('gantry'));
 
 describe('gantryCodec', () => {
-  const codec = gantryCodec('line/v1')({ siteId: 'site-1', fleetId: 'gantry', machines: [] });
-
-  const moves = [GANTRY_OP.LOAD_PLATE, GANTRY_OP.UNLOAD_PLATE, GANTRY_OP.SWAP_PLATE];
-
-  it('offers the plate moves and the comm check, each with a form', () => {
-    expect(rowOpNames(codec)).toEqual([...moves, GANTRY_OP.COMM_CHECK]);
-    for (const op of moves) expect(rowOpForm(codec, op).required).toContain('printer');
-    expect(rowOpForm(codec, GANTRY_OP.COMM_CHECK).required).toEqual([]);
+  it("hears the gantry's events and telemetry and writes to its commands", () => {
+    expect(codec.channels).toEqual({ events: ['events', 'telemetry'], telemetry: [], commands: ['commands'] });
   });
 
-  it('offers no control ops', () => {
+  it('lays each channel out under the gantry, in the direction it travels', () => {
+    const scope = { siteId: 'site-1', lineId: 'gantry', address: 'gantry-01' };
+    expect(codec.topicFor?.(scope, 'events')).toBe('line/v1/site-1/gantry/eqp-host/gantry-01/events');
+    expect(codec.topicFor?.(scope, 'commands')).toBe('line/v1/site-1/gantry/host-eqp/gantry-01/commands');
+  });
+
+  it('is sent handoffs only, receipts what the spec receipts, and names each alarm occurrence once', () => {
+    expect(rowOpNames(codec)).toEqual([]);
     expect(codec.controlOps).toEqual([]);
-  });
-
-  it('says in each form what the gantry reports during the move', () => {
-    for (const op of moves) expect(rowOpForm(codec, op).description).toMatch(/reports/);
+    expect(typeof codec.receipt).toBe('function');
+    expect(codec.alarmIds).toBe('occurrence');
   });
 });

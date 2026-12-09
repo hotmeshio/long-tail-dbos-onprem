@@ -1,5 +1,5 @@
 import { PROCESS, type StationProcess } from '../../modules/constants';
-import type { Artifact } from '../../fleets/station/spec/protocol';
+import type { Artifact } from '../../fleets/station/job';
 import type { StagedAsset, StagedItem } from '../../types/manufacturing';
 
 /** What one station is told for an order: the product, its work order, the files it reads and the settings it runs. */

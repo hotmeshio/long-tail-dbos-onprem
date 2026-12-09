@@ -1,376 +1,764 @@
 [
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/gantry-01/presence",
+    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/telemetry",
     "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "gantry",
-        "machine": "gantry-01"
-      },
-      "body": {
-        "online": true,
-        "software": "1.0.0",
-        "sessionId": "<uuid>"
-      }
+      "message_name": "connection_status",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "gantry-01",
+      "responding_to_uuid": null,
+      "station_id": "gantry-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "connection_id": "<uuid>",
+      "communication_state": "ONLINE",
+      "status_reason": "BIRTH",
+      "plc_connection_state": "CONNECTED",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
     }
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/gantry-01/snapshot",
+    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
     "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "gantry",
-        "machine": "gantry-01"
-      },
-      "body": {
-        "bootId": "<uuid>",
-        "software": "1.0.0",
-        "mode": "idle",
-        "enabled": true,
-        "recipe": null,
-        "jobs": [],
-        "alarms": [],
-        "cycles": 0
-      }
-    }
-  },
-  {
-    "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/gantry-01/report/ready_for_work",
-    "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "gantry",
-        "machine": "gantry-01"
-      },
-      "body": {
-        "ready": true,
-        "position": null
-      }
+      "message_name": "ready_for_work",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "gantry-01",
+      "responding_to_uuid": null,
+      "station_id": "gantry-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "position": null,
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
     }
   },
   {
     "direction": "to machine",
-    "topic": "line/v1/site-1/gantry/gantry-01/cmd",
+    "topic": "line/v1/site-1/gantry/host-eqp/gantry-01/commands",
     "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "gantry",
-        "machine": "gantry-01"
-      },
-      "body": {
-        "cmdId": "cmd-swap",
-        "op": "swap-plate",
-        "args": {
-          "printer": "PRN-001",
-          "position": 1,
-          "carrierId": "PL-004821",
-          "reload": true
-        }
-      }
+      "message_name": "process_job_create",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "automation_manager",
+      "responding_to_uuid": null,
+      "command_id": "cmd-swap",
+      "process_job_id": "job-swap",
+      "process_type": "plate_transfer",
+      "action": "SWAP",
+      "target_machine_id": "PRN-001",
+      "plate_type": "textured-pei",
+      "product_id": "A-1042-1",
+      "expected_carrier_id": "PL-004821",
+      "expires_at": null,
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
     }
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/gantry-01/cmd/reply",
+    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
     "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "gantry",
-        "machine": "gantry-01"
-      },
-      "body": {
-        "cmdId": "cmd-swap",
-        "status": "accepted",
-        "reason": "swap-plate at PRN-001",
-        "preparing": true
-      }
+      "message_name": "process_job_create_ack",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "gantry-01",
+      "responding_to_uuid": "<uuid>",
+      "station_id": "gantry-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "command_id": "cmd-swap",
+      "process_job_id": "job-swap",
+      "result": "ACCEPTED",
+      "reason_code": null,
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
     }
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/gantry-01/report/processing_event_occurred",
+    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
     "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "gantry",
-        "machine": "gantry-01"
-      },
-      "body": {
-        "event_code": "PLATE_PICKED",
-        "event_sequence": 1,
-        "printer": "PRN-001",
-        "carrierId": "PL-004821"
-      }
+      "message_name": "machine_state_change",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "gantry-01",
+      "responding_to_uuid": null,
+      "station_id": "gantry-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "previous_state": "IDLE",
+      "current_state": "EXECUTE",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
     }
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/gantry-01/report/processing_event_occurred",
+    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
     "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "gantry",
-        "machine": "gantry-01"
-      },
-      "body": {
-        "event_code": "PLATE_ON_CONVEYOR",
-        "event_sequence": 2,
-        "printer": "PRN-001",
-        "carrierId": "PL-004821"
-      }
-    }
-  },
-  {
-    "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/gantry-01/report/processing_event_occurred",
-    "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "gantry",
-        "machine": "gantry-01"
-      },
-      "body": {
-        "event_code": "BLANK_PLATE_PLACED",
-        "event_sequence": 3,
-        "printer": "PRN-001",
-        "carrierId": "PL-004822"
-      }
-    }
-  },
-  {
-    "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/gantry-01/snapshot",
-    "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "gantry",
-        "machine": "gantry-01"
-      },
-      "body": {
-        "bootId": "<uuid>",
-        "software": "1.0.0",
-        "mode": "idle",
-        "enabled": true,
-        "recipe": null,
-        "jobs": [],
-        "alarms": [],
-        "cycles": 1
-      }
-    }
-  },
-  {
-    "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/gantry-01/cmd/reply",
-    "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "gantry",
-        "machine": "gantry-01"
-      },
-      "body": {
-        "cmdId": "cmd-swap",
-        "status": "completed",
-        "reason": "swap-plate PL-004821 at PRN-001 done",
-        "data": {
-          "carrierId": "PL-004822"
-        }
-      }
-    }
-  },
-  {
-    "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/gantry-01/report/ready_for_work",
-    "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "gantry",
-        "machine": "gantry-01"
-      },
-      "body": {
-        "ready": true,
-        "position": "PRN-001"
-      }
+      "message_name": "process_start",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "gantry-01",
+      "responding_to_uuid": null,
+      "station_id": "gantry-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "process_job_id": "job-swap",
+      "product_id": "A-1042-1",
+      "carrier_id": "PL-004821",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
     }
   },
   {
     "direction": "to machine",
-    "topic": "line/v1/site-1/gantry/gantry-01/cmd",
+    "topic": "line/v1/site-1/gantry/host-eqp/gantry-01/commands",
     "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "gantry",
-        "machine": "gantry-01"
-      },
-      "body": {
-        "cmdId": "cmd-load",
-        "op": "load-plate",
-        "args": {
-          "printer": "PRN-002",
-          "position": 2
-        }
-      }
+      "message_name": "event_receipt",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "automation_manager",
+      "responding_to_uuid": null,
+      "message_ids": [
+        "<uuid>"
+      ],
+      "committed_at": "<time>",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
     }
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/gantry-01/cmd/reply",
+    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
     "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "gantry",
-        "machine": "gantry-01"
-      },
-      "body": {
-        "cmdId": "cmd-load",
-        "status": "accepted",
-        "reason": "load-plate at PRN-002",
-        "preparing": true
-      }
+      "message_name": "processing_event_occurred",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "gantry-01",
+      "responding_to_uuid": null,
+      "station_id": "gantry-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "process_job_id": "job-swap",
+      "product_id": "A-1042-1",
+      "event_code": "TRAY_PICKED",
+      "event_sequence": 1,
+      "carrier_id": "PL-004821",
+      "target_machine_id": "PRN-001",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
     }
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/gantry-01/report/processing_event_occurred",
+    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
     "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "gantry",
-        "machine": "gantry-01"
-      },
-      "body": {
-        "event_code": "BLANK_PLATE_PLACED",
-        "event_sequence": 1,
-        "printer": "PRN-002",
-        "carrierId": "PL-004822"
-      }
+      "message_name": "processing_event_occurred",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "gantry-01",
+      "responding_to_uuid": null,
+      "station_id": "gantry-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "process_job_id": "job-swap",
+      "product_id": "A-1042-1",
+      "event_code": "EMPTY_TRAY_PLACED",
+      "event_sequence": 2,
+      "carrier_id": "PL-004822",
+      "target_machine_id": "PRN-001",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
     }
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/gantry-01/snapshot",
+    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
     "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "gantry",
-        "machine": "gantry-01"
-      },
-      "body": {
-        "bootId": "<uuid>",
-        "software": "1.0.0",
-        "mode": "idle",
-        "enabled": true,
-        "recipe": null,
-        "jobs": [],
-        "alarms": [],
-        "cycles": 2
-      }
+      "message_name": "processing_event_occurred",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "gantry-01",
+      "responding_to_uuid": null,
+      "station_id": "gantry-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "process_job_id": "job-swap",
+      "product_id": "A-1042-1",
+      "event_code": "TRAY_ON_OUTFEED",
+      "event_sequence": 3,
+      "carrier_id": "PL-004821",
+      "target_machine_id": "PRN-001",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
     }
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/gantry-01/cmd/reply",
+    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
     "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "gantry",
-        "machine": "gantry-01"
+      "message_name": "process_end",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "gantry-01",
+      "responding_to_uuid": null,
+      "station_id": "gantry-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "process_job_id": "job-swap",
+      "product_id": "A-1042-1",
+      "carrier_id": "PL-004821",
+      "execution_status": "COMPLETED",
+      "outcome": "PASS",
+      "product_state": "COMPLETE",
+      "payload": {
+        "placed_carrier_id": "PL-004822"
       },
-      "body": {
-        "cmdId": "cmd-load",
-        "status": "completed",
-        "reason": "load-plate PL-004822 at PRN-002 done",
-        "data": {
-          "carrierId": "PL-004822"
-        }
-      }
+      "metadata": {},
+      "user_data": {}
+    }
+  },
+  {
+    "direction": "to machine",
+    "topic": "line/v1/site-1/gantry/host-eqp/gantry-01/commands",
+    "payload": {
+      "message_name": "event_receipt",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "automation_manager",
+      "responding_to_uuid": null,
+      "message_ids": [
+        "<uuid>"
+      ],
+      "committed_at": "<time>",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
     }
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/gantry-01/report/ready_for_work",
+    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
     "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "gantry",
-        "machine": "gantry-01"
-      },
-      "body": {
-        "ready": true,
-        "position": "PRN-002"
-      }
+      "message_name": "product_exit",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "gantry-01",
+      "responding_to_uuid": null,
+      "station_id": "gantry-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "process_job_id": "job-swap",
+      "product_id": "A-1042-1",
+      "carrier_id": "PL-004821",
+      "departure_reason": "NORMAL_TRANSFER",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
+    }
+  },
+  {
+    "direction": "to machine",
+    "topic": "line/v1/site-1/gantry/host-eqp/gantry-01/commands",
+    "payload": {
+      "message_name": "event_receipt",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "automation_manager",
+      "responding_to_uuid": null,
+      "message_ids": [
+        "<uuid>"
+      ],
+      "committed_at": "<time>",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
     }
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/gantry-01/presence",
+    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
     "payload": {
-      "v": "1",
-      "id": "<uuid>",
-      "at": "<time>",
-      "source": {
-        "site": "site-1",
-        "line": "gantry",
-        "machine": "gantry-01"
+      "message_name": "machine_state_change",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "gantry-01",
+      "responding_to_uuid": null,
+      "station_id": "gantry-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "previous_state": "EXECUTE",
+      "current_state": "IDLE",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
+    "payload": {
+      "message_name": "ready_for_work",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "gantry-01",
+      "responding_to_uuid": null,
+      "station_id": "gantry-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "position": "PRN-001",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
+    }
+  },
+  {
+    "direction": "to machine",
+    "topic": "line/v1/site-1/gantry/host-eqp/gantry-01/commands",
+    "payload": {
+      "message_name": "process_job_create",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "automation_manager",
+      "responding_to_uuid": null,
+      "command_id": "cmd-load",
+      "process_job_id": "job-load",
+      "process_type": "plate_transfer",
+      "action": "LOAD",
+      "target_machine_id": "PRN-002",
+      "plate_type": "textured-pei",
+      "product_id": null,
+      "expected_carrier_id": null,
+      "expires_at": null,
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
+    "payload": {
+      "message_name": "process_job_create_ack",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "gantry-01",
+      "responding_to_uuid": "<uuid>",
+      "station_id": "gantry-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "command_id": "cmd-load",
+      "process_job_id": "job-load",
+      "result": "ACCEPTED",
+      "reason_code": null,
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
+    "payload": {
+      "message_name": "machine_state_change",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "gantry-01",
+      "responding_to_uuid": null,
+      "station_id": "gantry-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "previous_state": "IDLE",
+      "current_state": "EXECUTE",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
+    "payload": {
+      "message_name": "process_start",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "gantry-01",
+      "responding_to_uuid": null,
+      "station_id": "gantry-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "process_job_id": "job-load",
+      "product_id": null,
+      "carrier_id": null,
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
+    }
+  },
+  {
+    "direction": "to machine",
+    "topic": "line/v1/site-1/gantry/host-eqp/gantry-01/commands",
+    "payload": {
+      "message_name": "event_receipt",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "automation_manager",
+      "responding_to_uuid": null,
+      "message_ids": [
+        "<uuid>"
+      ],
+      "committed_at": "<time>",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
+    "payload": {
+      "message_name": "processing_event_occurred",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "gantry-01",
+      "responding_to_uuid": null,
+      "station_id": "gantry-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "process_job_id": "job-load",
+      "product_id": null,
+      "event_code": "EMPTY_TRAY_PLACED",
+      "event_sequence": 1,
+      "carrier_id": "PL-004823",
+      "target_machine_id": "PRN-002",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
+    "payload": {
+      "message_name": "process_end",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "gantry-01",
+      "responding_to_uuid": null,
+      "station_id": "gantry-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "process_job_id": "job-load",
+      "product_id": null,
+      "carrier_id": null,
+      "execution_status": "COMPLETED",
+      "outcome": "PASS",
+      "product_state": "COMPLETE",
+      "payload": {
+        "placed_carrier_id": "PL-004823"
       },
-      "body": {
-        "online": false,
-        "sessionId": "<uuid>",
-        "reason": "graceful"
-      }
+      "metadata": {},
+      "user_data": {}
+    }
+  },
+  {
+    "direction": "to machine",
+    "topic": "line/v1/site-1/gantry/host-eqp/gantry-01/commands",
+    "payload": {
+      "message_name": "event_receipt",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "automation_manager",
+      "responding_to_uuid": null,
+      "message_ids": [
+        "<uuid>"
+      ],
+      "committed_at": "<time>",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
+    "payload": {
+      "message_name": "machine_state_change",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "gantry-01",
+      "responding_to_uuid": null,
+      "station_id": "gantry-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "previous_state": "EXECUTE",
+      "current_state": "IDLE",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
+    "payload": {
+      "message_name": "ready_for_work",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "gantry-01",
+      "responding_to_uuid": null,
+      "station_id": "gantry-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "position": "PRN-002",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/telemetry",
+    "payload": {
+      "message_name": "connection_status",
+      "schema_version": "1.0",
+      "message_id": "<uuid>",
+      "is_retry": false,
+      "ts": "<time>",
+      "local_ts": "<local time>",
+      "local_timezone": "America/Chicago",
+      "site_id": "site-1",
+      "line_id": "gantry",
+      "machine_id": "gantry-01",
+      "publisher_id": "gantry-01",
+      "responding_to_uuid": null,
+      "station_id": "gantry-01",
+      "operator_id": null,
+      "shift_id": null,
+      "recipe_id": null,
+      "connection_id": "<uuid>",
+      "communication_state": "OFFLINE",
+      "status_reason": "GRACEFUL_SHUTDOWN",
+      "plc_connection_state": "DISCONNECTED",
+      "payload": {},
+      "metadata": {},
+      "user_data": {}
     }
   }
 ]

@@ -1,15 +1,29 @@
+import { randomUUID } from 'node:crypto';
+
 import { Machines } from '@hotmeshio/long-tail';
 
 import { Floor } from '../../mock/floor';
 import { MockGantry, type GantrySettings } from '../../mock/machines/gantry';
-import { FLEET, GANTRY_READY_REPORT, GANTRY_REPORT, PROCESS } from '../../src/modules/constants';
+import { SentMoves, encodeMove } from '../../src/fleets/gantry/encode';
+import { MESSAGE, SPEC_CHANNEL, parseSpecTopic } from '../../src/fleets/spec';
+import { FLEET, GANTRY_MOVE, PROCESS, type GantryMove } from '../../src/modules/constants';
 import { spyOnLog } from './log-spy';
-import { floorFleet } from './station-harness';
+import { SITE_ID, STATION_TOPIC_ROOT, TIMEZONE, floorFleet } from './station-harness';
 
-const { CHANNEL } = Machines;
-const ROOT = 'line/v1';
+export const GANTRY_TOPIC_ROOT = STATION_TOPIC_ROOT;
+const OBSERVER = 'test-observer';
 
-/** A mock gantry on an in-memory broker, with everything it publishes kept in order. */
+/** What a site asks of the gantry in one action. */
+export interface MoveRequest {
+  move?: GantryMove;
+  printer?: string;
+  unitId?: string;
+  carrierId?: string | null;
+  jobId?: string;
+  expiresAt?: string;
+}
+
+/** A mock gantry on an in-memory broker, with every spec message it sends kept in order. */
 export async function makeGantryHarness(settings: Partial<GantrySettings> = {}) {
   const logged = spyOnLog();
   const broker = new Machines.MemoryBroker();
@@ -17,29 +31,51 @@ export async function makeGantryHarness(settings: Partial<GantrySettings> = {}) 
   const floor = new Floor();
   const entered: string[] = [];
   floor.join(PROCESS.EDGING, (carrierId) => entered.push(carrierId));
-  const gantry = new MockGantry(fleet.machines[0], fleet, new Machines.MemoryMachineLink(broker), {
-    topicRoot: ROOT, cycleMs: 2, heartbeats: false, mintPlate: () => 'PL-NEW', ...settings,
+  const def = fleet.machines[0];
+  const gantry = new MockGantry(def, fleet, new Machines.MemoryMachineLink(broker), {
+    topicRoot: GANTRY_TOPIC_ROOT, timezone: TIMEZONE, cycleMs: 3, heartbeats: false, mintPlate: () => 'PL-NEW', ...settings,
   }, floor);
-  const heard: Array<{ channel: string; body: Record<string, any> }> = [];
-  const topic = (channel: string) => Machines.machineTopic(ROOT, gantry.ident, channel);
-  broker.connect('observer');
-  broker.subscribe('observer', Machines.lineFilter(ROOT, fleet.siteId, fleet.fleetId), (msg) => {
-    heard.push({ channel: msg.topic.slice(topic('').length), body: JSON.parse(msg.payload).body });
+  const heard: Array<{ channel: string; body: Record<string, any>; retained: boolean }> = [];
+  broker.connect(OBSERVER);
+  broker.subscribe(OBSERVER, `${GANTRY_TOPIC_ROOT}/${SITE_ID}/${fleet.fleetId}/#`, (msg) => {
+    const at = parseSpecTopic(GANTRY_TOPIC_ROOT, msg.topic);
+    if (!at || !msg.payload) return;
+    heard.push({ channel: at.channel, body: JSON.parse(msg.payload), retained: Boolean(msg.retained) });
   });
   await gantry.start();
-  let sent = 0;
-  const send = (op: string, args: Record<string, unknown>, cmdId = `c-${sent++}`) => {
-    broker.publish(topic(CHANNEL.CMD), JSON.stringify(Machines.buildEnvelope(gantry.ident, { cmdId, op, args })));
-    return cmdId;
+
+  const ident = Machines.identOf(fleet, def.machineId);
+  const sent = new SentMoves();
+  /** Send one action as the site's codec writes it; returns its message. */
+  const sendMove = (request: MoveRequest = {}, cmdId: string = randomUUID(), retry = false): Record<string, any> => {
+    const move = request.move ?? GANTRY_MOVE.SWAP;
+    const args = {
+      jobId: request.jobId ?? `job-${cmdId}`,
+      units: [{ unitId: request.unitId ?? 'A-1042-1', carrierId: request.carrierId === undefined ? 'PL-7' : request.carrierId }],
+      ...(request.expiresAt ? { expiresAt: request.expiresAt } : {}),
+      parameters: { action: move, targetMachineId: request.printer ?? 'PRN-002', plateType: 'textured-pei' },
+    };
+    const [wire] = encodeMove(GANTRY_TOPIC_ROOT, TIMEZONE, ident, { cmdId, op: Machines.OP.DISPATCH, args, retry }, sent);
+    broker.publish(wire.topic, wire.payload);
+    return JSON.parse(wire.payload);
   };
-  const settle = async () => { await new Promise((r) => setTimeout(r, 20)); await gantry.idle(); };
-  const replies = () => heard.filter((h) => h.channel === CHANNEL.REPLY).map((h) => h.body);
-  const reports = (name: string) => heard.filter((h) => h.channel === `${CHANNEL.REPORT}/${name}`).map((h) => h.body);
-  const milestones = () => reports(GANTRY_REPORT);
-  const readies = () => reports(GANTRY_READY_REPORT);
-  const retained = (channel: string): Record<string, any> | undefined => {
-    const [msg] = broker.retained(topic(channel));
-    return msg ? JSON.parse(msg.payload).body : undefined;
+  const settle = async (): Promise<void> => {
+    for (let pass = 0; pass < 4; pass++) {
+      await new Promise<void>((done) => setTimeout(done, 5));
+      await gantry.idle();
+    }
   };
-  return { gantry, heard, entered, logged, send, settle, replies, milestones, readies, retained };
+  const events = (name?: string) => heard
+    .filter((msg) => msg.channel === SPEC_CHANNEL.EVENTS && (!name || msg.body.message_name === name))
+    .map((msg) => msg.body);
+
+  return {
+    broker, fleet, floor, gantry, heard, entered, logged, ident, sendMove, settle, events,
+    names: () => events().map((body) => body.message_name),
+    telemetry: () => heard.filter((msg) => msg.channel === SPEC_CHANNEL.TELEMETRY).map((msg) => msg.body),
+    acks: () => events(MESSAGE.PROCESS_JOB_CREATE_ACK),
+    clientId: `${fleet.siteId}-${fleet.fleetId}-${def.address ?? def.machineId}`,
+  };
 }
+
+export type GantryHarness = Awaited<ReturnType<typeof makeGantryHarness>>;

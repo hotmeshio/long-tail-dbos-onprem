@@ -15,7 +15,7 @@ vi.mock('../../../../src/config/workflow-bot', () => bot);
 vi.mock('../../../../src/activities/escalations/needs', () => needs);
 
 import { admitPlate, bypassJob, processJob } from '../../../../src/activities/escalations/plates';
-import { MESSAGE, PROCESSING_MODE } from '../../../../src/fleets/station/spec/protocol';
+import { MESSAGE, PROCESSING_MODE } from '../../../../src/fleets/spec/protocol';
 import { FLEET, PROCESS } from '../../../../src/modules/constants';
 import { stationJobs } from '../../../../src/activities/order/station-job';
 import { stagedItem } from '../../../helpers/order-fixtures';

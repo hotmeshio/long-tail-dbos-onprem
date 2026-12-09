@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MESSAGE } from '../../../../src/fleets/station/spec';
+import { MESSAGE } from '../../../../src/fleets/spec';
 import { spyOnLog } from '../../../helpers/log-spy';
 import { makeStationHarness, processJobFor, type StationHarness } from '../../../helpers/station-harness';
 

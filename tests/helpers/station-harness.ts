@@ -4,8 +4,9 @@ import { Machines, type FleetDef } from '@hotmeshio/long-tail';
 
 import { Floor } from '../../mock/floor';
 import { MockStation, type StationSettings } from '../../mock/machines/station';
-import { encodeCommand } from '../../src/fleets/station/spec/encode';
-import { MESSAGE, PROCESSING_MODE, SPEC_CHANNEL, parseSpecTopic, type Artifact, type JobBody } from '../../src/fleets/station/spec';
+import { encodeCommand } from '../../src/fleets/spec/encode';
+import { MESSAGE, PROCESSING_MODE, SPEC_CHANNEL, parseSpecTopic } from '../../src/fleets/spec';
+import type { Artifact, JobBody } from '../../src/fleets/station/job';
 import { tutorialFloor } from '../../src/floor/tutorial-floor';
 import { FLEET, type FleetId } from '../../src/modules/constants';
 

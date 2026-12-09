@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { localTs, siteMessage, stableMessageId, stationMessage } from '../../../../../src/fleets/station/spec';
+import { localTs, siteMessage, stableMessageId, stationMessage } from '../../../../src/fleets/spec';
 
 const SCOPE = { siteId: 'site-1', lineId: 'line-01', machineId: 'c709ebb8-f0d3-4313-a781-b455b29d5db0', timezone: 'America/Chicago' };
 const AT = new Date('2026-10-21T14:31:20.000Z');

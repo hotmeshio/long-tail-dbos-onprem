@@ -1,6 +1,6 @@
 import type { MachineDef } from '@hotmeshio/long-tail';
 
-import { FLEET, LINE_DEFAULT, NOZZLE_DEFAULT, PROCESS, ROLE, type FleetId, type StationProcess } from '../modules/constants';
+import { FLEET, GANTRY_RECIPE, LINE_DEFAULT, NOZZLE_DEFAULT, PACE_BY_READY, PLATE_TYPE_DEFAULT, PROCESS, ROLE, type FleetId, type StationProcess } from '../modules/constants';
 
 /** One machine as the site adds it: the fleet it joins and its definition. */
 export interface FloorMachine {
@@ -20,6 +20,8 @@ export interface MachineRequest {
   filament?: string;
   /** The manufacturing line a printer serves. */
   lineId?: string;
+  /** The one plate type a gantry handles. */
+  plateType?: string;
   /** The step a station works. */
   process?: StationProcess | '';
   /** The recipe a station runs. */
@@ -66,7 +68,10 @@ function defineGantry(request: MachineRequest): MachineDef {
     description: request.description || 'Plate gantry over the printer row',
     cycleSec: 2,
     rejectReason: 'MOVE-FAILED',
-    recipes: { 'move-plate': ['1'] },
+    recipes: { [GANTRY_RECIPE]: ['1'] },
+    // One action at a time: the gateway sends the next once the gantry says it is ready for work.
+    paceBy: PACE_BY_READY,
+    attributes: { plateType: request.plateType || PLATE_TYPE_DEFAULT },
   };
 }
 

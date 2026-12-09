@@ -27,6 +27,9 @@ export const MESSAGE = {
   INPUT_MATERIAL_RECEIVED: 'input_material_received',
   INPUT_MATERIAL_REMOVED: 'input_material_removed',
   CONNECTION_STATUS: 'connection_status',
+  READY_FOR_WORK: 'ready_for_work',
+  PROCESSING_EVENT_OCCURRED: 'processing_event_occurred',
+  MACHINE_STATE_CHANGE: 'machine_state_change',
 } as const;
 export type MessageName = typeof MESSAGE[keyof typeof MESSAGE];
 
@@ -59,48 +62,9 @@ export const COMMUNICATION = { ONLINE: 'ONLINE', OFFLINE: 'OFFLINE' } as const;
 export const STATUS_REASON = { BIRTH: 'BIRTH', HEARTBEAT: 'HEARTBEAT', GRACEFUL_SHUTDOWN: 'GRACEFUL_SHUTDOWN', LWT: 'LWT' } as const;
 export const PLC_CONNECTION = { CONNECTED: 'CONNECTED', DISCONNECTED: 'DISCONNECTED', UNKNOWN: 'UNKNOWN' } as const;
 /** Why a machine turns a job down. */
-export const REASON_CODE = { RECIPE_UNAVAILABLE: 'RECIPE_UNAVAILABLE', INVALID_PAYLOAD: 'INVALID_PAYLOAD' } as const;
+export const REASON_CODE = { RECIPE_UNAVAILABLE: 'RECIPE_UNAVAILABLE', INVALID_PAYLOAD: 'INVALID_PAYLOAD', COMMAND_EXPIRED: 'COMMAND_EXPIRED' } as const;
+/** What a machine is doing, as `machine_state_change` says it. */
+export const MACHINE_STATE = { IDLE: 'IDLE', EXECUTE: 'EXECUTE', STOPPED: 'STOPPED' } as const;
 
 /** A machine sends `connection_status` at least this often. */
 export const HEARTBEAT_SECONDS = 60;
-
-/** The process type each station step runs as: a value the spec lists, or an agreed extension. */
-export const PROCESS_TYPE: Record<string, string> = {
-  edging: 'trimming',
-  mounting: 'mounting',
-  inspecting: 'qc_inspection',
-};
-
-/** One input file of a job, as a machine reads it from the share. */
-export interface Artifact {
-  artifact_id: string;
-  file_path: string;
-  sha256: string;
-  content_type: string;
-  size_bytes: number;
-  product_id: string;
-}
-
-export interface Recipe {
-  recipe_id: string | null;
-  recipe_version: string | null;
-  artifacts: Artifact[];
-  process_parameters: Record<string, unknown>;
-}
-
-export interface Unit {
-  product_id: string;
-  work_order_id: string;
-  carrier_id: string | null;
-  nest_id: string;
-  process_parameters?: Record<string, unknown>;
-}
-
-/** What `process_job_create` carries beyond its envelope and `command_id`. */
-export interface JobBody {
-  process_job_id: string;
-  process_type: string;
-  recipe: Recipe;
-  processing_mode: typeof PROCESSING_MODE[keyof typeof PROCESSING_MODE];
-  units: Unit[];
-}

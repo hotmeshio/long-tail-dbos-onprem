@@ -1,4 +1,4 @@
-import { GANTRY_STATE, type STOP_KIND } from '../../../modules/constants';
+import { GANTRY_STATE, type GantryMove, type STOP_KIND } from '../../../modules/constants';
 
 export type GantryState = typeof GANTRY_STATE[keyof typeof GANTRY_STATE];
 export type StopKind = typeof STOP_KIND[keyof typeof STOP_KIND];
@@ -10,7 +10,9 @@ export interface GantryStopJob {
   machineId: string;
   position: number;
   kind: StopKind;
-  reload: boolean;
+  /** The action the printer's need asks for; a harvest swaps unless it says unload. */
+  move: GantryMove | null;
+  /** The plate the site expects on the bed. */
   carrierId: string | null;
   unitId: string | null;
 }

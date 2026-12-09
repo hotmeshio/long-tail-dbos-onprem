@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ACK_RESULT, DEPARTURE, MESSAGE, PROCESSING_MODE, PROCESS_OUTCOME, REASON_CODE } from '../../../../src/fleets/station/spec';
+import { ACK_RESULT, DEPARTURE, MESSAGE, PROCESSING_MODE, PROCESS_OUTCOME, REASON_CODE } from '../../../../src/fleets/spec';
 import { keysOf, specKeysOf } from '../../../fixtures/spec-keys';
 import { spyOnLog } from '../../../helpers/log-spy';
 import { makeStationHarness, processJobFor, shareFile, type StationHarness } from '../../../helpers/station-harness';

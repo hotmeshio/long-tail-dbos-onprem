@@ -15,7 +15,7 @@ vi.mock('../../../../src/config/workflow-bot', () => bot);
 vi.mock('../../../../src/activities/escalations/needs', () => needs);
 
 import { admitPlate, closePlate, notePlate } from '../../../../src/activities/escalations/plates';
-import { ACK_RESULT, DEPARTURE, MESSAGE, PROCESS_OUTCOME } from '../../../../src/fleets/station/spec/protocol';
+import { ACK_RESULT, DEPARTURE, MESSAGE, PROCESS_OUTCOME } from '../../../../src/fleets/spec/protocol';
 import { FLEET, OUTCOME, PROCESS } from '../../../../src/modules/constants';
 
 const STATION_MESSAGE = { ENTRY_SCAN: MESSAGE.PRODUCT_ENTRY_SCAN, JOB_CREATE_ACK: MESSAGE.PROCESS_JOB_CREATE_ACK, PROCESS_START: MESSAGE.PROCESS_START, PROCESS_END: MESSAGE.PROCESS_END, PRODUCT_EXIT: MESSAGE.PRODUCT_EXIT };

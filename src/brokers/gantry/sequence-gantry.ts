@@ -48,7 +48,7 @@ export async function sequenceGantry({ lt, signal }: BrokerContext): Promise<Bro
         machineId: facets.machineId,
         position: stop.position,
         kind: facets.kind,
-        reload: facets.reload === true,
+        move: facets.move ?? null,
         carrierId: facets.carrierId ?? null,
         unitId: facets.unitId ?? null,
       },

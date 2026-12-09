@@ -1,0 +1,78 @@
+import { conditional } from '@hotmeshio/long-tail-dbos';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+
+import * as needs from '../../../../../src/activities/escalations/needs';
+import { GANTRY_MOVE, OUTCOME, PRINTER_STATE, STOP_KIND } from '../../../../../src/modules/constants';
+import { printerTwin, type PrinterTwinInput } from '../../../../../src/workflows/twins/printer/printer-twin';
+import { scriptWaits, waitConfig } from '../../../../helpers/wait-script';
+
+vi.mock('@dbos-inc/dbos-sdk', () => ({
+  DBOS: { registerWorkflow: vi.fn((fn: unknown) => fn), startWorkflow: vi.fn(() => vi.fn()) },
+  Error: { DBOSWorkflowCancelledError: class extends Error {} },
+}));
+vi.mock('@hotmeshio/long-tail-dbos', () => ({ conditional: vi.fn() }));
+vi.mock('../../../../../src/lib/durable', () => ({ proxySteps: vi.fn((activities: unknown) => activities), STEP_ONCE: {} }));
+vi.mock('../../../../../src/workflows/twins/twin-restart', () => ({ registerTwin: vi.fn((fn: unknown) => fn) }));
+vi.mock('../../../../../src/activities/escalations/needs', () => ({
+  cancelNeedOf: vi.fn(), resolveNeedAs: vi.fn(async () => true), stamp: vi.fn(async () => '2026-12-09T10:00:00.000Z'),
+}));
+vi.mock('../../../../../src/activities/machines/printer-files', () => ({ stageOnPrinter: vi.fn(), clearFromPrinter: vi.fn() }));
+vi.mock('../../../../../src/activities/machines/handoff', () => ({ openHandoff: vi.fn() }));
+
+const waits = conditional as unknown as Mock;
+const ID = 'twin-p1s-01';
+const JOB = { needId: 'need-1', unitId: 'T-9001-1', orderId: 'T-9001', gcodeUrl: 'u', sha256: 's', attempt: 1, jobId: `${ID}-0-printing` };
+const input = (overrides: Partial<PrinterTwinInput>): PrinterTwinInput => ({
+  siteId: 'site-1', fleetId: 'printer', machineId: 'p1s-01', serialNumber: 'PRN-001', printerModel: 'P1S', filament: 'PLA', nozzle: '0.4', lineId: 'line-01',
+  position: 1, printTimeout: '6h', ...overrides,
+});
+const harvesting = () => input({ state: PRINTER_STATE.HARVESTING, carrierId: 'PL-1', job: JOB, unitId: 'T-9001-1' });
+
+beforeEach(() => {
+  waits.mockReset();
+  vi.mocked(needs.resolveNeedAs).mockClear();
+});
+
+describe('the printer asks the gantry', () => {
+  it('asks for a swap on a harvest, naming the plate it expects aboard', async () => {
+    scriptWaits(waits, { [`${ID}-1-harvesting`]: false, [`${ID}-2-harvesting`]: null, [`${ID}-3-${PRINTER_STATE.SERVICING}`]: null });
+    await printerTwin(harvesting());
+    expect(waitConfig(waits, `${ID}-1-harvesting`).metadata).toMatchObject({ kind: STOP_KIND.HARVEST, move: GANTRY_MOVE.SWAP, carrierId: 'PL-1', unitId: 'T-9001-1' });
+    expect(waitConfig(waits, `${ID}-1-harvesting`).metadata).not.toHaveProperty('reload');
+  });
+
+  it('asks for a load on a bare bed', async () => {
+    scriptWaits(waits, { [`${ID}-1-plating`]: null });
+    await printerTwin(input({ state: PRINTER_STATE.PLATING }));
+    expect(waitConfig(waits, `${ID}-1-plating`).metadata).toMatchObject({ kind: STOP_KIND.PLATE, move: GANTRY_MOVE.LOAD });
+  });
+});
+
+describe('a harvest ends the unit\'s print', () => {
+  it('names the plate the gantry read at pick, and idles on the plate it seated', async () => {
+    scriptWaits(waits, {
+      [`${ID}-1-harvesting`]: { outcome: OUTCOME.DONE, carrierId: 'PL-NEW', pickedCarrierId: 'PL-1' },
+      [`${ID}-2-idling`]: null,
+    });
+    await printerTwin(harvesting());
+    expect(needs.resolveNeedAs).toHaveBeenCalledWith('line-controller-site-1-printer', 'need-1', { outcome: OUTCOME.DONE, carrierId: 'PL-1', serialNumber: 'PRN-001' });
+    expect(waitConfig(waits, `${ID}-2-idling`).metadata).toMatchObject({ carrierId: 'PL-NEW' });
+  });
+
+  it('follows the plate the gantry read when it differs, and keeps the plate it expected', async () => {
+    scriptWaits(waits, {
+      [`${ID}-1-harvesting`]: { outcome: OUTCOME.DONE, carrierId: 'PL-NEW', pickedCarrierId: 'PL-READ' },
+      [`${ID}-2-idling`]: null,
+    });
+    await printerTwin(harvesting());
+    expect(needs.resolveNeedAs).toHaveBeenCalledWith(expect.any(String), 'need-1', {
+      outcome: OUTCOME.DONE, carrierId: 'PL-READ', serialNumber: 'PRN-001', expectedCarrierId: 'PL-1',
+    });
+  });
+
+  it('keeps the expected plate when the gantry names none', async () => {
+    scriptWaits(waits, { [`${ID}-1-harvesting`]: { outcome: OUTCOME.DONE, carrierId: 'PL-NEW' }, [`${ID}-2-idling`]: null });
+    await printerTwin(harvesting());
+    expect(needs.resolveNeedAs).toHaveBeenCalledWith(expect.any(String), 'need-1', { outcome: OUTCOME.DONE, carrierId: 'PL-1', serialNumber: 'PRN-001' });
+  });
+});
