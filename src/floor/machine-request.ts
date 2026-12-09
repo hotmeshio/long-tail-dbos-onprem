@@ -1,6 +1,6 @@
 import type { MachineDef } from '@hotmeshio/long-tail';
 
-import { FLEET, PROCESS, ROLE, type FleetId, type StationProcess } from '../modules/constants';
+import { FLEET, LINE_DEFAULT, NOZZLE_DEFAULT, PROCESS, ROLE, type FleetId, type StationProcess } from '../modules/constants';
 
 /** One machine as the site adds it: the fleet it joins and its definition. */
 export interface FloorMachine {
@@ -18,13 +18,15 @@ export interface MachineRequest {
   position?: number;
   model?: string;
   filament?: string;
+  /** The manufacturing line a printer serves. */
+  lineId?: string;
   /** The step a station works. */
   process?: StationProcess | '';
   /** The recipe a station runs. */
   recipe?: string;
 }
 
-export const PRINTER_DEFAULTS = { model: 'P1S', filament: 'PLA', nozzle: '0.4' } as const;
+export const PRINTER_DEFAULTS = { model: 'P1S', filament: 'PLA', nozzle: NOZZLE_DEFAULT, lineId: LINE_DEFAULT } as const;
 export const STATION_PROCESSES: StationProcess[] = [PROCESS.EDGING, PROCESS.MOUNTING, PROCESS.INSPECTING];
 
 const BASE = { carrier: 'none' as const, changeoverSec: 0, materials: [], measurements: [], faults: {} };
@@ -48,6 +50,7 @@ function definePrinter(request: MachineRequest): MachineDef {
       model: request.model || PRINTER_DEFAULTS.model,
       filament: request.filament || PRINTER_DEFAULTS.filament,
       nozzle: PRINTER_DEFAULTS.nozzle,
+      lineId: request.lineId || PRINTER_DEFAULTS.lineId,
       position,
     },
   };

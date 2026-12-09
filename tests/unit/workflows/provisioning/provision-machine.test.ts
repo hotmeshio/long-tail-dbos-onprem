@@ -41,7 +41,7 @@ const PRINTER = { fleetId: FLEET.PRINTER, machineId: 'p1s-03', serialNumber: 'PR
 beforeEach(() => {
   for (const mock of [startWorkflow, startTwin, addMachine, readTwinSeat]) mock.mockReset();
   startWorkflow.mockReturnValue(startTwin);
-  addMachine.mockResolvedValue(added(FLEET.PRINTER, 'p1s-03', 'PRN-003', { attributes: { model: 'P1S', filament: 'PLA', position: 3 } }));
+  addMachine.mockResolvedValue(added(FLEET.PRINTER, 'p1s-03', 'PRN-003', { attributes: { model: 'P1S', filament: 'PLA', nozzle: '0.6', lineId: 'line-02', position: 3 } }));
   readTwinSeat.mockResolvedValue({ workflowID: 'twin-p1s-03', generation: 0, running: false });
 });
 
@@ -59,6 +59,8 @@ describe('provisionMachine', () => {
       position: 3,
       printerModel: 'P1S',
       filament: 'PLA',
+      nozzle: '0.6',
+      lineId: 'line-02',
       printTimeout: '4h',
     });
     expect(addMachine.mock.invocationCallOrder[0]).toBeLessThan(readTwinSeat.mock.invocationCallOrder[0]);

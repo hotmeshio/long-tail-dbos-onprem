@@ -2,32 +2,40 @@
 
 A broker is a function Long Tail runs when an escalation changes on the queues it reads, or on a timer. Every broker here does the same three things:
 
-1. **Read** the needs and the offers from the queues.
-2. **Ask** a policy which pairs to make. The policy is a pure function in its own file, so it reads and tests on its own.
-3. **Bind** each pair in one atomic call: `lt.escalations.bind` claims the need for the machine's fleet account and resolves the machine's offer with the job. The machine's twin wakes holding the job.
+1. **Read** the requests, needs and offers from the queues.
+2. **Decide** with a policy. The policy is a pure function in its own file, so it reads and tests on its own.
+3. **Act** in one atomic call: claim printers all or none, bind a need to an offer, or resolve a request.
 
-[`index.ts`](index.ts) declares the three brokers and what wakes each one. Long Tail runs them, and the dashboard's **Brokers** page shows each one's last pass and counts.
+[`index.ts`](index.ts) declares the four brokers and what wakes each one. Long Tail runs them, and the dashboard's **Brokers** page shows each one's last pass and counts.
 
-| Folder | Broker | Wakes on | Reads | Policy | Binds |
+| Folder | Broker | Wakes on | Reads | Policy | Acts |
 |---|---|---|---|---|---|
-| [`printing/`](printing/) | `printing` ([`match-printing.ts`](printing/match-printing.ts)) | `printing`, `printer` | Needs in `printing`; printers `idling` in `printer` | [`pair-prints.ts`](printing/pair-prints.ts): same model and filament; the most urgent order first, a reprint ahead of a first print; the printer idle longest | The order's need to the printer, with the frame file and its hash |
-| [`gantry/`](gantry/) | `gantry` ([`sequence-gantry.ts`](gantry/sequence-gantry.ts)) | `harvesting`, `plating`, `gantry` | The gantry `waiting` in `gantry`; needs in `harvesting` and `plating` | [`next-stop.ts`](gantry/next-stop.ts): head for the printer waiting longest, and serve the nearest printer on the way | The printer's need to the gantry, as one stop: lift, set, or both |
-| [`cloud-intake/`](cloud-intake/) | `intake` ([`pull-orders.ts`](cloud-intake/pull-orders.ts)) | Every 15 seconds | The cloud's `production` queue, over HTTPS | One atomic claim per pass | Starts one `makeGlasses` run per claimed order ([README](cloud-intake/README.md)) |
+| [`prioritizing/`](prioritizing/) | `prioritizing` ([`prioritize-demand.ts`](prioritizing/prioritize-demand.ts)) | `prioritizing`, `printer` | Requests in `prioritizing`: a sales order's, one printer per unit, or a unit's, one printer on its line | [`rank-demand.ts`](prioritizing/rank-demand.ts): reprints first, then priority, then age; a request that does not fit is skipped | Claims the idle printers with the request's model, filament and nozzle on one line, all or none, for five minutes, then resolves the request with the line and the printers |
+| [`printing/`](printing/) | `printing` ([`match-printing.ts`](printing/match-printing.ts)) | `printing`, `printer` | Needs in `printing`, each naming its reserved printer; those printers `idling` in `printer` | None: the reservation decided | Binds the unit's need to its printer, with the frame file and its hash; ends a need whose printer did not come free in five minutes as `unreserved` |
+| [`gantry/`](gantry/) | `gantry` ([`sequence-gantry.ts`](gantry/sequence-gantry.ts)) | `harvesting`, `plating`, `gantry` | The gantry `waiting` in `gantry`; needs in `harvesting` and `plating` | [`next-stop.ts`](gantry/next-stop.ts): head for the printer waiting longest, and serve the nearest printer on the way | Binds the printer's need to the gantry, as one stop: lift, set, or both |
+| [`cloud-intake/`](cloud-intake/) | `intake` ([`pull-orders.ts`](cloud-intake/pull-orders.ts)) | Every 15 seconds | The cloud's `manufacturing` queue, over HTTPS | One atomic claim per pass | Starts one `salesOrderPipeline` run per claimed sales order ([README](cloud-intake/README.md)) |
+
+The prioritizing and printing brokers act as the printer fleet's account (`executeAs`), the account its gateway uses. The reservation and the print are held by one account, so the gateway still ends a reserved printer's row when the printer raises an alarm or goes offline.
 
 [`rows.ts`](rows.ts) reads an escalation the way a broker sees it, and names the fleet account a machine's row belongs to.
 
 ```mermaid
 sequenceDiagram
-  participant O as makeGlasses (order)
+  participant S as salesOrderPipeline
+  participant U as orderPipeline (unit)
   participant Q as Long Tail queues
+  participant P as prioritizing broker
   participant B as printing broker
   participant T as printerTwin
-  O->>Q: need in printing (model, filament, frame file)
-  T->>Q: offer in printer (idling)
-  Q-->>B: a row changed on printing or printer
-  B->>Q: read needs and idle printers
-  B->>B: pairPrints(needs, printers)
-  B->>Q: bind(need, offer, fleet account)
+  T->>Q: offer in printer (idling, line, model, filament, nozzle)
+  S->>Q: request in prioritizing (3 printers, profile)
+  Q-->>P: a row changed on prioritizing or printer
+  P->>Q: claimByFacets(idle printers on a line, limit 3, all or none, 5 minutes)
+  P->>Q: resolve the request (line, printers)
+  S->>U: start one run per unit with its printer
+  U->>Q: need in printing (its printer, frame file)
+  Q-->>B: a row changed on printing
+  B->>Q: bind(need, that printer's offer)
   Q-->>T: offer resolved with the job
   T->>T: send the job to the printer over MQTT
 ```

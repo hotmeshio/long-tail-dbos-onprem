@@ -75,11 +75,11 @@ export async function findNeed(role: string, facets: Record<string, string>): Pr
   return rowsOf(found)[0]?.id ?? null;
 }
 
-/** Cancel the pending need an order has on one of the roles, which sends the order to the reviewer. False when it has none. */
-export async function cancelNeedOf(orderId: string, roles: string[]): Promise<boolean> {
+/** Cancel the pending need a unit has on one of the roles, which sends the unit to the reviewer. False when it has none. */
+export async function cancelNeedOf(unitId: string, roles: string[]): Promise<boolean> {
   const lt = clientFor(await workflowBotId());
   for (const role of roles) {
-    const needId = await findNeed(role, { orderId });
+    const needId = await findNeed(role, { unitId });
     if (!needId) continue;
     const result: Result = await lt.escalations.cancel({ id: needId });
     return result.status < 400;

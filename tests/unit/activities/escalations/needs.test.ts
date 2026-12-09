@@ -25,12 +25,12 @@ describe('needs', () => {
     createClient.mockReturnValue({ escalations });
   });
 
-  const pendingOn = (role: string) => ({ role, status: ESCALATION_STATUS.PENDING, facets: { orderId: 'A-1042' }, limit: 1 });
+  const pendingOn = (role: string) => ({ role, status: ESCALATION_STATUS.PENDING, facets: { unitId: 'A-1042-1' }, limit: 1 });
 
-  it('cancels the pending need an order has on one of the roles', async () => {
+  it('cancels the pending need a unit has on one of the roles', async () => {
     escalations.searchByFacets.mockResolvedValueOnce(found()).mockResolvedValueOnce(found('need-1'));
     escalations.cancel.mockResolvedValue({ status: 200, data: { cancelled: true } });
-    expect(await cancelNeedOf('A-1042', QUEUES)).toBe(true);
+    expect(await cancelNeedOf('A-1042-1', QUEUES)).toBe(true);
     expect(escalations.searchByFacets.mock.calls.map(([query]) => query)).toEqual(QUEUES.map(pendingOn));
     expect(escalations.cancel).toHaveBeenCalledWith({ id: 'need-1' });
   });
@@ -38,25 +38,25 @@ describe('needs', () => {
   it('stops looking once it finds the need', async () => {
     escalations.searchByFacets.mockResolvedValue(found('need-1'));
     escalations.cancel.mockResolvedValue({ status: 200, data: { cancelled: true } });
-    await cancelNeedOf('A-1042', QUEUES);
+    await cancelNeedOf('A-1042-1', QUEUES);
     expect(escalations.searchByFacets).toHaveBeenCalledTimes(1);
   });
 
-  it('cancels nothing for an order with no pending need', async () => {
+  it('cancels nothing for a unit with no pending need', async () => {
     escalations.searchByFacets.mockResolvedValue(found());
-    expect(await cancelNeedOf('A-1042', QUEUES)).toBe(false);
+    expect(await cancelNeedOf('A-1042-1', QUEUES)).toBe(false);
     expect(escalations.cancel).not.toHaveBeenCalled();
   });
 
   it('reports a need that ended before the cancel', async () => {
     escalations.searchByFacets.mockResolvedValue(found('need-1'));
     escalations.cancel.mockResolvedValue({ status: 409, error: 'already terminal' });
-    expect(await cancelNeedOf('A-1042', QUEUES)).toBe(false);
+    expect(await cancelNeedOf('A-1042-1', QUEUES)).toBe(false);
   });
 
   it('throws when the needs cannot be searched', async () => {
     escalations.searchByFacets.mockResolvedValue({ status: 500, error: 'down' });
-    await expect(cancelNeedOf('A-1042', QUEUES)).rejects.toThrow('search needs: down');
+    await expect(cancelNeedOf('A-1042-1', QUEUES)).rejects.toThrow('search needs: down');
     await expect(findNeed(ROLE.EDGING, { orderId: 'A-1042' })).rejects.toThrow('search needs: down');
   });
 

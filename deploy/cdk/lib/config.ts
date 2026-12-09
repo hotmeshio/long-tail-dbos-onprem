@@ -52,6 +52,9 @@ export function loadConfig(app: cdk.App) {
   /** Runs the mock floor beside the app and provisions its machines at start, for a site with no real machines. */
   const mockFloor = flag('mockFloor', app.node.tryGetContext('mockFloor') ?? process.env.SITE_MOCK_FLOOR);
 
+  /** How long a mock print runs: long enough to pause, send home or photograph a printer mid-print. */
+  const mockPrintSeconds = wholeNumber('mockPrintSeconds', app.node.tryGetContext('mockPrintSeconds') ?? process.env.SITE_MOCK_PRINT_SECONDS ?? 120, 1, 86_400);
+
   /** Directory on the machine that holds the files of claimed orders. */
   const workHostPath: string = app.node.tryGetContext('workHostPath') || `/var/lib/${projectSlug}/work`;
 
@@ -88,6 +91,7 @@ export function loadConfig(app: cdk.App) {
     assetBaseUrl: assetBaseUrl.replace(/\/+$/, ''),
     oauthIssuer: oauthIssuer?.replace(/\/+$/, ''),
     mockFloor,
+    mockPrintSeconds,
     workHostPath,
     adminUser,
     dbName,

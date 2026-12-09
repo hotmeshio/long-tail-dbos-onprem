@@ -60,8 +60,8 @@ A printer is a Bambu P1S in LAN Only mode with Developer Mode on. It hosts its o
 |---|---|---|---|
 | 1 | The printer is reachable | `bridge` `1` (retained) | |
 | 2 | The gateway takes the fleet | `request` `pushing.pushall`; `report` a full `push_status` (`msg: 0`) | `idling`, once a plate is set |
-| 3 | The file goes onto the SD card | FTPS: `USER bblp`, `PASS`, `TYPE I`, `PBSZ 0`, `PROT P`, `PASV`, `STOR cache/<order>-<attempt>.gcode.3mf`, `226` | `stageOnPrinter`, after a broker binds an order |
-| 4 | The print job is sent | `request` `print.project_file`: `sequence_id` is the print job's escalation id with `:dispatch`, `url` is `file:///sdcard/cache/<name>`, `subtask_name` is `<jobId>~<orderId>` | The print job (a handoff row) is parked; the twin watches the printer for that job |
+| 3 | The file goes onto the SD card | FTPS: `USER bblp`, `PASS`, `TYPE I`, `PBSZ 0`, `PROT P`, `PASV`, `STOR cache/<unit>-<attempt>.gcode.3mf`, `226` | `stageOnPrinter`, after the printing broker binds a unit |
+| 4 | The print job is sent | `request` `print.project_file`: `sequence_id` is the print job's escalation id with `:dispatch`, `url` is `file:///sdcard/cache/<name>`, `subtask_name` is `<jobId>~<unitId>` | The print job (a handoff row) is parked; the twin watches the printer for that job |
 | 5 | The printer acks | `report` `print` with the same `sequence_id`, `result: success` | |
 | 6 | It names the job, heats and levels | `report` `push_status`: `subtask_name`, then `gcode_state: RUNNING` with `stg_cur` 2, 1, 7 | |
 | 7 | It prints | `push_status` with `stg_cur: 0`, `mc_percent`, `layer_num`, `mc_remaining_time` | The percent shows on the print job |
@@ -76,12 +76,12 @@ A P1S that hits an error (`print_error`) pauses its print and waits:
 
 | # | On the wire | The twin |
 |---|---|---|
-| 1 | `push_status` `gcode_state: PAUSE`, `print_error: 134184977` (`07FF-8011`, out of filament) | The print watch wakes on the alarm; `print-servicing` opens with the code, the order and `printAboard` |
+| 1 | `push_status` `gcode_state: PAUSE`, `print_error: 134184977` (`07FF-8011`, out of filament) | The print watch wakes on the alarm; `print-servicing` opens with the code, the unit and `printAboard` |
 | 2 | A person signs the printer back and says what happens to the print | |
 | 3a | *Resume the print*: `request` `print.resume`, ack, `push_status` `RUNNING`, `print_error: 0` | The twin watches the same print again; it finishes on this printer |
-| 3b | *The print cannot be saved*: `request` `print.stop`, ack, `push_status` `FAILED` | The order's printing need fails with the code, the file comes off the card, and the order prints again elsewhere |
+| 3b | *The print cannot be saved*: `request` `print.stop`, ack, `push_status` `FAILED` | The unit's printing need fails with the code, the file comes off the card, and the unit asks for a printer again |
 
-A push that fails three times sends the printer to `print-servicing` with `code: push-failed`, and the order prints again elsewhere.
+A push that fails three times sends the printer to `print-servicing` with `code: push-failed`, and the unit asks for a printer again.
 
 ## A person steps in on the gantry or a station
 
@@ -104,7 +104,7 @@ The twin embeds a printer form on its row in each state it waits in (`printing`,
 
 | State | Action | On the wire | The twin |
 |---|---|---|---|
-| `printing` | Send home | `request` `print.stop` for the print job | The order's printing need fails with `sent-home:<reason>`, so the order prints again with that reason; the file comes off the card; `print-servicing` opens with the code and the person's words prefilled |
+| `printing` | Send home | `request` `print.stop` for the print job | The unit's printing need fails with `sent-home:<reason>`, so the unit asks for a printer again with that reason; the file comes off the card; `print-servicing` opens with the code and the person's words prefilled |
 | `printing` | Pause for inspection | `request` `print.pause` | `print-servicing` opens with `paused:<reason>` and `printAboard`; it resumes the print or gives it up, as for an error |
 | `idling` | Send home | none | The printer leaves the pool; `print-servicing` opens with `sent-home:<reason>` |
 | `plating` | Send home | none | The plate wait ends; `print-servicing` opens with `sent-home:<reason>` |
@@ -130,7 +130,7 @@ An `offline` printer takes no orders, because the printing broker reads `idling`
 
 | # | Message | Body | The twin's escalation |
 |---|---|---|---|
-| 1 | `cmd` to the gantry | `op: swap-plate` with the printer, the plate's carrier id and `reload: true` | `working` opens with the printer, the plate and the order id |
+| 1 | `cmd` to the gantry | `op: swap-plate` with the printer, the plate's carrier id and `reload: true` | `working` opens with the printer, the plate and the unit id |
 | 2 | `cmd/reply` | `accepted`, `preparing: true` | |
 | 3 | `report/processing_event_occurred` | `event_code: PLATE_PICKED`, `event_sequence: 1`, the printer and the plate | |
 | 4 | `report/processing_event_occurred` | `event_code: PLATE_ON_CONVEYOR`, `event_sequence: 2` | |
@@ -154,7 +154,7 @@ The three stations on `line-01` speak the line spec: the message definitions the
 | `events` | `line/v1/site-1/line-01/eqp-host/<uuid>/events` | A station's events: the scan, the ack, start, end, exit and alarms |
 | `telemetry` | `line/v1/site-1/line-01/eqp-host/<uuid>/telemetry` | `connection_status`, retained: BIRTH, a HEARTBEAT every 60 s, GRACEFUL_SHUTDOWN, and the Last Will (LWT) |
 
-The order parks its need for the station before the carrier gets there. On the floor the carrier rides the conveyor for about ten minutes; the mock takes `CONVEYOR_SECONDS`. The station's scan claims that parked need, and every message after it is kept on the need, so the need's items read as the whole visit.
+The unit parks its need for the station before the carrier gets there. On the floor the carrier rides the conveyor for about ten minutes; the mock takes `CONVEYOR_SECONDS`. The station's scan claims that parked need, and every message after it is kept on the need, so the need's items read as the whole visit.
 
 | # | Message | Direction | Fields that matter | What the site does |
 |---|---|---|---|---|
@@ -166,20 +166,20 @@ The order parks its need for the station before the carrier gets there. On the f
 | 6 | `event_receipt` | commands | the start's `message_id` | |
 | 7 | `process_end` | events | `execution_status: COMPLETED`, `outcome: PASS` or `FAIL`, `product_state`, `fail_reason_code` (0 on a pass), `start_ts`, `stop_ts`, `duration_sec`, `consumed_lots`, the value measured in `payload` | `plateOut` keeps it on the need; a `FAIL` resolves the need as failed |
 | 8 | `event_receipt` | commands | the end's `message_id` | |
-| 9 | `product_exit` | events | `departure_reason: NORMAL_TRANSFER`, `destination_station_id` | `plateOut` keeps it on the need and resolves the need as done; the order wakes and parks its next need |
+| 9 | `product_exit` | events | `departure_reason: NORMAL_TRANSFER`, `destination_station_id` | `plateOut` keeps it on the need and resolves the need as done; the unit wakes and parks its next need |
 | 10 | `event_receipt` | commands | the exit's `message_id` | |
 
 Each receipt confirms one event, as soon as the site has saved it (`MACHINE_RECEIPT_DELAY_MS=0`). The spec receipts the scan, the start, the end, the exit and both alarm events; the ack and `connection_status` go at QoS 1 with no receipt. Messages from a station are found by `process_job_id`, and by `carrier_id` when a message has none.
 
 A station takes one carrier at a time unless it has more places (`STATION_CAPACITY` on the mock). Each carrier is its own need, claimed at its own scan and resolved at its own exit, all under the station's fleet account with `serialNumber` naming the station. A fatal station alarm ends every need the station holds as lost.
 
-**Files.** The site serves each order's files over SMB from a read-only share, `\\site-1\manufacturing`, run beside the broker. A job names each file as `\\site-1\manufacturing\<order dir>\<file>` with its `sha256`; the edger reads the frame and the prescription, the others the prescription. A station that cannot read a file, or reads one whose hash differs, acknowledges `REJECTED` with `reason_code: RECIPE_UNAVAILABLE` and lets the carrier go as `REJECTED_ENTRY`; the need fails with that code.
+**Files.** The site serves each sales order's files over SMB from a read-only share, `\\site-1\manufacturing`, run beside the broker. A job names each file as `\\site-1\manufacturing\<order dir>\<file>` with its `sha256`; the edger reads the frame and the prescription, the others the prescription. A station that cannot read a file, or reads one whose hash differs, acknowledges `REJECTED` with `reason_code: RECIPE_UNAVAILABLE` and lets the carrier go as `REJECTED_ENTRY`; the need fails with that code.
 
 **A carrier with no need at the station** gets a `BYPASS` job: `recipe` with null ids, no files and no settings. The station acknowledges and the carrier leaves untouched as `BYPASS_TRANSFER`.
 
-**A reviewer steps in.** An order never goes back. A reviewer scans the plate and cancels the parked need, and the order parks a `reviewer` row. The reviewer chooses the next state, sets the plate on the conveyor upstream of that station, and submits. The order parks that station's need as before, and the station's scan claims it. On the mock floor, a carrier a station takes off the line (a fail leaves as `MANUAL_REMOVAL`, a refused job as `REJECTED_ENTRY`) goes to the bench and back on the conveyor upstream `BENCH_SECONDS` later, standing in for the reviewer's hands.
+**A reviewer steps in.** A reviewer scans the plate and cancels the parked need, and the unit parks a `reviewer` row. The reviewer chooses the next state, sets the plate on the conveyor upstream of that station, and submits. The unit parks that station's need as before, and the station's scan claims it. On the mock floor, a carrier a station takes off the line (a fail leaves as `MANUAL_REMOVAL`, a refused job as `REJECTED_ENTRY`) goes to the bench and back on the conveyor upstream `BENCH_SECONDS` later, standing in for the reviewer's hands.
 
-**Alarms.** `alarm_occurred` and `alarm_cleared` carry `alarm_uuid`, `alarm_code`, `severity` (`WARNING` pauses, `CRITICAL` faults), `message` and `caused_stop`; the clear adds `triggered_ts` and `cleared_ts`. `STATION_FAILS=inspect-01:A-1044` fails one order at one station, `STATION_PAUSES=mount-01:A-1043` holds one, and `STATION_FAULTS=edge-01:A-1045` faults the station while it holds the carrier.
+**Alarms.** `alarm_occurred` and `alarm_cleared` carry `alarm_uuid`, `alarm_code`, `severity` (`WARNING` pauses, `CRITICAL` faults), `message` and `caused_stop`; the clear adds `triggered_ts` and `cleared_ts`. `STATION_FAILS=inspect-01:A-1043` fails one unit at one station, `STATION_PAUSES=mount-01:A-1042` holds one, and `STATION_FAULTS=edge-01:A-1042` faults the station while it holds the carrier.
 
 ## Commands sent by hand
 
@@ -202,7 +202,7 @@ Each fleet offers the commands its machines take, and the form for each one carr
 |---|---|---|
 | `pause` | | `print.pause`: holds the running print |
 | `resume` | | `print.resume`: carries on with a paused print |
-| `cancel` | `jobId` | `print.stop`, only for the print it names: the print ends `FAILED` and the order prints again |
+| `cancel` | `jobId` | `print.stop`, only for the print it names: the print ends `FAILED` and the unit asks for a printer again |
 | `print-speed` | `level`: `silent`, `standard`, `sport` or `ludicrous` | `print.print_speed` with `param` 1 to 4 |
 | `chamber-light` | `mode`: `on` or `off` | `system.ledctrl` for `chamber_light` |
 | `snapshot` | | `pushing.pushall`: a full report |

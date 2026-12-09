@@ -1,8 +1,8 @@
 # long-tail-dbos-onprem
 
-The Acme Eyeglass manufacturer: Long Tail on DBOS, on the factory network. It claims manufacturing orders from a cloud, prints each frame, edges, mounts and inspects the lenses, packs the order, and reports the result.
+The Acme Eyeglass manufacturer: Long Tail on DBOS, on the factory network. It claims sales orders from a cloud, prints each frame, edges, mounts and inspects the lenses, bags every unit of the sales order, and reports the result.
 
-A customer orders a pair of glasses. The cloud reviews the prescription, takes the order and advertises it to the `manufacturing` role. This site reaches the cloud over outbound HTTPS, claims the order as the bot `site-1`, and downloads its frame file and prescription at claim time. From there the order runs on the factory LAN as a DBOS workflow that posts one need at a time: an escalation in the queue of the step the order is waiting for. Machines post what they offer the same way. Brokers bind a need to an offer, the machine does the work and resolves the need, and the order moves to its next step. The last step resolves the cloud's wait, and the cloud books the carrier. An order in progress continues through an internet outage and through a restart of the site.
+A customer places a sales order: one or more pairs of glasses, each in a quantity. The cloud reviews each prescription and advertises the sales order to the `manufacturing` role. This site reaches the cloud over outbound HTTPS, claims the sales order as the bot `site-1`, and downloads every item's frame file and prescription at claim time. From there the sales order runs on the factory LAN as a DBOS workflow. It reserves one printer per unit on one line and starts one run per unit. Each unit posts one need at a time: an escalation in the queue of the step it is waiting for. Machines post what they offer the same way. Brokers bind a need to an offer, the machine does the work and resolves the need, and the unit moves to its next step. Accepted units are scanned into the sales order's bag. When the bag is full, the sales order resolves the cloud's wait, and the cloud books the carrier. Work in progress continues through an internet outage and through a restart of the site.
 
 The cloud half lives in [long-tail-temporal-cloud](https://github.com/hotmeshio/long-tail-temporal-cloud). The handoff between the two is told in [The queue is the network edge](https://hotmesh.io/blog/the-queue-is-the-network-edge).
 
@@ -12,7 +12,7 @@ This repo is a working site and a tutorial. Each principle below lives in one pl
 
 | Principle | Where it lives | Read more |
 |---|---|---|
-| [Every wait is an escalation](#every-wait-is-an-escalation) | [`src/workflows/order/`](src/workflows/order/) | [Reviewer steps in](https://hotmesh.io/blog/reviewer-steps-in), [Concepts](https://hotmesh.io/docs/start/concepts/) |
+| [Every wait is an escalation](#every-wait-is-an-escalation) | [`src/workflows/sales-order/`](src/workflows/sales-order/), [`src/workflows/order/`](src/workflows/order/) | [Reviewer steps in](https://hotmesh.io/blog/reviewer-steps-in), [Concepts](https://hotmesh.io/docs/start/concepts/) |
 | [A twin keeps one row open per machine](#a-twin-keeps-one-row-open-per-machine) | [`src/workflows/twins/`](src/workflows/twins/) | [It's Alive: digital twins](https://hotmesh.io/blog/its-alive-introducing-digital-twins), [Machines](https://hotmesh.io/docs/build/machines/) |
 | [The codec is the form](#the-codec-is-the-form) | [`src/fleets/`](src/fleets/) | [The codec is the form](https://hotmesh.io/blog/the-codec-is-the-form) |
 | [Brokers pair needs with offers](#brokers-pair-needs-with-offers) | [`src/brokers/`](src/brokers/) | [Your queue is a market](https://hotmesh.io/blog/your-queue-is-a-market) |
@@ -28,26 +28,28 @@ To read the code in order, start at [`src/README.md`](src/README.md). To run eve
 src/                         the site: Long Tail on DBOS
   index.ts                   boot: DBOS, Long Tail, brokers, machine gateways
   workflows/                 durable workflows, by what they follow
-    order/                   one order, one need at a time, to the pack bench and the cloud report
+    sales-order/             one sales order: reserve printers, start a run per unit, collate the bag, report to the cloud
+    order/                   one unit, one need at a time, from its reserved printer to the bag
     twins/                   one never-ending workflow per machine: printer, gantry, station
     plates/                  a station asks about a plate, the site answers
     provisioning/            add a machine to its fleet and start its twin
   activities/                the checkpointed steps the workflows call
     order/                   read the plan, verify and clean the order's files
-    escalations/             find, resolve, release and cancel needs; plates; bins
+    escalations/             find, resolve, release and cancel needs; plates
     cloud/                   report the outcome to the cloud
     machines/                add a machine to its fleet
   brokers/                   read the queues, ask a policy, bind
-    printing/                orders to idle printers (policy: pair-prints)
+    prioritizing/            reserve printers for sales orders and reprints, all or none on one line (policy: rank-demand)
+    printing/                start each unit's print on the printer reserved for it
     gantry/                  the free gantry to the next printer (policy: next-stop)
-    cloud-intake/            claim cloud orders on a loop, stage their files, start their runs
+    cloud-intake/            claim cloud sales orders on a loop, stage their files, start their runs
   fleets/                    each fleet's commands and codec: printer, gantry, station
   floor/                     the tutorial floor, and the requests a person makes for a machine or a plate
   config/                    roles, forms, scan schemes, search, people, workers, the workflow bot
-  services/                  asset server, floor provisioning, stale cleanup, the story orders
+  services/                  asset server, floor provisioning, stale cleanup, the story sales order
   lib/                       typed clients for the cloud API and the site's own API, DBOS helpers
   modules/                   config (env) and constants
-  types/                     the order and outcome shapes shared with the cloud
+  types/                     the sales order and outcome shapes shared with the cloud
 mock/                        the other side of the wire: printers, gantry, stations, conveyor
 scripts/                     npm run floor:provision, npm run seed:story
 docs/                        machines on the wire, recorded message streams, provisioning a host
@@ -59,27 +61,32 @@ Each folder with a README tells its part: [workflows](src/workflows/README.md), 
 
 ## Every wait is an escalation
 
-An order on this site is a DBOS workflow, [`makeGlasses`](src/workflows/order/make-glasses.ts). It posts one need at a time: an escalation in the queue of the step it is waiting for. Whoever serves that step resolves the escalation, and the workflow wakes with the answer. The machine that serves it, the person who steps in and the agent that packs all end the same row.
+A sales order on this site is a DBOS workflow, [`salesOrderPipeline`](src/workflows/sales-order/sales-order-pipeline.ts). Each physical unit of it is another, [`orderPipeline`](src/workflows/order/order-pipeline.ts). Each posts one wait at a time: an escalation in the queue of the step it is waiting for. Whoever serves that step resolves the escalation, and the workflow wakes with the answer. The machine that serves it, the person who steps in and the agent that packs all end the same row.
 
 | Term | What it is | Example |
 |---|---|---|
-| Need | An escalation an order or a machine posts for work it is waiting for | Order `A-1042` in `printing`; printer `PRN-001` in `harvesting` |
+| Sales order | What the cloud sends: items, each an order and a quantity, and one manufacturing profile | `S-1001`: `A-1042` x2, `A-1043` x1, P1S with PLA |
+| Unit | One physical pair of glasses, `<orderId>-<n>` | `A-1042-1`, `A-1042-2`, `A-1043-1` |
+| Need | An escalation a unit or a machine posts for work it is waiting for | Unit `A-1042-1` in `edging`; printer `PRN-001` in `harvesting` |
 | Offer | The escalation a machine's twin keeps open while the machine can take work | Printer `PRN-002` in `printer`, state `idling` |
 | Twin | A DBOS workflow per machine that keeps one escalation open for the state the machine is in | `printerTwin`, `gantryTwin`, `stationTwin` |
-| Broker | A function Long Tail runs when an escalation changes on the queues it reads; it pairs needs with offers under a policy | `printing`, `gantry`, `intake` |
-| Bind | One atomic call that claims the need for the machine and resolves the machine's offer with the job | `lt.escalations.bind` |
+| Broker | A function Long Tail runs when an escalation changes on the queues it reads | `prioritizing`, `printing`, `gantry`, `intake` |
+| Reservation | A five-minute claim on idle printers, all or none, on one line | `S-1001` holds `PRN-001` to `PRN-003` on `line-01` |
+| Bind | One atomic call that holds the need for the machine and resolves the machine's offer with the job | `lt.escalations.bind` |
 
-### How an order moves
+### How a sales order moves
 
-1. **Claim.** The intake broker calls `POST /api/escalations/claim-by-facets` on the cloud, one atomic call per pass. One site holds each order.
-2. **Stage.** The site downloads the files named `frame` and `prescription` through signed links into `WORK_DIR/<escalationId>/` and verifies each checksum.
-3. **Start.** The `makeGlasses` workflow starts with the cloud escalation id as its workflow id, so each order has one run.
-4. **Print.** The order posts a need in `printing` with its printer model, filament and frame file. The printing broker binds it to an idle printer. The printer's twin puts the frame file on the printer's SD card over FTPS, then the gateway sends Bambu's `print.project_file` naming it, and the printer reports its progress in `push_status`. The order's need stays open while the frame is on the printer.
-5. **Harvest and plate.** The printer's twin posts a need in `harvesting`. The gantry broker sends the gantry, which lifts the plate onto the conveyor and sets a blank one in a single visit. With the plate off the printer, the twin resolves the order's `printing` need with the plate the frame is on, and the order moves to its next step. A printer with a bare bed posts a need in `plating` the same way.
-6. **Edge, mount, inspect.** Once the plate is harvested, the order parks a need in `edging` that names its plate, long before the plate rides the conveyor to the edger. The edger scans the plate in (`product_entry_scan` with its `carrier_id`), and the `plateIn` workflow claims the parked need by `carrierId` and answers with the job (`process_job_create`). Every message the station sends after that is kept on the need, each event is confirmed with its own `event_receipt`, and the plate's exit resolves it. The stations speak the line spec ([Machines on the wire](docs/machines.md#a-station-works-a-carrier)). The order wakes and parks its need in `mounting`. Mounting and inspecting run the same way.
-7. **Pack.** The boxed order opens a `packaging` escalation and the destination's `bin` escalation collects it. A packer scans the package, then the bin. A bin that closes while boxed orders for its destination still wait opens the next one for them.
-8. **Report.** The workflow resolves the cloud escalation by signal key (`manufacturing-<orderId>`) with a `ManufacturingOutcome`. While the cloud is out of reach it retries with capped backoff for as long as it takes.
-9. **Clean up.** The order's work directory is removed.
+1. **Claim.** The intake broker calls `POST /api/escalations/claim-by-facets` on the cloud, one atomic call per pass. One site holds each sales order.
+2. **Stage.** The site downloads each item's `frame` and `prescription` through signed links into `WORK_DIR/<escalationId>/`, named `<orderId>-<file>`, and verifies each checksum.
+3. **Start.** The `salesOrderPipeline` workflow starts with the cloud escalation id as its workflow id, so each sales order has one run.
+4. **Prioritize.** The sales order parks a request in `prioritizing`: `S-1001 needs 3 printers (P1S, PLA)`. The prioritizing broker serves reprints first, then by priority and age. It claims that many idle printers with the sales order's printer model, filament and nozzle on one line, all or none, for five minutes, and resolves the request with the line and the printers.
+5. **One run per unit.** The sales order starts one `orderPipeline` per unit, each with its reserved printer and the line, then opens its bag in `collating`: `S-1001 is collating 3 units`.
+6. **Print.** Each unit posts a need in `printing` naming its printer. The printing broker binds it to that printer's idle row. The printer's twin puts the frame file on the printer's SD card over FTPS, the gateway sends Bambu's `print.project_file`, and the printer reports its progress in `push_status`.
+7. **Harvest and plate.** The printer's twin posts a need in `harvesting`. The gantry broker sends the gantry, which lifts the plate onto the conveyor and sets a blank one in a single visit. With the plate off the printer, the twin resolves the unit's `printing` need with the plate the frame is on. A printer with a bare bed posts a need in `plating` the same way.
+8. **Edge, mount, inspect.** Once the plate is harvested, the unit parks a need in `edging` that names its plate. The edger scans the plate in (`product_entry_scan` with its `carrier_id`), and the `plateIn` workflow claims the parked need by `carrierId` and answers with the job (`process_job_create`). Every message the station sends after that is kept on the need, and the plate's exit resolves it. The stations speak the line spec ([Machines on the wire](docs/machines.md#a-station-works-a-carrier)). Mounting and inspecting run the same way.
+9. **Final inspection.** The unit waits in `packaging`: `A-1042-1 needs packing into S-1001`. A packer accepts it by scanning the unit, then the sales order's bag; the one scan adds the unit to the bag and ends its wait, and the unit's run ends. A packer rejects it with the packaging form, naming a reason and where it goes back to.
+10. **Report.** When every unit is in the bag, the sales order resolves the cloud escalation by signal key (`manufacturing-<salesOrderId>`) with a `ManufacturingOutcome` that lists the units. While the cloud is out of reach it retries with capped backoff for as long as it takes. Only the sales order reports.
+11. **Clean up.** The sales order's work directory is removed.
 
 [`src/workflows/README.md`](src/workflows/README.md) lists every workflow, what it waits on and who ends the wait.
 
@@ -87,22 +94,26 @@ An order on this site is a DBOS workflow, [`makeGlasses`](src/workflows/order/ma
 
 | Situation | What the site does |
 |---|---|
-| A print fails | The order posts its need again as a reprint, ahead of first prints; after three prints a person reviews it |
-| A station fails the plate | The order goes to the `reviewer`, who chooses the next step: reprint, a station, or scrap |
-| The reviewer cancels an order's need | The order's workflow wakes and posts the order for the `reviewer`; the reviewer sets the plate on the conveyor upstream of the station they choose, and the order parks that station's need |
-| The reviewer cancels a printer's `harvesting` need | The order on the plate goes to the `reviewer` and the printer to `print-servicing` with `code: harvest-cancelled` |
-| A station faults while holding a plate | Its twin ends the need as lost and the order prints again |
+| No line has enough idle printers | The request waits in `prioritizing`; smaller requests behind it are served meanwhile |
+| A print fails | The unit asks `prioritizing` for one printer on its line, as a reprint served ahead of first prints; after three prints a person reviews it |
+| A reserved printer does not come free within five minutes | The printing broker ends the unit's need as `unreserved`, and the unit asks `prioritizing` again |
+| Final inspection rejects a unit | The unit goes back to the step the packer names: a reprint through `prioritizing`, or a station |
+| A station fails the plate | The unit goes to the `reviewer`, who chooses the next step: print again, a station, or final inspection |
+| The reviewer cancels a unit's need | The unit's workflow wakes and posts the unit for the `reviewer`; the reviewer sets the plate on the conveyor upstream of the station they choose, and the unit parks that station's need |
+| The reviewer cancels a printer's `harvesting` need | The unit on the plate goes to the `reviewer` and the printer to `print-servicing` with `code: harvest-cancelled` |
+| A station faults while holding a plate | Its twin ends the need as lost and the unit prints again |
 | A printer raises an alarm or runs out of filament | Its twin moves to `print-servicing` with the alarm code; a person signs the machine back |
 | The gantry cannot move | Its twin moves to `gantry-servicing`; a person works the `harvesting` and `plating` needs meanwhile |
 | The gantry finds no part on the bed | The move fails with `code: no-part-on-bed`; the printer's `harvesting` need is posted again and the gantry's twin moves to `gantry-servicing` with that code |
 | A printer or the gantry drops off the network | Its twin moves to `offline`, holds its plate and takes no work; it returns to work by itself when the machine is seen again, and moves to servicing with `code: offline` after `MACHINE_OFFLINE_GRACE` (one hour) |
 | A twin's run fails | The site cancels the escalations that run left open and starts a new twin from the machine's definition, in the machine's first state; a machine whose twin fails again within five minutes waits for a person to provision it |
-| A plate reaches a station ahead of its order's need | `plateIn` asks again for twenty seconds, then answers the station |
-| The order is scrapped | The cloud hears `completed: false` with the reason |
+| A plate reaches a station ahead of its unit's need | `plateIn` asks again for twenty seconds, then answers the station |
+| A unit is scanned before its bag is open | The scan answers "No open bag" and the unit stays in `packaging` |
+| The bag is still short when `collating` expires (14 days) | The cloud hears `completed: false` with the units bagged so far |
 | The cloud is out of reach during intake | The pass is logged and the next one tries again |
 | The cloud is out of reach during the report | The report step retries until it lands |
-| The site restarts mid-order | DBOS resumes the run from its last completed step |
-| The cloud stopped waiting (expired or cancelled) | A `shift-lead` escalation records that the order closed without a report |
+| The site restarts mid-order | DBOS resumes each run from its last completed step |
+| The cloud stopped waiting (expired or cancelled) | A `shift-lead` escalation records that the sales order closed without a report |
 
 ## A twin keeps one row open per machine
 
@@ -119,7 +130,7 @@ The tutorial floor ([`src/floor/tutorial-floor.ts`](src/floor/tutorial-floor.ts)
 | Printer state | Ends when |
 |---|---|
 | `plating` | The gantry or a person sets a blank plate |
-| `idling` | The printing broker binds an order to it, or the printer goes offline |
+| `idling` | The printing broker binds the unit it is reserved for, or the printer goes offline |
 | `printing` | The job finishes or stops |
 | `harvesting` | The gantry or a person lifts the plate off |
 | `print-servicing` | A person signs the machine back |
@@ -141,75 +152,79 @@ A fleet is declared when its first machine is provisioned, and its gateway is th
 
 ## Brokers pair needs with offers
 
-The site runs three brokers ([`src/brokers/`](src/brokers/)). Each reads the queues, asks a policy for a decision, and binds. Each policy is a pure function beside its broker.
+The site runs four brokers ([`src/brokers/`](src/brokers/)). Each reads the queues, decides, and claims, binds or resolves. Each policy is a pure function beside its broker.
 
 | Broker | Wakes on | What it does | Policy |
 |---|---|---|---|
-| `printing` | `printing`, `printer` | Binds each order that needs a frame to an idle printer of the same model and filament | The most urgent order chooses first, a reprint ahead of a first print, and takes the printer idle longest ([`pair-prints.ts`](src/brokers/printing/pair-prints.ts)) |
+| `prioritizing` | `prioritizing`, `printer` | Reserves printers for sales orders and reprints: claims the idle printers a request asks for, all or none, on one line, for five minutes, and resolves the request with them | Reprints first, then priority, then age; a request that does not fit is skipped ([`rank-demand.ts`](src/brokers/prioritizing/rank-demand.ts)) |
+| `printing` | `printing`, `printer` | Binds each unit's print to the printer reserved for it, and ends a need whose printer did not come free in time as `unreserved` | None: the reservation decided |
 | `gantry` | `harvesting`, `plating`, `gantry` | Sends the free gantry to one printer | It heads for the printer waiting longest and serves the nearest printer on the way ([`next-stop.ts`](src/brokers/gantry/next-stop.ts)) |
-| `intake` | Every 15 seconds | Claims this site's orders from the cloud, stages their files and starts a run for each | One atomic claim per pass |
+| `intake` | Every 15 seconds | Claims this site's sales orders from the cloud, stages their files and starts a run for each | One atomic claim per pass |
+
+The prioritizing and printing brokers act as the printer fleet's account, `line-controller-{site}-printer`, the account its gateway uses. A printer's reservation and its print are held by one account, so the gateway still ends a reserved printer's row when it raises an alarm or goes offline.
 
 The **Brokers** page on the dashboard lists each broker with its last pass and its counts.
 
 ## The queue is the network edge
 
-The site makes every connection. The intake broker ([`src/brokers/cloud-intake/`](src/brokers/cloud-intake/)) reaches out to the cloud every 15 seconds over HTTPS, claims the orders advertised to `manufacturing` in one atomic call, stages their files, and starts one `makeGlasses` run per order, with the cloud escalation id as the workflow id. The order's last step resolves the cloud's wait by signal key. While the link is down, the floor keeps working and the report retries until it lands.
+The site makes every connection. The intake broker ([`src/brokers/cloud-intake/`](src/brokers/cloud-intake/)) reaches out to the cloud every 15 seconds over HTTPS, claims the sales orders advertised to `manufacturing` in one atomic call, stages their files, and starts one `salesOrderPipeline` run per sales order, with the cloud escalation id as the workflow id. The sales order resolves the cloud's wait by signal key once its bag is collated. While the link is down, the floor keeps working and the report retries until it lands.
 
 [`src/brokers/cloud-intake/README.md`](src/brokers/cloud-intake/README.md) walks one pass.
 
 ## People, machines and agents resolve the same rows
 
-A machine resolves a need over MQTT through its fleet's gateway. A person resolves the same need from the dashboard, a form or a scan. An agent resolves it over MCP. The order's workflow wakes the same way for each.
+A machine resolves a need over MQTT through its fleet's gateway. A person resolves the same need from the dashboard, a form or a scan. An agent resolves it over MCP. The unit's workflow wakes the same way for each.
 
 ### Roles and queues
 
-Each role owns its form and list schema. The workflow bot `dbos-workflows` opens the orders' escalations.
+Each role owns its form and list schema. The workflow bot `dbos-workflows` opens the sales orders' and units' escalations.
 
 | Role | An escalation is | Ended by |
 |---|---|---|
 | `printer` | A printer's current state: `plating`, `idling`, `printing`, `harvesting`, `print-servicing` or `offline` | The printing broker, the printer over MQTT, or the gantry |
 | `gantry` | The gantry's current state: `waiting`, `working`, `gantry-servicing` or `offline` | The gantry broker, or the gantry over MQTT |
 | `station` | A station's current state: `running`, `servicing` or `offline` | The station over MQTT |
-| `printing` | An order that needs its frame printed | The printer that printed it |
-| `edging`, `mounting`, `inspecting` | An order whose plate waits for that station | The station that worked the plate |
-| `reviewer` | An order that stopped, or that the reviewer stopped | Olive or Lee, with the next step |
-| `harvesting` | A printer whose printed plate waits to be lifted off, with the order it printed | The gantry, Uma or Olive |
+| `prioritizing` | A sales order's request for one printer per unit, or a unit's request for one printer on its line | The prioritizing broker, with the line and the printers |
+| `printing` | A unit that needs its frame printed on its reserved printer | The printer that printed it |
+| `edging`, `mounting`, `inspecting` | A unit whose plate waits for that station | The station that worked the plate |
+| `reviewer` | A unit that stopped, or that the reviewer stopped | Olive or Lee, with the next step |
+| `harvesting` | A printer whose printed plate waits to be lifted off, with the unit it printed | The gantry, Uma or Olive |
 | `plating` | A printer that needs a blank plate | The gantry, or Uma |
 | `print-servicing`, `gantry-servicing` | A machine a person looks at | Sam, signing the machine back |
-| `packaging` | One boxed order waiting for its bin | Pat, with a scan into the bin |
-| `bin` | One open bin per destination | Filling up, or Ship via |
-| `shift-lead` | An order the cloud stopped waiting for | Lee, with an acknowledgement |
+| `packaging` | One unit at final inspection | Pat: a scan into the bag accepts it, the form rejects it |
+| `collating` | One sales order's bag | The last unit scanned into it |
+| `shift-lead` | A sales order the cloud stopped waiting for | Lee, with an acknowledgement |
 
-Every row's description is a short sentence that leads with the id a person scans for. A need reads as who needs what: `T-8407 needs edging`, `PRN-001 needs plating`. A machine's row reads as its state: `PRN-001 is printing T-8407`, `gantry-01 is waiting`, `edge-01 is running`. Commands read as the move: `gantry-01 swaps the plate on PRN-001 for T-8407`.
+Every row's description is a short sentence that leads with the id a person scans for. A need reads as who needs what: `A-1042-1 needs edging`, `S-1001 needs 3 printers (P1S, PLA)`, `PRN-001 needs plating`. A machine's row reads as its state: `PRN-001 is printing A-1042-1`, `gantry-01 is waiting`, `edge-01 is running`. Commands read as the move: `gantry-01 swaps the plate on PRN-001 for A-1042-1`.
 
 The site creates one member per human queue at startup ([`src/config/people.ts`](src/config/people.ts)): Uma (plates), Sam (servicing), Olive (reviewer), Pat (packer) and Lee (shift lead). Set `PEOPLE_PASSWORD` and they can sign in.
 
 ### The reviewer steps in
 
-Olive is the reviewer. She works the `reviewer` queue and holds a seat on every queue a machine works (`printing`, `plating`, `harvesting`, `edging`, `mounting`, `inspecting`), so she can step in on any order at any step. An order never goes back: cancel is her way to bring it to her own queue, and the order moves on from there.
+Olive is the reviewer. She works the `reviewer` queue and holds a seat on every queue a machine works (`printing`, `plating`, `harvesting`, `edging`, `mounting`, `inspecting`), so she can step in on any unit at any step. A unit never goes back on its own: cancel is her way to bring it to her own queue, and the unit moves on from there.
 
-1. Before a station scans the plate in, she scans it (`22:0:<carrierId>`) and chooses **Send to the reviewer**, or cancels the order's need from its queue.
-2. The order's workflow wakes and posts the order in `reviewer`.
-3. She works the plate by hand, opens the order there and chooses the next state: print again, edging, mounting, inspecting, pack, or scrap. For a station she sets the plate on the conveyor upstream of it, then submits.
+1. Before a station scans the plate in, she scans it (`22:0:<carrierId>`) and chooses **Send to the reviewer**, or cancels the unit's need from its queue.
+2. The unit's workflow wakes and posts the unit in `reviewer`.
+3. She works the plate by hand, opens the unit there and chooses the next state: print again, edging, mounting, inspecting, or final inspection. For a station she sets the plate on the conveyor upstream of it, then submits. Every unit of a sales order is made, so a unit she would scrap is printed again.
 4. The workflow parks a need for that state, as if nothing happened. The station scans the plate in when it arrives, and from the scan on the plate is the station's.
 
 ### Scans
 
-Scan schemes ([`src/config/scan-schemes.ts`](src/config/scan-schemes.ts)): `11` badge, `12` package (`12:0:A-1042`), `13` bin (`13:0:bin-7`), `21` printer (`21:1:PRN-001`), `22` plate. Scanning a package holds it and names its bin; scanning that bin places it. Scanning a printer opens what it waits on a person for. Scanning a plate shows the order riding it and offers the reviewer **Send to the reviewer**.
+Scan schemes ([`src/config/scan-schemes.ts`](src/config/scan-schemes.ts)): `11` badge, `12` unit (`12:0:A-1042-1`), `14` bag (`14:0:S-1001`), `21` printer (`21:1:PRN-001`), `22` plate. Scanning a unit at final inspection holds it and names its bag; scanning that bag puts the unit in it. A wrong bag is refused with the right one named, a bag that is not open yet is refused, and a unit already in the bag is harmless. Scanning a printer opens what it waits on a person for. Scanning a plate shows the unit riding it and offers the reviewer **Send to the reviewer**.
 
-The Pace Board follows an order through Printing, Harvesting, Edging, Mounting, Inspecting and Packaging.
+The Pace Board follows a unit through Prioritizing, Printing, Harvesting, Edging, Mounting, Inspecting and Packaging.
 
-The search bar in the header finds every escalation of an order by `orderId`, including each printer, gantry and station escalation that worked it, of a machine by `serialNumber`, of a plate by `carrierId` and of a bin by `binKey`, newest first.
+The search bar in the header finds every escalation of a unit by `unitId`, of an order by `orderId` and of a sales order by `salesOrderId`, including each printer, gantry and station escalation that worked it, of a machine by `serialNumber` and of a plate by `carrierId`, newest first.
 
 ### An agent packs
 
 Packing is a person's step, and an agent takes it the same way a person does. On the demo site, Claude signs in to the site's MCP endpoint ([remote access and MCP sign-in](docs/provision-machine.md#6-remote-access-and-mcp-sign-in)) and works the `packaging` queue:
 
-1. `find_escalations` with `role: packaging`, `status: pending` lists the boxed orders and the bin each one names.
-2. `execute_scan_code` with `12:0:<orderId>` holds the package, exactly as Pat's scanner does.
-3. `execute_scan_code` with `13:0:<binKey>`, passing the held package back as `subject`, places it in its bin.
+1. `find_escalations` with `role: packaging`, `status: pending` lists the units at final inspection and the bag each one goes in.
+2. `execute_scan_code` with `12:0:<unitId>` holds the unit, exactly as Pat's scanner does.
+3. `execute_scan_code` with `14:0:<salesOrderId>`, passing the held unit back as `subject`, puts it in its bag.
 
-The scans run the rules in `scan-schemes.ts`, so the agent's scan and Pat's scan write the same rows, and the order's workflow wakes the same way for both.
+The scans run the rules in `scan-schemes.ts`, so the agent's scan and Pat's scan write the same rows, and the unit's workflow wakes the same way for both.
 
 ## Code owns the configuration
 
@@ -217,7 +232,7 @@ The roles, forms, list schemas, scan schemes, search, people and workers are own
 
 ## Run the full simulation
 
-One laptop runs the whole floor: the site, a mock of every machine, and seeded orders.
+One laptop runs the whole floor: the site, a mock of every machine, and a seeded sales order.
 
 Copy `.env.example` to `.env`, then start the site:
 
@@ -225,7 +240,7 @@ Copy `.env.example` to `.env`, then start the site:
 docker compose up -d --build
 ```
 
-With `SITE_FLOOR=tutorial`, the compose default, the site provisions the tutorial floor at start: it runs the `provisionMachine` workflow once per machine, one at a time, before it takes its first order. Each run adds the machine to its fleet and starts its twin; a machine already on the floor keeps its twin. `npm run floor:provision` does the same against a running site.
+With `SITE_FLOOR=tutorial`, the compose default, the site provisions the tutorial floor at start: it runs the `provisionMachine` workflow once per machine, one at a time, before it takes its first sales order. Each run adds the machine to its fleet and starts its twin; a machine already on the floor keeps its twin. `npm run floor:provision` does the same against a running site.
 
 | Service | Address | Override |
 |---|---|---|
@@ -237,41 +252,41 @@ With `SITE_FLOOR=tutorial`, the compose default, the site provisions the tutoria
 
 ### The mock floor
 
-The compose file includes a mock floor ([`mock/`](mock/README.md)) that plays every machine over MQTT: a printer finishes a job in `PRINT_SECONDS`, the gantry a move in `GANTRY_SECONDS` a station a job in `STATION_SECONDS`, and a plate rides `CONVEYOR_SECONDS` between machines (6; the floor takes about ten minutes). `STATION_CAPACITY` lets each station work that many plates at once (1). The stations read each job's files over SMB from the `share` service, and a plate a station takes off the line goes back on upstream `BENCH_SECONDS` later (15), standing in for the reviewer. Each printer's spool lasts `SPOOL_PRINTS` prints (8), then the printer pauses with `07FF-8011` (out of filament) and waits in `print-servicing` for a person to resume it. Each of these raises trouble once: `PRINTER_ALARMS=p1s-02:0300-8008@40`, `GANTRY_REFUSES=1`, `GANTRY_EMPTY_BEDS=1`, `STATION_FAILS=inspect-01:A-1044`, `STATION_PAUSES=mount-01:A-1043`, `STATION_FAULTS=edge-01:A-1045`.
+The compose file includes a mock floor ([`mock/`](mock/README.md)) that plays every machine over MQTT: a printer finishes a job in `PRINT_SECONDS` (120), the gantry a move in `GANTRY_SECONDS` a station a job in `STATION_SECONDS`, and a plate rides `CONVEYOR_SECONDS` between machines (6; the floor takes about ten minutes). `STATION_CAPACITY` lets each station work that many plates at once (1). The stations read each job's files over SMB from the `share` service, and a plate a station takes off the line goes back on upstream `BENCH_SECONDS` later (15), standing in for the reviewer. Each printer's spool lasts `SPOOL_PRINTS` prints (8), then the printer pauses with `07FF-8011` (out of filament) and waits in `print-servicing` for a person to resume it. Each of these raises trouble once: `PRINTER_ALARMS=p1s-02:0300-8008@40`, `GANTRY_REFUSES=1`, `GANTRY_EMPTY_BEDS=1`, `STATION_FAILS=inspect-01:A-1043`, `STATION_PAUSES=mount-01:A-1042`, `STATION_FAULTS=edge-01:A-1042`.
 
-### Orders
+### Sales orders
 
-Orders come from one of two places.
+Sales orders come from one of two places.
 
-**Seeded.** `npm run seed:story` starts four orders, `A-1042` to `A-1045`, with the cloud out of the picture:
+**Seeded.** `npm run seed:story` starts one sales order, `S-1001`, with the cloud out of the picture: `A-1042` in a quantity of 2 and `A-1043` in a quantity of 1, three units on the three printers.
 
 ```bash
 docker compose exec app npm run seed:story
 ```
 
-Each order starts as a `makeGlasses` run with the workflow id `story-<orderId>`, and the brokers, machines and twins take it from there. Four orders share three printers, so one waits in `printing` for the first printer to come back to `idling`. Every order ends in `packaging` with one `bin` open, waiting for Pat. An order that already has a run keeps it, so the script is safe to run again. It runs where the app runs, because the app serves the staged files from `WORK_DIR`.
+The sales order starts as a `salesOrderPipeline` run with the workflow id `story-S-1001`, and the brokers, machines and twins take it from there. Every unit ends in `packaging` with the bag open in `collating`, waiting for Pat. A sales order that already has a run keeps it, so the script is safe to run again. It runs where the app runs, because the app serves the staged files from `WORK_DIR`.
 
-**From a cloud.** Start the cloud stack (`docker compose up -d --build` in `long-tail-temporal-cloud`), run `npm run site-key` there, and set `CLOUD_API_KEY` and `CLOUD_BOT_ID` in `.env` from its output. The site reaches the cloud at `http://host.docker.internal:3600`, and the intake broker claims each order the cloud advertises. With the cloud away the intake broker logs each pass and the floor runs seeded orders.
+**From a cloud.** Start the cloud stack (`docker compose up -d --build` in `long-tail-temporal-cloud`), run `npm run site-key` there, and set `CLOUD_API_KEY` and `CLOUD_BOT_ID` in `.env` from its output. The site reaches the cloud at `http://host.docker.internal:3600`, and the intake broker claims each sales order the cloud advertises. With the cloud away the intake broker logs each pass and the floor runs the seeded sales order.
 
 ### Packing
 
-Every order ends in `packaging`. Scan it into its bin on the **Scan** page as in [Walk an order through](#walk-an-order-through), or let an agent pack over MCP as in [An agent packs](#an-agent-packs).
+Every unit ends in `packaging`. Scan it into its bag on the **Scan** page as in [Walk a sales order through](#walk-a-sales-order-through), or let an agent pack over MCP as in [An agent packs](#an-agent-packs).
 
-## Walk an order through
+## Walk a sales order through
 
-1. Seed the story, or on the cloud dashboard (http://localhost:3600) invoke `eyeglassOrderRequest` with `orderId: A-1042` and approve it until it reaches `manufacturing`.
-2. On http://localhost:3700, **Brokers** shows the printing broker's pass with what it matched. **Machines** shows a printer `printing`, then `harvesting` while the gantry is `working`, then `idling` again on a blank plate.
-3. The order's need moves through `edging`, `mounting` and `inspecting` as its plate rides the conveyor. Search the order id in the header for every escalation it opened.
-4. On **Scan**, scan the package (`12:0:A-1042`), then the bin it names. The package escalation closes and the bin escalation counts one order.
-5. The site reports to the cloud. The cloud's `manufacturing` escalation resolves and a `shipping` escalation opens there.
+1. Seed the story, or on the cloud dashboard (http://localhost:3600) invoke `salesOrderRequest` with `salesOrderId: S-1001` and two items, and approve them until the sales order reaches `manufacturing`.
+2. On http://localhost:3700, `prioritizing` shows `S-1001 needs 3 printers (P1S, PLA)` until the prioritizing broker reserves them. **Brokers** shows its pass. **Machines** shows each printer `printing`, then `harvesting` while the gantry is `working`, then `idling` again on a blank plate.
+3. Each unit's need moves through `edging`, `mounting` and `inspecting` as its plate rides the conveyor. Search `S-1001` in the header for every escalation of the sales order.
+4. On **Scan**, scan a unit (`12:0:A-1042-1`), then its bag (`14:0:S-1001`). The unit's row closes and the bag counts one unit. To reject a unit instead, open its `packaging` row and send it back to printing or a station.
+5. When the third unit is in the bag, the site reports to the cloud. The cloud's `manufacturing` escalation resolves and a `shipping` escalation opens there.
 
 ## Stand in for a station
 
-A person can speak for a station. On the dashboard, open Invoke and choose Plate In or Plate Out. Plate In asks for the station and the plate's carrier id, and admits the plate when the order on it has a need at that station. Plate Out asks for the same two fields and an outcome: Passed resolves the need and moves the order on, Failed resolves it as failed with the reason given, and Refused gives the need back to its queue. [`src/floor/plate-request.ts`](src/floor/plate-request.ts) turns the form into the message a station sends.
+A person can speak for a station. On the dashboard, open Invoke and choose Plate In or Plate Out. Plate In asks for the station and the plate's carrier id, and admits the plate when the unit on it has a need at that station. Plate Out asks for the same two fields and an outcome: Passed resolves the need and moves the unit on, Failed resolves it as failed with the reason given, and Refused gives the need back to its queue. [`src/floor/plate-request.ts`](src/floor/plate-request.ts) turns the form into the message a station sends.
 
 ## Add a machine
 
-Machines join a running site. On the dashboard, open Invoke and choose Provision Machine. The form asks for the fleet and the machine id, then the fields that fleet uses: a printer's position, model and filament, or a station's process and recipe. [`src/floor/machine-request.ts`](src/floor/machine-request.ts) fills in the rest of the definition for each kind. The fleet's gateway takes the machine on at once and its twin starts. A new printer posts a need in `plating`, the gantry sets its plate, and it joins the printers on offer.
+Machines join a running site. On the dashboard, open Invoke and choose Provision Machine. The form asks for the fleet and the machine id, then the fields that fleet uses: a printer's position, model and filament, or a station's process and recipe. A printer serves `line-01` with a 0.4 mm nozzle unless its definition says otherwise. [`src/floor/machine-request.ts`](src/floor/machine-request.ts) fills in the rest of the definition for each kind. The fleet's gateway takes the machine on at once and its twin starts. A new printer posts a need in `plating`, the gantry sets its plate, and it joins the printers on offer.
 
 Play a new printer on the mock floor, under the serial number given at provisioning:
 
@@ -308,4 +323,4 @@ The tests mirror the source tree: `tests/unit/workflows/twins/printer/printer-st
 
 ## Configuration
 
-`.env.example` lists every variable with its local default. `DBOS__VMID` stays the same across restarts so the site recovers its own orders.
+`.env.example` lists every variable with its local default. `DBOS__VMID` stays the same across restarts so the site recovers its own runs. `LINES` lists the manufacturing lines a sales order can be reserved on (`line-01`).

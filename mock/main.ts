@@ -57,7 +57,7 @@ function seconds(name: string, def: MachineDef): number {
 
 const entries = (raw: string | undefined) => (raw ?? '').split(',').map((entry) => entry.trim()).filter(Boolean);
 
-/** `STATION_FAILS=inspect-01:A-1044,edge-01:A-1045` lists orders per machine. */
+/** `STATION_FAILS=inspect-01:A-1043,edge-01:A-1042` lists orders per machine. */
 export function parseOrders(name: string, raw: string | undefined): Record<string, string[]> {
   const orders: Record<string, string[]> = {};
   for (const pair of entries(raw)) {

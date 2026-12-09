@@ -15,7 +15,7 @@ function clientRuns(client: DBOSClient, appVersion: string): ManufacturingRuns {
       return (await client.getWorkflow(runId)) !== undefined;
     },
     async start(input) {
-      await client.enqueue({ queueName: TASK_QUEUE, workflowName: WORKFLOW.MAKE_GLASSES, workflowID: input.escalationId, appVersion }, input);
+      await client.enqueue({ queueName: TASK_QUEUE, workflowName: WORKFLOW.SALES_ORDER_PIPELINE, workflowID: input.escalationId, appVersion }, input);
     },
   };
 }
@@ -24,8 +24,8 @@ async function main(): Promise<void> {
   const config = loadConfig();
   const client = await DBOSClient.create({ systemDatabaseUrl: dbosSystemDatabaseUrl(config) });
   try {
-    const orders = await seedStory({ runs: clientRuns(client, config.dbos.appVersion), workDir: config.assets.workDir });
-    log(LOG_EVENTS.STORY_DONE, { orders });
+    const story = await seedStory({ runs: clientRuns(client, config.dbos.appVersion), workDir: config.assets.workDir });
+    log(LOG_EVENTS.STORY_DONE, { ...story });
   } finally {
     await client.destroy();
   }

@@ -5,9 +5,9 @@ import * as cloudActivities from '../../../../src/activities/cloud/report-outcom
 import { sleepSeconds } from '../../../../src/lib/durable';
 import { ESCALATION_TYPE, ORDER_STATUS, REPORT_STATE, ROLE, reportClosedKey } from '../../../../src/modules/constants';
 import type { ManufacturingOutcome } from '../../../../src/types/manufacturing';
-import { reportToCloud } from '../../../../src/workflows/order/report';
-import { makeGlassesInput } from '../../../helpers/order-fixtures';
-import { orderPlan } from '../../../helpers/order-plan-fixture';
+import { reportToCloud } from '../../../../src/workflows/sales-order/report';
+import { salesOrderInput } from '../../../helpers/order-fixtures';
+import { salesOrderPlan } from '../../../helpers/order-plan-fixture';
 import { scriptWaits, waitConfig, waitKeys } from '../../../helpers/wait-script';
 
 vi.mock('@hotmeshio/long-tail-dbos', () => ({ conditional: vi.fn() }));
@@ -22,8 +22,8 @@ const waits = conditional as unknown as Mock;
 const sleeps = vi.mocked(sleepSeconds);
 const reportOutcome = vi.mocked(cloudActivities.reportOutcome);
 
-const input = makeGlassesInput();
-const OUTCOME: ManufacturingOutcome = { completed: true, site: 'site-1', binKey: 'bin-7', destination: 'Portland' };
+const input = salesOrderInput();
+const OUTCOME: ManufacturingOutcome = { completed: true, site: 'site-1', salesOrderId: 'S-1001', bagKey: 'S-1001', units: ['A-1042-1'] };
 const UNREACHABLE = { state: REPORT_STATE.UNREACHABLE, detail: 'POST http://cloud.invalid/api/test failed' };
 const RESOLVED = { state: REPORT_STATE.RESOLVED };
 const CLOSED_WAIT = 'report-closed';
@@ -32,7 +32,7 @@ function reportAnswers(...results: Array<{ state: string; detail?: string }>): v
   for (const result of results) reportOutcome.mockResolvedValueOnce(result as Awaited<ReturnType<typeof cloudActivities.reportOutcome>>);
 }
 
-const report = (plan = orderPlan()) => reportToCloud(input, plan, OUTCOME);
+const report = (plan = salesOrderPlan()) => reportToCloud(input, plan, OUTCOME);
 
 beforeEach(() => {
   for (const mock of [waits, sleeps, reportOutcome]) mock.mockReset();
@@ -58,7 +58,7 @@ describe('reportToCloud', () => {
 
   it('doubles the sleep from the base up to the cap', async () => {
     reportAnswers(UNREACHABLE, UNREACHABLE, UNREACHABLE, UNREACHABLE, UNREACHABLE, RESOLVED);
-    await report(orderPlan({ report: { baseSeconds: 3, capSeconds: 10 } }));
+    await report(salesOrderPlan({ report: { baseSeconds: 3, capSeconds: 10 } }));
     expect(sleeps.mock.calls).toEqual([[3], [6], [10], [10], [10]]);
   });
 
@@ -69,10 +69,10 @@ describe('reportToCloud', () => {
       role: ROLE.SHIFT_LEAD,
       type: ESCALATION_TYPE.REPORT_CLOSED,
       signalKey: reportClosedKey(input.escalationId),
-      metadata: { orderId: input.orderId },
-      data: { orderId: input.orderId, outcome: OUTCOME, state: REPORT_STATE.CLOSED, detail: 'the cloud row expired' },
+      metadata: { salesOrderId: input.salesOrderId },
+      data: { salesOrderId: input.salesOrderId, outcome: OUTCOME, state: REPORT_STATE.CLOSED, detail: 'the cloud row expired' },
     });
-    expect(waitConfig(waits, CLOSED_WAIT).description).toBe(`${input.orderId} needs a shift lead: the cloud did not take its outcome (the cloud row expired)`);
+    expect(waitConfig(waits, CLOSED_WAIT).description).toBe(`${input.salesOrderId} needs a shift lead: the cloud did not take its outcome (the cloud row expired)`);
     expect(sleeps).not.toHaveBeenCalled();
   });
 

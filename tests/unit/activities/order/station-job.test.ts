@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { sharePath, stationJobs } from '../../../../src/activities/order/station-job';
 import { ASSET, PROCESS } from '../../../../src/modules/constants';
-import { FRAME_NAME, makeGlassesInput, sha256Of } from '../../../helpers/order-fixtures';
+import { STAGED_FRAME_NAME, sha256Of, stagedItem } from '../../../helpers/order-fixtures';
 
 const SHARE = { host: 'site-1', name: 'manufacturing' };
-const prescription = { as: ASSET.PRESCRIPTION, name: 'prescription.json', sha256: sha256Of('{}'), size: 2 };
-const input = makeGlassesInput({ assets: [makeGlassesInput().assets[0], prescription] });
-const jobs = stationJobs(input, SHARE);
+const prescription = { as: ASSET.PRESCRIPTION, name: 'A-1042-prescription.json', sha256: sha256Of('{}'), size: 2 };
+const input = stagedItem({ assets: [stagedItem().assets[0], prescription] });
+const jobs = stationJobs('esc-1', input, SHARE);
 
 describe('sharePath', () => {
   it('names a file on the share as a UNC path', () => {
@@ -16,7 +16,7 @@ describe('sharePath', () => {
 });
 
 describe('stationJobs', () => {
-  it('names the order as the product and the cloud row as its work order at every station', () => {
+  it('names the order as the product and the sales order run as its work order at every station', () => {
     for (const job of Object.values(jobs)) expect(job).toMatchObject({ productId: 'A-1042', workOrderId: 'esc-1' });
   });
 
@@ -30,7 +30,7 @@ describe('stationJobs', () => {
     const [frame] = jobs[PROCESS.EDGING].artifacts;
     expect(frame).toEqual({
       artifact_id: 'A-1042-frame',
-      file_path: `\\\\site-1\\manufacturing\\esc-1\\${FRAME_NAME}`,
+      file_path: `\\\\site-1\\manufacturing\\esc-1\\${STAGED_FRAME_NAME}`,
       sha256: input.assets[0].sha256,
       content_type: 'model/3mf',
       size_bytes: input.assets[0].size,

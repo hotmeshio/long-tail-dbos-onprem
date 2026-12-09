@@ -9,10 +9,10 @@ import { stageAssets } from '../../../../src/brokers/cloud-intake/stage-files';
 import { apiError } from '../../../helpers/api-error-fixture';
 import { fakeCloudClient, type FakeCloudClient } from '../../../helpers/fake-cloud-client';
 import { spyOnLog } from '../../../helpers/log-spy';
-import { INTAKE_ROLE, cloudRow, orderData } from '../../../helpers/order-fixtures';
+import { INTAKE_ROLE, cloudRow, salesOrderData, stagedItem } from '../../../helpers/order-fixtures';
 
 const stage = vi.mocked(stageAssets);
-const STAGED = orderData().assets.map((asset) => ({ ...asset, name: 'round-48.gcode.3mf' }));
+const STAGED = [stagedItem()];
 // A list row carries no data; the full row comes from cloud.read.
 const listed = (id: string, overrides = {}) => cloudRow({ id, escalation_payload: null, ...overrides });
 
@@ -42,13 +42,13 @@ describe('runIntakeOnce', () => {
     expect(runs.start).not.toHaveBeenCalled();
   });
 
-  it('claims, then starts each held order with its staged assets', async () => {
+  it('claims, then starts each held sales order with its staged items', async () => {
     cloud.claim.mockResolvedValue([listed('esc-1')]);
     cloud.listClaimed.mockResolvedValue([listed('esc-1')]);
     const pass = await runIntakeOnce(options());
     expect(pass).toEqual({ claimed: 1, started: ['esc-1'], skipped: [] });
-    expect(stage).toHaveBeenCalledWith(cloud, 'esc-1', orderData(), { workDir: '/srv/work', timeoutMs: 1000 });
-    expect(runs.start).toHaveBeenCalledWith({ ...orderData(), escalationId: 'esc-1', assets: STAGED });
+    expect(stage).toHaveBeenCalledWith(cloud, 'esc-1', salesOrderData(), { workDir: '/srv/work', timeoutMs: 1000 });
+    expect(runs.start).toHaveBeenCalledWith({ ...salesOrderData(), escalationId: 'esc-1', items: STAGED });
     expect(cloud.claim.mock.invocationCallOrder[0]).toBeLessThan(cloud.listClaimed.mock.invocationCallOrder[0]);
     expect(stage.mock.invocationCallOrder[0]).toBeLessThan(runs.start.mock.invocationCallOrder[0]);
   });
@@ -58,7 +58,7 @@ describe('runIntakeOnce', () => {
     cloud.listClaimed.mockResolvedValue([listed('esc-1')]);
     await runIntakeOnce(options());
     expect(logged.contexts(LOG_EVENTS.INTAKE_CLAIMED)).toEqual([{ count: 2, escalationIds: ['esc-1', 'esc-2'] }]);
-    expect(logged.contexts(LOG_EVENTS.INTAKE_ORDER_STARTED)).toEqual([{ escalationId: 'esc-1', orderId: 'A-1042' }]);
+    expect(logged.contexts(LOG_EVENTS.INTAKE_ORDER_STARTED)).toEqual([{ escalationId: 'esc-1', salesOrderId: 'S-1001' }]);
   });
 
   it('starts an order held from an earlier pass that claimed nothing new', async () => {
@@ -83,21 +83,21 @@ describe('runIntakeOnce', () => {
     expect(cloud.read).not.toHaveBeenCalled();
   });
 
-  it('reads the full row before reading the order from it', async () => {
+  it('reads the full row before reading the sales order from it', async () => {
     cloud.listClaimed.mockResolvedValue([listed('esc-1')]);
-    cloud.read.mockResolvedValue(cloudRow({ id: 'esc-1', escalation_payload: JSON.stringify(orderData({ orderId: 'order-2002' })) }));
+    cloud.read.mockResolvedValue(cloudRow({ id: 'esc-1', escalation_payload: JSON.stringify(salesOrderData({ salesOrderId: 'S-2002' })) }));
     await runIntakeOnce(options());
     expect(cloud.read).toHaveBeenCalledWith('esc-1');
-    expect(runs.start).toHaveBeenCalledWith(expect.objectContaining({ orderId: 'order-2002', escalationId: 'esc-1' }));
+    expect(runs.start).toHaveBeenCalledWith(expect.objectContaining({ salesOrderId: 'S-2002', escalationId: 'esc-1' }));
   });
 
   it('skips and logs a bad row, and the pass continues', async () => {
     cloud.listClaimed.mockResolvedValue([listed('esc-1'), listed('esc-2')]);
-    cloud.read.mockImplementation(async (id) => cloudRow({ id, escalation_payload: id === 'esc-1' ? '{}' : JSON.stringify(orderData()) }));
+    cloud.read.mockImplementation(async (id) => cloudRow({ id, escalation_payload: id === 'esc-1' ? '{}' : JSON.stringify(salesOrderData()) }));
     const pass = await runIntakeOnce(options());
     expect(pass).toEqual({ claimed: 0, started: ['esc-2'], skipped: ['esc-1'] });
     expect(logged.contexts(LOG_EVENTS.INTAKE_ORDER_SKIPPED)).toEqual([
-      { escalationId: 'esc-1', error: 'escalation esc-1 is not a manufacturing order: orderId is missing' },
+      { escalationId: 'esc-1', error: 'escalation esc-1 is not a sales order: profile is missing' },
     ]);
     expect(runs.start).toHaveBeenCalledTimes(1);
   });

@@ -1,7 +1,7 @@
 import type { LTStartConfig } from '@hotmeshio/long-tail';
 
-/** The header search: find every row of an order, a printer, a plate or a bin by its facet. */
+/** The header search: find every row of a unit, an order, a sales order, a printer or a plate by its facet. */
 export const search: NonNullable<LTStartConfig['search']> = {
   enabled: true,
-  facets: ['orderId', 'serialNumber', 'binKey', 'carrierId'],
+  facets: ['unitId', 'orderId', 'salesOrderId', 'serialNumber', 'carrierId'],
 };

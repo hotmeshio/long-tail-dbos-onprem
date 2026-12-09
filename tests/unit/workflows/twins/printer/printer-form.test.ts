@@ -34,7 +34,7 @@ describe('printerFormFor', () => {
 describe('a person’s answer', () => {
   it('is an intercept only when it names an action', () => {
     expect(interceptOf({ action: 'send-home', reason: 'spaghetti' })).toMatchObject({ action: 'send-home' });
-    expect(interceptOf({ needId: 'n-1', orderId: 'T-1' })).toBeNull();
+    expect(interceptOf({ needId: 'n-1', unitId: 'T-1' })).toBeNull();
     expect(interceptOf({ action: 'reboot' })).toBeNull();
     expect(interceptOf(null)).toBeNull();
   });

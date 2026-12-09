@@ -24,9 +24,9 @@ vi.mock('../../../../../src/activities/machines/print-job', () => ({ openPrintJo
 
 const waits = conditional as unknown as Mock;
 const ID = 'twin-p1s-01';
-const JOB = { needId: 'need-1', orderId: 'T-9001', gcodeUrl: 'http://files/T-9001.3mf', sha256: 'abc', attempt: 1, file: { name: 'T-9001-1.gcode.3mf', url: 'ftps://p1s-01/T-9001-1.gcode.3mf' }, jobId: `${ID}-0-printing` };
+const JOB = { needId: 'need-1', unitId: 'T-9001-1', orderId: 'T-9001', gcodeUrl: 'http://files/T-9001.3mf', sha256: 'abc', attempt: 1, file: { name: 'T-9001-1.gcode.3mf', url: 'ftps://p1s-01/T-9001-1.gcode.3mf' }, jobId: `${ID}-0-printing` };
 const input = (overrides: Partial<PrinterTwinInput>): PrinterTwinInput => ({
-  siteId: 'site-1', fleetId: 'printer', machineId: 'p1s-01', serialNumber: 'PRN-001', printerModel: 'P1S', filament: 'PLA',
+  siteId: 'site-1', fleetId: 'printer', machineId: 'p1s-01', serialNumber: 'PRN-001', printerModel: 'P1S', filament: 'PLA', nozzle: '0.4', lineId: 'line-01',
   position: 1, printTimeout: '6h', ...overrides,
 });
 const opName = (key: string) => (waitConfig(waits, key).metadata as Record<string, unknown>).op;
@@ -40,7 +40,7 @@ beforeEach(() => {
 describe('a person steps in on a printer', () => {
   it('embeds the printer form on the printing watch, in the envelope, with send home and pause', async () => {
     scriptWaits(waits, { [`${ID}-1-printing`]: null });
-    await printerTwin(input({ state: PRINTER_STATE.PRINTING, carrierId: 'PL-1', job: JOB, orderId: JOB.orderId }));
+    await printerTwin(input({ state: PRINTER_STATE.PRINTING, carrierId: 'PL-1', job: JOB, unitId: JOB.unitId }));
     const config = waitConfig(waits, `${ID}-1-printing`);
     expect(config.formSchema.properties.action['x-lt-options'].map((o: { value: string }) => o.value)).toEqual(['send-home', 'pause']);
     expect(config.envelope.watch).toBeDefined();
@@ -54,15 +54,15 @@ describe('a person steps in on a printer', () => {
       [`${ID}-1-printing-stop`]: { accepted: true },
       [`${ID}-2-${PRINTER_STATE.SERVICING}`]: null,
     });
-    await printerTwin(input({ state: PRINTER_STATE.PRINTING, carrierId: 'PL-1', job: JOB, orderId: JOB.orderId }));
+    await printerTwin(input({ state: PRINTER_STATE.PRINTING, carrierId: 'PL-1', job: JOB, unitId: JOB.unitId }));
     expect(opName(`${ID}-1-printing-stop`)).toBe(Machines.OP.CANCEL);
-    expect(waitConfig(waits, `${ID}-1-printing-stop`).description).toBe('PRN-001 stops T-9001');
+    expect(waitConfig(waits, `${ID}-1-printing-stop`).description).toBe('PRN-001 stops T-9001-1');
     expect(waitConfig(waits, `${ID}-1-printing-stop`).metadata.args).toEqual({ jobId: JOB.jobId });
     expect(needs.resolveNeedAs).toHaveBeenCalledWith(expect.any(String), 'need-1', { outcome: OUTCOME.FAILED, code: 'sent-home:spaghetti', serialNumber: 'PRN-001' });
     expect(files.clearFromPrinter).toHaveBeenCalledWith('p1s-01', JOB.file.name);
     const service = waitConfig(waits, `${ID}-2-${PRINTER_STATE.SERVICING}`);
     expect(service.description).toContain('sent-home:spaghetti');
-    expect(service.metadata).toMatchObject({ code: 'sent-home:spaghetti', orderId: JOB.orderId });
+    expect(service.metadata).toMatchObject({ code: 'sent-home:spaghetti', unitId: JOB.unitId });
     expect(service.envelope).toEqual({ formDefaults: { note: 'defects: stringing · layer 42' } });
   });
 
@@ -74,7 +74,7 @@ describe('a person steps in on a printer', () => {
       [`${ID}-2-${PRINTER_STATE.SERVICING}-resume`]: { accepted: true },
       [`${ID}-3-printing`]: null,
     });
-    await printerTwin(input({ state: PRINTER_STATE.PRINTING, carrierId: 'PL-1', job: JOB, orderId: JOB.orderId }));
+    await printerTwin(input({ state: PRINTER_STATE.PRINTING, carrierId: 'PL-1', job: JOB, unitId: JOB.unitId }));
     expect(opName(`${ID}-1-printing-pause`)).toBe(Machines.OP.PAUSE);
     expect(waitConfig(waits, `${ID}-2-${PRINTER_STATE.SERVICING}`).metadata).toMatchObject({ code: 'paused:warping', printAboard: true });
     expect(opName(`${ID}-2-${PRINTER_STATE.SERVICING}-resume`)).toBe(Machines.OP.RESUME);
@@ -98,15 +98,16 @@ describe('a person steps in on a printer', () => {
   });
 
   it('still binds an order from the broker, which carries no action', async () => {
-    scriptWaits(waits, { [`${ID}-1-idling`]: { needId: 'need-2', orderId: 'T-9002', gcodeUrl: 'u', sha256: 's' }, [`${ID}-2-printing`]: null });
+    scriptWaits(waits, { [`${ID}-1-idling`]: { needId: 'need-2', unitId: 'T-9002', gcodeUrl: 'u', sha256: 's' }, [`${ID}-2-printing`]: null });
     vi.mocked(files.stageOnPrinter).mockResolvedValue({ ok: true, name: 'T-9002-1.gcode.3mf', url: 'ftps://x' } as never);
     await printerTwin(input({ state: PRINTER_STATE.IDLING, carrierId: 'PL-1' }));
-    expect(waitConfig(waits, `${ID}-2-printing`).metadata).toMatchObject({ orderId: 'T-9002' });
+    expect(waitConfig(waits, `${ID}-2-printing`).metadata).toMatchObject({ unitId: 'T-9002', orderId: 'T-9002' });
     const parked = vi.mocked(printJob.openPrintJob).mock.calls[0][0];
     expect(parked).toMatchObject({ description: "PRN-001 has T-9002's print job", workflow_id: ID, workflow_type: 'printerTwin' });
     expect(parked).not.toHaveProperty('task_queue');
     expect(waitConfig(waits, `${ID}-2-printing`).description).toBe('PRN-001 is printing T-9002');
     expect(waitConfig(waits, `${ID}-1-idling`).description).toBe('PRN-001 is idling');
+    expect(waitConfig(waits, `${ID}-1-idling`).metadata).toMatchObject({ printerModel: 'P1S', filament: 'PLA', nozzle: '0.4', lineId: 'line-01' });
     expect(parked.metadata).not.toHaveProperty('watch');
     expect(JSON.parse(parked.envelope as string).watch.take.progress).toMatchObject({ step: 25 });
   });

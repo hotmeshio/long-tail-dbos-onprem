@@ -1,4 +1,4 @@
-import { BIN_DEFAULT, CLOUD_ROLE, FLOOR, type FloorName } from './constants';
+import { CLOUD_ROLE, FLOOR, LINE_DEFAULT, type FloorName } from './constants';
 
 type Env = NodeJS.ProcessEnv;
 
@@ -62,14 +62,14 @@ export interface AppConfig {
   siteId: string;
   /** The line spec: the site's time zone, and the share its machines read job files from. */
   line: { timezone: string; share: { host: string; name: string } };
+  /** The manufacturing lines a sales order can be made on: each groups printers with the stations after them. */
+  lines: string[];
   /** The floor whose machines the site provisions at start. Unset, machines are provisioned on request. */
   floor?: FloorName;
   /** What a print asks of a printer, and how long a print may take. */
   print: { model: string; filament: string; timeout: string };
   /** How long one gantry move may take. */
   gantry: { moveTimeout: string };
-  /** The bin boxed orders are placed in. */
-  bin: { key: string; destination: string; max: number; timeout: string };
   /** Wait between attempts to report an outcome while the cloud is unreachable. */
   report: { baseSeconds: number; capSeconds: number };
 }
@@ -132,6 +132,7 @@ export function loadConfig(env: Env = process.env): AppConfig {
       timezone: envStr(env, 'SITE_TIMEZONE', 'America/Chicago'),
       share: { host: envStr(env, 'SHARE_HOST', 'site-1'), name: envStr(env, 'SHARE_NAME', 'manufacturing') },
     },
+    lines: envStr(env, 'LINES', LINE_DEFAULT).split(',').map((line) => line.trim()).filter(Boolean),
     floor: envFloor(env),
     print: {
       model: envStr(env, 'PRINT_MODEL', 'P1S'),
@@ -139,12 +140,6 @@ export function loadConfig(env: Env = process.env): AppConfig {
       timeout: envStr(env, 'PRINT_TIMEOUT', '4h'),
     },
     gantry: { moveTimeout: envStr(env, 'GANTRY_TIMEOUT', '10m') },
-    bin: {
-      key: envStr(env, 'BIN_KEY', BIN_DEFAULT.KEY),
-      destination: envStr(env, 'BIN_DESTINATION', BIN_DEFAULT.DESTINATION),
-      max: envPositive(env, 'BIN_MAX', BIN_DEFAULT.MAX),
-      timeout: envStr(env, 'BIN_TIMEOUT', BIN_DEFAULT.TIMEOUT),
-    },
     report,
   };
 }

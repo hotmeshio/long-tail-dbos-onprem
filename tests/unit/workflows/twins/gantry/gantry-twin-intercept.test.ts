@@ -60,7 +60,7 @@ describe('a person steps in on the gantry', () => {
   });
 
   it('names the printer and the order on a swap', async () => {
-    const stop = { needId: 'n-1', serialNumber: 'PRN-001', machineId: 'p1s-01', position: 1, kind: 'harvest', reload: true, carrierId: 'PL-1', orderId: 'T-8407' };
+    const stop = { needId: 'n-1', serialNumber: 'PRN-001', machineId: 'p1s-01', position: 1, kind: 'harvest', reload: true, carrierId: 'PL-1', unitId: 'T-8407' };
     scriptWaits(waits, { [`${ID}-1-waiting`]: stop, [`${ID}-2-working-swap`]: null, [`${ID}-3-${GANTRY_STATE.SERVICING}`]: null });
     await gantryTwin(input);
     expect(waitConfig(waits, `${ID}-2-working-swap`).description).toBe('gantry-01 swaps the plate on PRN-001 for T-8407');

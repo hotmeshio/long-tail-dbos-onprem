@@ -137,7 +137,7 @@ Each of these makes one thing go wrong once, so every exception path of the site
 
 | Variable | Example | What happens |
 |---|---|---|
-| `PRINT_SECONDS`, `GANTRY_SECONDS`, `STATION_SECONDS` | `5`, `2`, `3` | How long a print, a move and a station job take |
+| `PRINT_SECONDS`, `GANTRY_SECONDS`, `STATION_SECONDS` | `120`, `2`, `3` | How long a print, a move and a station job take |
 | `CONVEYOR_SECONDS` | `6` | How long a carrier rides between machines; the floor takes about ten minutes |
 | `BENCH_SECONDS` | `15` | How long a carrier taken off the line waits before it goes back on upstream |
 | `STATION_CAPACITY` | `2` | Carriers each station works at once (1 by default) |
@@ -145,9 +145,9 @@ Each of these makes one thing go wrong once, so every exception path of the site
 | `PRINTER_ALARMS` | `p1s-02:0300-8008@40` | That printer pauses its first print at 40 percent with that `print_error` (or `filament-out`) |
 | `GANTRY_REFUSES` | `1` | The gantry refuses that many moves before it takes one |
 | `GANTRY_EMPTY_BEDS` | `1` | That many pickups fail with `no-part-on-bed` |
-| `STATION_FAILS` | `inspect-01:A-1044` | That station fails that order's carrier once, with its defect code |
-| `STATION_PAUSES` | `mount-01:A-1043` | That station pauses on that order once, under a `WARNING` alarm, then finishes |
-| `STATION_FAULTS` | `edge-01:A-1045` | That station faults mid-job on that order once, under a `CRITICAL` alarm, and the carrier is lost |
+| `STATION_FAILS` | `inspect-01:A-1043` | That station fails the carrier of that order's first unit once, with its defect code |
+| `STATION_PAUSES` | `mount-01:A-1042` | That station pauses on that order's first unit once, under a `WARNING` alarm, then finishes |
+| `STATION_FAULTS` | `edge-01:A-1042` | That station faults mid-job on that order's first unit once, under a `CRITICAL` alarm, and the carrier is lost |
 
 [`main.ts`](main.ts) parses each one and fails at start on a malformed entry.
 

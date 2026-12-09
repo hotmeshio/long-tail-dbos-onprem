@@ -1,9 +1,9 @@
 import { Machines, type LTRoleConfig } from '@hotmeshio/long-tail';
 
-import { ORDER_STEP, OUTCOME, PRINT_ABOARD, ROLE, SHIP_VIA } from '../modules/constants';
+import { ORDER_STEP, OUTCOME, PRINT_ABOARD, ROLE } from '../modules/constants';
 
 const ENTITY = { FACET: 'serialNumber', BY_SUBTYPE: 'subtype', BY_ROLE: 'role' } as const;
-const ORDER = { entity_facet: 'orderId', entity_state_source: ENTITY.BY_ROLE } as const;
+const UNIT = { entity_facet: 'unitId', entity_state_source: ENTITY.BY_ROLE } as const;
 
 /** One step of the floor sequence on the Pace Board: its prior step and its targets. */
 const step = (after: string | null, slaMinutes: number, perHour: number, workers = 1) => ({
@@ -20,13 +20,13 @@ const OUTCOMES = [
   { value: OUTCOME.FAILED, label: 'Failed' },
 ];
 
-/** What closes an order's need at a station or a printer: a machine sends it, and a person may. */
+/** What closes a unit's need at a station or a printer: a machine sends it, and a person may. */
 export const NEED_FORM = {
   title: 'Close this step',
   required: ['outcome'],
-  'x-lt-order': ['orderId', 'carrierId', 'outcome', 'reason'],
+  'x-lt-order': ['unitId', 'carrierId', 'outcome', 'reason'],
   properties: {
-    orderId: { type: 'string', title: 'Order', readOnly: true },
+    unitId: { type: 'string', title: 'Unit', readOnly: true },
     carrierId: { type: 'string', title: 'Plate' },
     outcome: { type: 'string', title: 'Outcome', 'x-lt-options': OUTCOMES },
     reason: { type: 'string', title: 'Reason' },
@@ -36,7 +36,8 @@ export const NEED_FORM = {
 export const NEED_LIST = {
   'x-lt-layout': 'facet-table',
   'x-lt-columns': [
-    { label: 'Order', value: '{{metadata.orderId}}', priority: 1 },
+    { label: 'Unit', value: '{{metadata.unitId}}', priority: 1 },
+    { label: 'Sales order', value: '{{metadata.salesOrderId}}', priority: 2 },
     { label: 'Plate', value: '{{metadata.carrierId}}', priority: 1 },
     { label: 'Attempt', value: '{{metadata.attempt}}', priority: 2 },
     { label: 'Machine', value: '{{metadata.serialNumber}}', priority: 1 },
@@ -45,13 +46,13 @@ export const NEED_LIST = {
   ],
 };
 
-/** What a person decides for an order that stopped. */
+/** What a person decides for a unit that stopped. Every unit is finished, so a scrapped unit is printed again. */
 export const REVIEW_FORM = {
   title: 'Decide the next step',
   required: ['next'],
-  'x-lt-order': ['orderId', 'stoppedAt', 'reason', 'next', 'note'],
+  'x-lt-order': ['unitId', 'stoppedAt', 'reason', 'next', 'note'],
   properties: {
-    orderId: { type: 'string', title: 'Order', readOnly: true },
+    unitId: { type: 'string', title: 'Unit', readOnly: true },
     stoppedAt: { type: 'string', title: 'Stopped at', readOnly: true },
     reason: { type: 'string', title: 'Reason', readOnly: true },
     next: {
@@ -63,8 +64,7 @@ export const REVIEW_FORM = {
         { value: ORDER_STEP.EDGING, label: 'Edging' },
         { value: ORDER_STEP.MOUNTING, label: 'Mounting' },
         { value: ORDER_STEP.INSPECTING, label: 'Inspecting' },
-        { value: ORDER_STEP.PACK, label: 'Pack it' },
-        { value: ORDER_STEP.SCRAP, label: 'Scrap it' },
+        { value: ORDER_STEP.PACKAGING, label: 'Final inspection' },
       ],
     },
     note: { type: 'string', format: 'textarea', title: 'Note' },
@@ -120,62 +120,96 @@ export const MACHINE_LIST = {
   'x-lt-columns': [
     { label: 'Machine', value: '{{metadata.serialNumber}}', priority: 1 },
     { label: 'State', value: '{{escalation.subtype}}', priority: 1 },
-    { label: 'Order', value: '{{metadata.orderId}}', priority: 2 },
+    { label: 'Unit', value: '{{metadata.unitId}}', priority: 2 },
     { label: 'Plate', value: '{{metadata.carrierId}}', priority: 2 },
     { label: 'Since', value: '{{escalation.created_at}}', format: 'age' },
   ],
 };
 
-export const BIN_FORM = {
-  title: 'Ship this bin now',
-  required: ['shipVia'],
-  'x-lt-submit-guard': { roster: 'packages', message: '{{count}} packages are still unaccounted for' },
-  'x-lt-order': ['binKey', 'destination', 'packages', 'shipVia', 'note'],
+/** Why final inspection turns a unit back. */
+const REJECT_REASONS = [
+  { value: 'cosmetic', label: 'Cosmetic defect' },
+  { value: 'fit', label: 'Lens fit' },
+  { value: 'prescription', label: 'Prescription out of tolerance' },
+  { value: 'damaged', label: 'Damaged' },
+];
+
+/** Final inspection's form: an accepted unit is scanned into its bag; this form turns a unit back. */
+export const PACKAGING_FORM = {
+  title: 'Reject this unit',
+  required: ['outcome', 'reason', 'returnTo'],
+  'x-lt-order': ['unitId', 'salesOrderId', 'outcome', 'reason', 'returnTo', 'note'],
+  'x-lt-help': 'Accepted units go in the bag: scan the unit, then the bag **{{metadata.salesOrderId}}**. Reject a unit here to send it back.',
   properties: {
-    binKey: { type: 'string', title: 'Bin', readOnly: true },
-    destination: { type: 'string', title: 'Destination', readOnly: true },
-    packages: {
+    unitId: { type: 'string', title: 'Unit', readOnly: true },
+    salesOrderId: { type: 'string', title: 'Sales order', readOnly: true },
+    outcome: { type: 'string', title: 'Outcome', default: OUTCOME.REJECTED, 'x-lt-options': [{ value: OUTCOME.REJECTED, label: 'Reject' }] },
+    reason: { type: 'string', title: 'Reason', 'x-lt-options': REJECT_REASONS },
+    returnTo: {
       type: 'string',
-      readOnly: true,
-      title: 'Boxed orders for this bin',
-      'x-lt-widget': 'roster',
-      'x-lt-roster': {
-        expected: { query: { roles: [ROLE.PACKAGING], facets: { binKey: '{{metadata.binKey}}', binFill: '{{metadata.binFill}}' } } },
-        key: '{{metadata.orderId}}',
-        in: ['items'],
-        flagged: [{ when: 'resolver.outcome=missing', label: 'Missing' }],
-      },
-      'x-lt-columns': [{ label: 'Order', value: '{{metadata.orderId}}' }],
-      'x-lt-actions': [
-        {
-          label: 'Missing',
-          when: 'waiting',
-          resolverPayload: { outcome: 'missing' },
-          roles: [ROLE.SHIFT_LEAD],
-          refuse: "A shift lead's badge is needed to mark a package missing.",
-          confirm: 'Mark {{metadata.orderId}} missing?',
-        },
-      ],
-    },
-    shipVia: {
-      type: 'string',
-      title: 'Ship via',
+      title: 'Send it back to',
+      'x-lt-showIf': `resolver.outcome=${OUTCOME.REJECTED}`,
       'x-lt-options': [
-        { value: SHIP_VIA.PICKUP, label: 'Scheduled pickup' },
-        { value: SHIP_VIA.COURIER, label: 'Courier' },
+        { value: ORDER_STEP.PRINTING, label: 'Print it again' },
+        { value: ORDER_STEP.EDGING, label: 'Edging' },
+        { value: ORDER_STEP.MOUNTING, label: 'Mounting' },
+        { value: ORDER_STEP.INSPECTING, label: 'Inspecting' },
       ],
     },
     note: { type: 'string', format: 'textarea', title: 'Note' },
   },
 };
 
-export const BIN_LIST = {
+export const PACKAGING_LIST = {
   'x-lt-layout': 'facet-table',
   'x-lt-columns': [
-    { label: 'Bin', value: '{{metadata.binKey}}', priority: 1 },
-    { label: 'Destination', value: '{{metadata.destination}}', priority: 2 },
-    { label: 'Packages', value: '{{metadata.accumulate_count}} of {{metadata.accumulate_max}}', priority: 2 },
+    { label: 'Unit', value: '{{metadata.unitId}}', priority: 1 },
+    { label: 'Bag', value: '{{metadata.salesOrderId}}', priority: 1 },
+    { label: 'Attempt', value: '{{metadata.attempt}}', priority: 2 },
+    { label: 'Waiting', value: '{{escalation.created_at}}', format: 'age' },
+  ],
+};
+
+/** A sales order's bag: the units already in it, against the units still at final inspection. */
+export const COLLATING_FORM = {
+  title: 'Close this bag',
+  'x-lt-submit-guard': { roster: 'units', message: '{{count}} units are still at final inspection' },
+  'x-lt-order': ['salesOrderId', 'units'],
+  properties: {
+    salesOrderId: { type: 'string', title: 'Sales order', readOnly: true },
+    units: {
+      type: 'string',
+      readOnly: true,
+      title: 'Units for this bag',
+      'x-lt-widget': 'roster',
+      'x-lt-roster': {
+        expected: { query: { roles: [ROLE.PACKAGING], facets: { salesOrderId: '{{metadata.salesOrderId}}' } } },
+        key: '{{metadata.unitId}}',
+        in: ['items'],
+      },
+      'x-lt-columns': [{ label: 'Unit', value: '{{metadata.unitId}}' }],
+    },
+  },
+};
+
+export const COLLATING_LIST = {
+  'x-lt-layout': 'facet-table',
+  'x-lt-columns': [
+    { label: 'Sales order', value: '{{metadata.salesOrderId}}', priority: 1 },
+    { label: 'Units in the bag', value: '{{metadata.accumulate_count}} of {{metadata.accumulate_max}}', priority: 1 },
     { label: 'Opened', value: '{{escalation.created_at}}', format: 'age' },
+  ],
+};
+
+export const PRIORITIZING_LIST = {
+  'x-lt-layout': 'facet-table',
+  'x-lt-columns': [
+    { label: 'For', value: '{{metadata.ownerId}}', priority: 1 },
+    { label: 'Printers', value: '{{metadata.printers}}', priority: 1 },
+    { label: 'Profile', value: '{{metadata.printerModel}} {{metadata.filament}} {{metadata.nozzle}}', priority: 2 },
+    { label: 'Line', value: '{{metadata.lineId}}', priority: 2 },
+    { label: 'Reprint', value: '{{metadata.reprint}}', priority: 2 },
+    { label: 'Waiting', value: '{{escalation.created_at}}', format: 'age' },
   ],
 };
 
@@ -186,9 +220,9 @@ const waiting = (label: string, role: string) => ({
 });
 
 const MACHINE = { entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_SUBTYPE } as const;
-/** Cancel is the way to the reviewer: the order's workflow wakes and asks a reviewer for the next step. */
-const TO_REVIEWER = { properties: { on_cancel: 'The order goes to the reviewer, who decides its next step.' } };
-const NEED = { form_schema: NEED_FORM, list_schema: NEED_LIST, ...ORDER, ...TO_REVIEWER } as const;
+/** Cancel is the way to the reviewer: the unit's workflow wakes and asks a reviewer for the next step. */
+const TO_REVIEWER = { properties: { on_cancel: 'The unit goes to the reviewer, who decides its next step.' } };
+const NEED = { form_schema: NEED_FORM, list_schema: NEED_LIST, ...UNIT, ...TO_REVIEWER } as const;
 
 /** The machines' own roles: each twin's current state, and what is sent to the machine. */
 const machineRoles: LTRoleConfig[] = [
@@ -197,9 +231,10 @@ const machineRoles: LTRoleConfig[] = [
   { role: ROLE.STATION, title: 'Station', form_schema: Machines.HANDOFF_FORM_SCHEMA, list_schema: MACHINE_LIST, ...MACHINE },
 ];
 
-/** What an order needs, one queue per step. */
+/** What a unit needs, one queue per step. Prioritizing reserves printers for sales orders and reprints. */
 const orderRoles: LTRoleConfig[] = [
-  { role: ROLE.PRINTING, title: 'Printing', ...NEED, ops_home_default: true, ...step(null, 45, 4, 3) },
+  { role: ROLE.PRIORITIZING, title: 'Prioritizing', list_schema: PRIORITIZING_LIST, entity_facet: 'ownerId', entity_state_source: ENTITY.BY_ROLE, ...step(null, 30, 12) },
+  { role: ROLE.PRINTING, title: 'Printing', ...NEED, ops_home_default: true, ...step(ROLE.PRIORITIZING, 45, 4, 3) },
   { role: ROLE.EDGING, title: 'Edging', ...NEED, ...step(ROLE.HARVESTING, 10, 30) },
   { role: ROLE.MOUNTING, title: 'Mounting', ...NEED, ...step(ROLE.EDGING, 10, 30) },
   { role: ROLE.INSPECTING, title: 'Inspecting', ...NEED, ...step(ROLE.MOUNTING, 10, 30) },
@@ -208,15 +243,16 @@ const orderRoles: LTRoleConfig[] = [
     title: 'Reviewing',
     form_schema: REVIEW_FORM,
     enforce_schema: true,
-    ...ORDER,
+    ...UNIT,
     portals: [
       {
         key: 'floor',
         label: 'The floor',
-        counts: [{ label: 'Decisions', url: `/escalations/available?role=${ROLE.REVIEWER}`, blurb: 'Orders that stopped' }],
+        counts: [{ label: 'Decisions', url: `/escalations/available?role=${ROLE.REVIEWER}`, blurb: 'Units that stopped' }],
         rows: [
-          [waiting('Waiting to print', ROLE.PRINTING), waiting('Waiting at edging', ROLE.EDGING)],
-          [waiting('Waiting at mounting', ROLE.MOUNTING), waiting('Waiting at inspecting', ROLE.INSPECTING)],
+          [waiting('Waiting for printers', ROLE.PRIORITIZING), waiting('Waiting to print', ROLE.PRINTING)],
+          [waiting('Waiting at edging', ROLE.EDGING), waiting('Waiting at mounting', ROLE.MOUNTING)],
+          [waiting('Waiting at inspecting', ROLE.INSPECTING), waiting('Waiting at final inspection', ROLE.PACKAGING)],
         ],
       },
     ],
@@ -228,7 +264,7 @@ const cellRoles: LTRoleConfig[] = [
   { role: ROLE.PLATING, title: 'Plating', form_schema: STOP_FORM, list_schema: STOP_LIST, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
   {
     role: ROLE.HARVESTING, title: 'Harvesting', form_schema: STOP_FORM, list_schema: STOP_LIST, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE, ...step(ROLE.PRINTING, 10, 12),
-    properties: { on_cancel: 'The order aboard goes to the reviewer and the printer to print servicing. With no order aboard, the printer leaves the floor.' },
+    properties: { on_cancel: 'The unit aboard goes to the reviewer and the printer to print servicing. With no unit aboard, the printer leaves the floor.' },
   },
   { role: ROLE.PRINT_SERVICING, title: 'Print servicing', form_schema: SERVICE_FORM, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
   { role: ROLE.GANTRY_SERVICING, title: 'Gantry servicing', form_schema: SERVICE_FORM, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
@@ -236,13 +272,23 @@ const cellRoles: LTRoleConfig[] = [
 
 const packRoles: LTRoleConfig[] = [
   {
-    role: ROLE.BIN,
-    title: 'Bins',
-    form_schema: BIN_FORM,
-    list_schema: BIN_LIST,
+    role: ROLE.PACKAGING,
+    title: 'Packaging',
+    form_schema: PACKAGING_FORM,
+    list_schema: PACKAGING_LIST,
+    enforce_schema: true,
+    ...UNIT,
+    ...step(ROLE.INSPECTING, 30, 20),
+  },
+  {
+    role: ROLE.COLLATING,
+    title: 'Collating',
+    form_schema: COLLATING_FORM,
+    list_schema: COLLATING_LIST,
+    entity_facet: 'salesOrderId',
+    entity_state_source: ENTITY.BY_ROLE,
     properties: { badge_grant: { ttl_seconds: 600, max_uses: 0 } },
   },
-  { role: ROLE.PACKAGING, title: 'Packaging', ...ORDER, ...step(ROLE.INSPECTING, 30, 20) },
   { role: ROLE.SHIFT_LEAD, title: 'Shift leads' },
 ];
 
@@ -256,6 +302,7 @@ export const HUMAN_ROLES: string[] = [
   ROLE.PRINT_SERVICING,
   ROLE.GANTRY_SERVICING,
   ROLE.REVIEWER,
-  ROLE.BIN,
+  ROLE.PACKAGING,
+  ROLE.COLLATING,
   ROLE.SHIFT_LEAD,
 ];

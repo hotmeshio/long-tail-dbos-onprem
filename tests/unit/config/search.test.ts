@@ -9,8 +9,8 @@ describe('search', () => {
     expect(search.enabled).toBe(true);
   });
 
-  it('finds an order first, then a printer, a bin or a plate', () => {
-    expect(search.facets).toEqual(['orderId', 'serialNumber', 'binKey', 'carrierId']);
+  it('finds a unit first, then an order, a sales order, a printer or a plate', () => {
+    expect(search.facets).toEqual(['unitId', 'orderId', 'salesOrderId', 'serialNumber', 'carrierId']);
   });
 
   it('finds by every row facet a scan targets', () => {
