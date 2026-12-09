@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import * as needs from '../../../../../src/activities/escalations/needs';
 import * as files from '../../../../../src/activities/machines/printer-files';
-import * as printJob from '../../../../../src/activities/machines/print-job';
+import * as handoff from '../../../../../src/activities/machines/handoff';
 import { OUTCOME, PRINTER_STATE } from '../../../../../src/modules/constants';
 import { printerTwin, type PrinterTwinInput } from '../../../../../src/workflows/twins/printer/printer-twin';
 import { scriptWaits, waitConfig } from '../../../../helpers/wait-script';
@@ -20,7 +20,7 @@ vi.mock('../../../../../src/activities/escalations/needs', () => ({
   cancelNeedOf: vi.fn(), resolveNeedAs: vi.fn(async () => true), stamp: vi.fn(async () => '2026-12-08T10:00:00.000Z'),
 }));
 vi.mock('../../../../../src/activities/machines/printer-files', () => ({ stageOnPrinter: vi.fn(), clearFromPrinter: vi.fn() }));
-vi.mock('../../../../../src/activities/machines/print-job', () => ({ openPrintJob: vi.fn() }));
+vi.mock('../../../../../src/activities/machines/handoff', () => ({ openHandoff: vi.fn() }));
 
 const waits = conditional as unknown as Mock;
 const ID = 'twin-p1s-01';
@@ -102,7 +102,7 @@ describe('a person steps in on a printer', () => {
     vi.mocked(files.stageOnPrinter).mockResolvedValue({ ok: true, name: 'T-9002-1.gcode.3mf', url: 'ftps://x' } as never);
     await printerTwin(input({ state: PRINTER_STATE.IDLING, carrierId: 'PL-1' }));
     expect(waitConfig(waits, `${ID}-2-printing`).metadata).toMatchObject({ unitId: 'T-9002', orderId: 'T-9002' });
-    const parked = vi.mocked(printJob.openPrintJob).mock.calls[0][0];
+    const parked = vi.mocked(handoff.openHandoff).mock.calls[0][0];
     expect(parked).toMatchObject({ description: "PRN-001 has T-9002's print job", workflow_id: ID, workflow_type: 'printerTwin' });
     expect(parked).not.toHaveProperty('task_queue');
     expect(waitConfig(waits, `${ID}-2-printing`).description).toBe('PRN-001 is printing T-9002');

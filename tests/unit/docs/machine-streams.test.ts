@@ -3,11 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Floor } from '../../../mock/floor';
 import { MockGantry } from '../../../mock/machines/gantry';
-import { FLEET, GANTRY_OP } from '../../../src/modules/constants';
+import { SentMoves, encodeMove } from '../../../src/fleets/gantry/encode';
+import { FLEET, GANTRY_MOVE } from '../../../src/modules/constants';
 import { spyOnLog } from '../../helpers/log-spy';
 import { TOPIC_ROOT, makePrinterHarness, projectFile } from '../../helpers/printer-harness';
-import { encodeReceipts } from '../../../src/fleets/station/spec/encode';
-import { RECEIPTED, parseSpecTopic } from '../../../src/fleets/station/spec';
+import { encodeReceipts } from '../../../src/fleets/spec/encode';
+import { RECEIPTED, parseSpecTopic } from '../../../src/fleets/spec';
 import { EDGE_UUID } from '../../helpers/spec-messages';
 import { floorFleet, makeStationHarness, shareFile, STATION_TOPIC_ROOT, TIMEZONE, type StationHarness } from '../../helpers/station-harness';
 import { recordStream } from '../../helpers/stream-recorder';
@@ -81,21 +82,30 @@ describe('the machine streams in docs/machine-streams', () => {
     await expect(json).toMatchFileSnapshot(`${STREAMS}/printer-pause-stop.json`);
   });
 
-  it('gantry: swaps a printed plate for a blank one, then plates a bare bed', async () => {
+  it('gantry: ready for work, swaps a printed plate for a blank one, then plates a bare bed, each event receipted', async () => {
     const broker = new Machines.MemoryBroker();
     const fleet = floorFleet(FLEET.GANTRY);
+    const plates = ['PL-004822', 'PL-004823'];
     const gantry = new MockGantry(fleet.machines[0], fleet, new Machines.MemoryMachineLink(broker), {
-      topicRoot: TOPIC_ROOT, cycleMs: 2, heartbeats: false, mintPlate: () => 'PL-004822',
+      topicRoot: STATION_TOPIC_ROOT, timezone: TIMEZONE, cycleMs: 3, heartbeats: false, mintPlate: () => plates.shift() ?? 'PL-000000',
     }, new Floor());
-    const stream = recordStream(broker, TOPIC_ROOT, fleet.siteId, fleet.fleetId);
+    const stream = recordStream(broker, STATION_TOPIC_ROOT, fleet.siteId, fleet.fleetId);
+    const ident = Machines.identOf(fleet, fleet.machines[0].machineId);
+    broker.connect('site');
+    broker.subscribe('site', `${STATION_TOPIC_ROOT}/+/${fleet.fleetId}/eqp-host/+/events`, (msg) => {
+      const event = JSON.parse(msg.payload);
+      if (!RECEIPTED.includes(event.message_name)) return;
+      for (const wire of encodeReceipts(STATION_TOPIC_ROOT, TIMEZONE, ident, [event.message_id])) broker.publish(wire.topic, wire.payload);
+    });
     await gantry.start();
-    const commands = Machines.machineTopic(TOPIC_ROOT, gantry.ident, Machines.CHANNEL.CMD);
-    const moves = [
-      { cmdId: 'cmd-swap', op: GANTRY_OP.SWAP_PLATE, args: { printer: 'PRN-001', position: 1, carrierId: 'PL-004821', reload: true } },
-      { cmdId: 'cmd-load', op: GANTRY_OP.LOAD_PLATE, args: { printer: 'PRN-002', position: 2 } },
+    const sent = new SentMoves();
+    const actions = [
+      { cmdId: 'cmd-swap', jobId: 'job-swap', move: GANTRY_MOVE.SWAP, printer: 'PRN-001', unit: { unitId: 'A-1042-1', carrierId: 'PL-004821' } },
+      { cmdId: 'cmd-load', jobId: 'job-load', move: GANTRY_MOVE.LOAD, printer: 'PRN-002', unit: { unitId: 'job-load', carrierId: null } },
     ];
-    for (const move of moves) {
-      broker.publish(commands, JSON.stringify(Machines.buildEnvelope(gantry.ident, move)));
+    for (const action of actions) {
+      const args = { jobId: action.jobId, units: [action.unit], parameters: { action: action.move, targetMachineId: action.printer, plateType: 'textured-pei' } };
+      for (const wire of encodeMove(STATION_TOPIC_ROOT, TIMEZONE, ident, { cmdId: action.cmdId, op: Machines.OP.DISPATCH, args }, sent)) broker.publish(wire.topic, wire.payload);
       await new Promise((done) => setTimeout(done, 20));
       await gantry.idle();
     }

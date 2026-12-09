@@ -5,8 +5,9 @@ import { Machines, type FleetDef, type MachineDef, type MachineLink } from '@hot
 import {
   ACK_RESULT, COMMUNICATION, DEPARTURE, EXECUTION_STATUS, HEARTBEAT_SECONDS, MESSAGE, PLC_CONNECTION, PROCESSING_MODE,
   PROCESS_OUTCOME, PRODUCT_STATE, REASON_CODE, SCAN_STATUS, SEVERITY, SPEC_CHANNEL, STATUS_REASON, specTopic, stationMessage,
-  type JobBody, type StationScope,
-} from '../../src/fleets/station/spec';
+  type StationScope,
+} from '../../src/fleets/spec';
+import type { JobBody } from '../../src/fleets/station/job';
 import { log } from '../../src/lib/logger';
 import { LOG_EVENTS } from '../../src/modules/constants';
 import type { Floor } from '../floor';

@@ -1,4 +1,4 @@
-import { stationMessage, type StationScope } from '../../src/fleets/station/spec';
+import { stationMessage, type StationScope } from '../../src/fleets/spec';
 
 export const EDGE_UUID = 'c709ebb8-f0d3-4313-a781-b455b29d5db0';
 export const EVENTS_TOPIC = `line/v1/site-1/line-01/eqp-host/${EDGE_UUID}/events`;

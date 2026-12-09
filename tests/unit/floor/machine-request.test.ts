@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { defineMachine, type MachineRequest } from '../../../src/floor/machine-request';
-import { FLEET, PROCESS, ROLE } from '../../../src/modules/constants';
+import { FLEET, PLATE_TYPE_DEFAULT, PROCESS, ROLE } from '../../../src/modules/constants';
 
 const printer = (overrides: Partial<MachineRequest> = {}): MachineRequest => ({
   fleetId: FLEET.PRINTER, machineId: 'p1s-04', position: 4, ...overrides,
@@ -41,6 +41,12 @@ describe('defineMachine', () => {
     const { machine } = defineMachine({ fleetId: FLEET.GANTRY, machineId: 'gantry-02', process: '', recipe: '' });
     expect(machine).toMatchObject({ role: ROLE.GANTRY, machineId: 'gantry-02', process: PROCESS.MOVE, recipes: { 'move-plate': ['1'] } });
     expect(machine.address).toBeUndefined();
+  });
+
+  it('paces the gantry by its ready signal, with one plate type', () => {
+    const { machine } = defineMachine({ fleetId: FLEET.GANTRY, machineId: 'gantry-02', process: '', recipe: '' });
+    expect(machine).toMatchObject({ paceBy: 'ready', attributes: { plateType: PLATE_TYPE_DEFAULT } });
+    expect(defineMachine({ fleetId: FLEET.GANTRY, machineId: 'gantry-03', plateType: 'smooth-pei' }).machine.attributes).toEqual({ plateType: 'smooth-pei' });
   });
 
   it('defines a station from its process and recipe', () => {

@@ -2,13 +2,13 @@
 
 A form translates an escalation for a person. A codec translates the same escalation for a machine. Each fleet's gateway listens on the MQTT broker, and its codec turns what the machine says into the items, answers and notices Long Tail reads, and turns a command escalation into the message the machine takes.
 
-Each fleet speaks its machines' own wire under one root, `line/v1/{site}/{fleet}/`, and declares the commands its machines take:
+Each fleet speaks its machines' own wire under one root, `line/v1/{site}/{fleet}/`, and declares the commands its machines take. The gantry and the stations share the line spec in [`spec/`](spec/): its envelope, topics and receipts.
 
 | Fleet | Commands | Codec |
 |---|---|---|
 | [`printer/`](printer/) | [`commands.ts`](printer/commands.ts): `pause`, `resume`, `cancel`, plus `print-speed` and `chamber-light` | [`codec.ts`](printer/codec.ts): Bambu's own requests and reports ([`bambu/`](printer/bambu/), ported from long-tail-mqtt-printer), bridged from each printer's broker |
-| [`gantry/`](gantry/) | [`commands.ts`](gantry/commands.ts): `load-plate`, `unload-plate`, `swap-plate`, `comm-check` | [`codec.ts`](gantry/codec.ts): the generic wire with those commands |
-| [`station/`](station/) | [`commands.ts`](station/commands.ts): `process_job_create` | [`codec.ts`](station/codec.ts): the line spec ([`spec/`](station/spec/)), on `line/v1/{site}/line-01/{host-eqp,eqp-host}/{machine uuid}/{commands,events,telemetry}` |
+| [`gantry/`](gantry/) | none: the gantry is sent one action at a time, each a handoff | [`codec.ts`](gantry/codec.ts): the line spec; each action goes out as `process_job_create` ([`encode.ts`](gantry/encode.ts)) and its reports come back as job events ([`events.ts`](gantry/events.ts)) |
+| [`station/`](station/) | [`commands.ts`](station/commands.ts): `process_job_create` | [`codec.ts`](station/codec.ts): the line spec ([`events.ts`](station/events.ts) routes its events), on `line/v1/{site}/line-01/{host-eqp,eqp-host}/{machine uuid}/{commands,events,telemetry}` |
 
 - [`command-codec.ts`](command-codec.ts) builds a codec from a list of commands: each command becomes a row op with a JSON Schema for its args, and the protocol's control ops the fleet names.
 - [`index.ts`](index.ts) gives Long Tail one codec per fleet of the site, keyed `{siteId}/{fleetId}`.
@@ -18,7 +18,7 @@ The dashboard builds each machine's **Send a command** form from these declarati
 
 ## A station's events become questions and notices
 
-A station asks before it works. The stations' codec ([`spec/`](station/spec/)) reads each message of the line spec and says what it asks of the site:
+A station asks before it works. The stations' codec ([`events.ts`](station/events.ts)) reads each message of the line spec and says what it asks of the site:
 
 | Message | Becomes | Handled by |
 |---|---|---|
@@ -33,11 +33,16 @@ The spec's message is the event the workflow reads, every field as the station s
 
 | File | What it holds |
 |---|---|
-| [`protocol.ts`](station/spec/protocol.ts) | Message names, channels, field values, the events that are receipted |
-| [`envelope.ts`](station/spec/envelope.ts) | The envelope every message carries, and `local_ts` in the site's time zone |
-| [`topics.ts`](station/spec/topics.ts) | The topic layout and its direction level |
-| [`decode.ts`](station/spec/decode.ts) | A station's events and telemetry, read as line events |
-| [`encode.ts`](station/spec/encode.ts) | The job, and one receipt per event |
+| [`spec/protocol.ts`](spec/protocol.ts) | Message names, channels, field values, the events that are receipted |
+| [`spec/envelope.ts`](spec/envelope.ts) | The envelope every message carries, and `local_ts` in the site's time zone |
+| [`spec/topics.ts`](spec/topics.ts) | The topic layout and its direction level |
+| [`spec/decode.ts`](spec/decode.ts) | A machine's alarms, presence and filtering, shared; each kind reads its own events |
+| [`spec/encode.ts`](spec/encode.ts) | A job, and one receipt per event |
+| [`station/events.ts`](station/events.ts), [`station/job.ts`](station/job.ts) | A station's events as requests and notices, and what its job carries |
+
+## The gantry's reports end its action
+
+The gantry is sent one action at a time: a handoff the gateway sends as `process_job_create` once the gantry says `ready_for_work`. [`gantry/events.ts`](gantry/events.ts) reads its reports into job events for that action: the acknowledgement claims or refuses the handoff, `process_start` names the plate read at pick, each `processing_event_occurred` is a stage, `process_end` finishes it with the plate seated, and `product_exit` releases the printed plate. The gantry's twin watches those events; see [The gantry moves a plate](../../docs/machines.md#the-gantry-moves-a-plate).
 
 ## Identity
 

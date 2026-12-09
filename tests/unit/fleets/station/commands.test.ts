@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { STATION_COMMANDS } from '../../../../src/fleets/station/commands';
-import { MESSAGE, PROCESSING_MODE } from '../../../../src/fleets/station/spec';
+import { MESSAGE, PROCESSING_MODE } from '../../../../src/fleets/spec';
 
 describe('STATION_COMMANDS', () => {
   const [job] = STATION_COMMANDS.own;

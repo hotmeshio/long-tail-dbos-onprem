@@ -20,23 +20,10 @@ Each fleet speaks its own wire under the same root:
 
 | Fleet | Topic | Messages |
 |---|---|---|
-| `gantry` | `line/v1/site-1/gantry/<serial>/<channel>` | Long Tail's generic line protocol, below |
+| `gantry` | `line/v1/site-1/gantry/{host-eqp,eqp-host}/<serial>/{commands,events,telemetry}` | The line spec, one action at a time (see [The gantry moves a plate](#the-gantry-moves-a-plate)) |
 | `printer` | `line/v1/site-1/printer/<serial>/{request,report,bridge}` | Bambu's own messages, bridged from each printer (see [A printer prints](#a-printer-prints)) |
 | `line-01` | `line/v1/site-1/line-01/{host-eqp,eqp-host}/<machine uuid>/{commands,events,telemetry}` | The line spec (see [A station works a carrier](#a-station-works-a-carrier)) |
 
-`line/v1/site-1/gantry/gantry-01/cmd` is a command to the gantry. The gantry speaks these generic channels:
-
-| Channel | Direction | Carries |
-|---|---|---|
-| `presence` | From the machine | Online with a session id at connect; offline at a clean stop or as the last will |
-| `snapshot` | From the machine | The whole machine at one moment: mode, queued and running jobs, active alarms, cycle count |
-| `cmd` | To the machine | One command with a `cmdId`, an `op` and its `args` |
-| `cmd/reply` | From the machine | The answer to a command, by `cmdId`: `accepted`, `completed`, `refused` or `failed` |
-| `job` | From the machine | One event per unit of a job: `queued`, `started`, `progress`, `arrived`, `withdrawn` |
-| `alarm/<alarmId>` | From the machine | An alarm raised (`active: true`) and later cleared (`active: false`) |
-| `report/<name>` | From the machine | A message the fleet's codec names, such as a station's scans |
-
-Every message is one envelope: a version, an id, a time, the machine it concerns (`site`, `line`, `machine` for the serial number, `station` for the machine id) and a `body`.
 
 ## Recorded streams
 
@@ -128,21 +115,31 @@ An `offline` printer takes no orders, because the printing broker reads `idling`
 
 ## The gantry moves a plate
 
-| # | Message | Body | The twin's escalation |
+The gantry speaks the line spec, the same envelope and topics as the stations, and takes one action at a time. The site keeps the whole schedule: the gantry broker picks the printer, and the gateway sends the action only once the gantry has said `ready_for_work`. Each action is a handoff to the gantry (`MachineDef.paceBy: 'ready'`), and the gantry's acceptance spends that ready.
+
+| # | Message | Body | On the site |
 |---|---|---|---|
-| 1 | `cmd` to the gantry | `op: swap-plate` with the printer, the plate's carrier id and `reload: true` | `working` opens with the printer, the plate and the unit id |
-| 2 | `cmd/reply` | `accepted`, `preparing: true` | |
-| 3 | `report/processing_event_occurred` | `event_code: PLATE_PICKED`, `event_sequence: 1`, the printer and the plate | |
-| 4 | `report/processing_event_occurred` | `event_code: PLATE_ON_CONVEYOR`, `event_sequence: 2` | |
-| 5 | `report/processing_event_occurred` | `event_code: BLANK_PLATE_PLACED`, `event_sequence: 3`, the printer and the new plate | |
-| 6 | `cmd/reply` | `completed` with `data.carrierId`, the blank plate now on the bed | The printer's `harvesting` need resolves as the gantry; the order's need in `printing` resolves as the printer with the harvested plate; the printer goes to `idling` on the blank one |
-| 7 | `report/ready_for_work` | `ready: true` and `position`, the printer the gantry stopped over | The gantry is `waiting` |
+| 1 | `connection_status` | BIRTH, with a Last Will registered at connect; a heartbeat every 60 seconds | The gantry is online |
+| 2 | `ready_for_work` | `position`, the printer it last stopped over | A ready row: the gateway may send one action |
+| 3 | `process_job_create` to the gantry | `action` (`SWAP`, `LOAD` or `UNLOAD`), `target_machine_id` (the printer's serial), `expected_carrier_id`, `product_id` (the unit), `process_job_id`, `plate_type`, `expires_at` | The action's handoff is sent; the twin's `working` row watches it |
+| 4 | `process_job_create_ack` | `ACCEPTED`, or `REJECTED` with `reason_code` (`INVALID_PAYLOAD`, `COMMAND_EXPIRED`); `command_id` and `responding_to_uuid` name the job | The handoff is claimed, or refused |
+| 5 | `process_start` | `carrier_id`, the plate the gantry read at pick | Kept on the watch |
+| 6 | `processing_event_occurred` | `TRAY_PICKED` (1), `EMPTY_TRAY_PLACED` (2) with the blank plate, `TRAY_ON_OUTFEED` (3) | Each event is an item on the watch |
+| 7 | `process_end` | `COMPLETED`, `PASS`, and `payload.placed_carrier_id`, the blank plate now on the bed | The printer's `harvesting` need resolves as the gantry; the unit's `printing` need resolves as the printer with the plate read at pick; the printer goes to `idling` on the blank one |
+| 8 | `product_exit` | `NORMAL_TRANSFER` | The printed plate is on the outfeed, on its way to edging |
+| 9 | `event_receipt` to the gantry | One per `process_start`, `process_end` and `product_exit` | |
+| 10 | `machine_state_change`, `ready_for_work` | `EXECUTE` to `IDLE`, then ready again | The gantry is `waiting`; the next action may go |
 
-A harvest is one visit: `swap-plate` lifts the printed plate onto the conveyor and sets a blank one on the same bed. `reload` is true unless the command says otherwise, and `reload: false` leaves the bed bare. A printer with a bare bed gets `load-plate`. The gantry reports each milestone of a move as it reaches it, numbered from 1 within the move, so the stream shows where the arm is between the two replies. A move sent while another runs is accepted with `queued` in its reason and starts when the arm is free.
+The blank plate is seated before the printed one goes to the outfeed, since the gantry carries both. A harvest is `SWAP`, a printer with a bare bed gets `LOAD`, and `UNLOAD` lifts a plate off a printer leaving the pool. A repeated `process_job_create` gets its stored acknowledgement again and nothing moves twice. An idle gantry repeats `ready_for_work` with its heartbeat, so a site that was down when it first said it still sends it work.
 
-The gantry publishes `report/ready_for_work` when it comes online and each time its last queued move ends. `comm-check` asks the same question on demand: the gantry replies at once with `data.ready` and `data.position`, also while a move runs.
+| What happens | On the site |
+|---|---|
+| The gantry reads a different plate at pick than the site expected | The plate it read is the truth: the unit's `printing` need resolves with it and keeps `expectedCarrierId`, the stations admit the unit by the plate they scan, and the handoff records `carrier-mismatch` |
+| The bed is empty at pick (`process_end` `FAILED`, `fail_reason_code: no-part-on-bed`) | The action is withdrawn; the printer's `harvesting` need is posted again and the gantry goes to `gantry-servicing` with that code until a person signs it back |
+| The gantry rejects the action | The handoff is refused, the need is posted again, and the gantry goes to `gantry-servicing` with the reason code |
+| The gantry raises an alarm during an action | The action fails with the alarm's code and the gantry goes to `gantry-servicing` |
 
-A pickup that finds the bed empty ends `failed` with `code: no-part-on-bed`. The printer's `harvesting` need is posted again, and the gantry goes to `gantry-servicing` showing that code until a person signs it back. `GANTRY_EMPTY_BEDS=1` has the mock gantry find its next pickup empty, and `GANTRY_REFUSES=1` has it reject its next move, which also sends it to `gantry-servicing`.
+On the mock floor, `GANTRY_WRONG_TRAYS=1` has the gantry misread its next pickup, `GANTRY_EMPTY_BEDS=1` find its next pickup empty, and `GANTRY_REFUSES=1` reject its next action.
 
 ## A station works a carrier
 
@@ -207,15 +204,7 @@ Each fleet offers the commands its machines take, and the form for each one carr
 | `chamber-light` | `mode`: `on` or `off` | `system.ledctrl` for `chamber_light` |
 | `snapshot` | | `pushing.pushall`: a full report |
 
-**The gantry** takes three plate moves and a check.
-
-| Command | Args | The gantry |
-|---|---|---|
-| `load-plate` | `printer` (its serial number), `position` | Sets a blank plate on the printer and replies with its `carrierId` |
-| `unload-plate` | `printer`, `position`, `carrierId` | Lifts the plate off the printer onto the conveyor |
-| `swap-plate` | `printer`, `position`, `carrierId`, `reload` (true by default) | Lifts the plate off and sets a blank one in one visit, and replies with the new `carrierId` |
-| `comm-check` | | Replies at once with `ready` and its `position` |
-| `snapshot` | | Publishes its `snapshot` |
+**The gantry** is sent one action at a time as `process_job_create` (see [The gantry moves a plate](#the-gantry-moves-a-plate)). It takes no commands from the dashboard: its actions come from the gantry broker, one handoff each.
 
 **Stations** take the job that answers a scan.
 
@@ -232,12 +221,13 @@ src/fleets/
   printer/
     commands.ts         what a printer may be sent
     codec.ts            Bambu's requests and reports (bambu/)
+  spec/                 the line spec both the stations and the gantry speak: envelope, topics, receipts
   gantry/
-    commands.ts         what the gantry may be sent
-    codec.ts
+    commands.ts         none: the gantry is sent one handoff at a time
+    codec.ts            its actions as process_job_create, its reports as job events (encode.ts, events.ts)
   station/
     commands.ts         what a station may be sent: the job
-    codec.ts            the line spec (spec/), which routes a station's events to plateIn, plateNote and plateOut
+    codec.ts            the line spec, routing a station's events to plateIn, plateNote and plateOut (events.ts)
 src/types/fleet-commands.ts   the shape of a command
 mock/machines/printer.ts, gantry.ts, station.ts   the machine's side of each command
 docs/machine-streams/   the recorded stream of each lifecycle

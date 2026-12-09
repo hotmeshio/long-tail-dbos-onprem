@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { GANTRY_STATE, STOP_KIND } from '../../../../../src/modules/constants';
+import { GANTRY_MOVE, GANTRY_STATE, STOP_KIND } from '../../../../../src/modules/constants';
 import { nextGantryState, type GantryStopJob, type GantryTwinState } from '../../../../../src/workflows/twins/gantry/gantry-states';
 
 const { WAITING, WORKING, SERVICING, OFFLINE } = GANTRY_STATE;
-const STOP: GantryStopJob = { needId: 'stop-3', serialNumber: 'PRN-003', machineId: 'p1s-03', position: 3, kind: STOP_KIND.HARVEST, reload: true, carrierId: 'PLT-7', unitId: 'A-1042' };
+const STOP: GantryStopJob = { needId: 'stop-3', serialNumber: 'PRN-003', machineId: 'p1s-03', position: 3, kind: STOP_KIND.HARVEST, move: GANTRY_MOVE.SWAP, carrierId: 'PLT-7', unitId: 'A-1042' };
 const twin = (state: GantryTwinState['state'], overrides: Partial<GantryTwinState> = {}): GantryTwinState =>
   ({ state, position: 1, stop: null, code: null, note: null, ...overrides });
 

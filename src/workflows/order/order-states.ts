@@ -16,6 +16,9 @@ export interface OrderState {
 export interface NeedResolution {
   outcome?: Outcome;
   carrierId?: string | null;
+  /** Harvest: the plate the gantry read at pick, and the plate the site expected when they differ. */
+  pickedCarrierId?: string | null;
+  expectedCarrierId?: string | null;
   serialNumber?: string;
   code?: string;
   next?: OrderStep;

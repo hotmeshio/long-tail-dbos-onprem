@@ -1,9 +1,8 @@
 import { Machines, createClient, type LTClient } from '@hotmeshio/long-tail';
 
 import { workflowBotId } from '../../config/workflow-bot';
-import {
-  ACK_RESULT, DEPARTURE, MESSAGE, PROCESSING_MODE, PROCESS_OUTCOME, PROCESS_TYPE, type JobBody,
-} from '../../fleets/station/spec/protocol';
+import { ACK_RESULT, DEPARTURE, MESSAGE, PROCESSING_MODE, PROCESS_OUTCOME } from '../../fleets/spec/protocol';
+import { PROCESS_TYPE, type JobBody } from '../../fleets/station/job';
 import { ESCALATION_STATUS, OUTCOME, STATION_CLAIM_MINUTES } from '../../modules/constants';
 import type { StationMessage } from '../../floor/plate-request';
 import type { StationJob } from '../order/station-job';

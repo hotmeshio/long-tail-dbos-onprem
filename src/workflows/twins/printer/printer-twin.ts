@@ -4,11 +4,11 @@ import { conditional } from '@hotmeshio/long-tail-dbos';
 
 import * as needActivities from '../../../activities/escalations/needs';
 import * as printFileActivities from '../../../activities/machines/printer-files';
-import * as printJobActivities from '../../../activities/machines/print-job';
+import * as handoffActivities from '../../../activities/machines/handoff';
 import { STEP_ONCE, proxySteps } from '../../../lib/durable';
 import {
   HARVEST_CANCELLED_CODE, OFFLINE_CODE, OUTCOME, PRINT_ABOARD, PRINTER_ACTION, PRINTER_STATE, PROCESS, ROLE, ROW_TYPE, STOP_KIND, WAIT_TIMEOUT, WORKFLOW,
-  actionCode, twinWorkflowId, type PrintAboard,
+  GANTRY_MOVE, actionCode, twinWorkflowId, type PrintAboard,
 } from '../../../modules/constants';
 import type { NeedResolution } from '../../order/order-states';
 import { nextPrinterState, type PrintJob, type PrinterState, type PrinterTwinState, type PrinterWake } from './printer-states';
@@ -18,7 +18,7 @@ import { ALARM, ALARM_ITEM, OFFLINE, PRESENCE_ITEM, RECONNECT, latestAlarm, wake
 
 const { cancelNeedOf, resolveNeedAs, stamp } = proxySteps(needActivities);
 const { stageOnPrinter, clearFromPrinter } = proxySteps(printFileActivities, STEP_ONCE);
-const { openPrintJob } = proxySteps(printJobActivities);
+const { openHandoff } = proxySteps(handoffActivities);
 
 const STATES_PER_RUN = Number(process.env.TWIN_STATES_PER_RUN ?? 50);
 const IDLE_WATCH = '2d';
@@ -70,7 +70,7 @@ async function awaitPlate(key: string, input: PrinterTwinInput): Promise<Printer
     subtype: STOP_KIND.PLATE,
     description: `${input.serialNumber} needs plating`,
     priority: 3,
-    metadata: { ...facetsOf(input), kind: STOP_KIND.PLATE, reload: true, machineState: PRINTER_STATE.PLATING },
+    metadata: { ...facetsOf(input), kind: STOP_KIND.PLATE, move: GANTRY_MOVE.LOAD, machineState: PRINTER_STATE.PLATING },
     formSchema: printerFormFor(PRINTER_STATE.PLATING),
     signalKey: key,
     timeout: WAIT_TIMEOUT.OPERATOR,
@@ -142,7 +142,7 @@ const targetOf = (input: PrinterTwinInput) => Machines.targetOf({ siteId: input.
 const cardName = (job: PrintJob) => `${job.unitId}-${job.attempt}.gcode.3mf`;
 
 /** The print job the gateway sends as `print.project_file`, naming the file on the printer's card. */
-function printJobRow(key: string, input: PrinterTwinInput, twin: PrinterTwinState, job: PrintJob & { file: { url: string } }): printJobActivities.PrintJobRow {
+function printJobRow(key: string, input: PrinterTwinInput, twin: PrinterTwinState, job: PrintJob & { file: { url: string } }): handoffActivities.HandoffRow {
   return {
     role: ROLE.PRINTER,
     type: Machines.ROW_TYPE.HANDOFF,
@@ -221,7 +221,7 @@ async function awaitPrint(key: string, input: PrinterTwinInput, twin: PrinterTwi
 
   // 2. The print job, sent by the gateway as print.project_file
   if (!job.jobId) {
-    await openPrintJob(printJobRow(key, input, twin, job as PrintJob & { file: { url: string } }));
+    await openHandoff(printJobRow(key, input, twin, job as PrintJob & { file: { url: string } }));
     job = { ...job, jobId: key };
   }
 
@@ -278,7 +278,7 @@ async function awaitHarvest(key: string, input: PrinterTwinInput, twin: PrinterT
       ...(twin.unitId ? { unitId: twin.unitId } : {}),
       carrierId: twin.carrierId,
       completedAt,
-      reload: true,
+      move: GANTRY_MOVE.SWAP,
       kind: STOP_KIND.HARVEST,
       machineState: PRINTER_STATE.HARVESTING,
     },
@@ -293,8 +293,11 @@ async function awaitHarvest(key: string, input: PrinterTwinInput, twin: PrinterT
   }
   if (!harvested || harvested.outcome !== OUTCOME.DONE) return { kind: 'again' };
   if (twin.job) {
+    // The plate the gantry read at pick is the one on the outfeed, so the stations find the unit by it.
+    const picked = harvested.pickedCarrierId ?? twin.carrierId;
     await resolveNeedAs(fleetAccount(input), twin.job.needId, {
-      outcome: OUTCOME.DONE, carrierId: twin.carrierId, serialNumber: input.serialNumber,
+      outcome: OUTCOME.DONE, carrierId: picked, serialNumber: input.serialNumber,
+      ...(picked !== twin.carrierId ? { expectedCarrierId: twin.carrierId } : {}),
     });
     if (twin.job.file) await clearFromPrinter(input.machineId, twin.job.file.name);
   }

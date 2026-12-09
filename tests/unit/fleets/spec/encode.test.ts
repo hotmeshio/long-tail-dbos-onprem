@@ -1,11 +1,11 @@
 import { Machines } from '@hotmeshio/long-tail';
 import { describe, expect, it } from 'vitest';
 
-import { MESSAGE } from '../../../../../src/fleets/station/spec';
-import { encodeCommand, encodeReceipts } from '../../../../../src/fleets/station/spec/encode';
-import { keysOf, specKeysOf } from '../../../../fixtures/spec-keys';
-import { floorFleet, processJobFor } from '../../../../helpers/station-harness';
-import { COMMANDS_TOPIC, EDGE_UUID } from '../../../../helpers/spec-messages';
+import { MESSAGE } from '../../../../src/fleets/spec';
+import { encodeCommand, encodeReceipts } from '../../../../src/fleets/spec/encode';
+import { keysOf, specKeysOf } from '../../../fixtures/spec-keys';
+import { floorFleet, processJobFor } from '../../../helpers/station-harness';
+import { COMMANDS_TOPIC, EDGE_UUID } from '../../../helpers/spec-messages';
 
 const ident = Machines.identOf(floorFleet('line-01'), 'edge-01');
 const job = processJobFor('PL-7');

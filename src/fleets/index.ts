@@ -14,7 +14,7 @@ export { STATION_COMMANDS } from './station/commands';
 export function fleetCodecs(siteId: string, root: string, timezone: string): Record<string, (fleet: FleetDef) => LineCodec> {
   return {
     [`${siteId}/${FLEET.PRINTER}`]: printerCodec(root),
-    [`${siteId}/${FLEET.GANTRY}`]: gantryCodec(root),
+    [`${siteId}/${FLEET.GANTRY}`]: gantryCodec(root, timezone),
     [`${siteId}/${FLEET.STATION}`]: stationCodec(root, timezone),
   };
 }

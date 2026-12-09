@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { STATION_ALARM } from '../../../../mock/machines/station';
-import { DEPARTURE, MESSAGE, PROCESS_OUTCOME, SEVERITY } from '../../../../src/fleets/station/spec';
+import { DEPARTURE, MESSAGE, PROCESS_OUTCOME, SEVERITY } from '../../../../src/fleets/spec';
 import { keysOf, specKeysOf } from '../../../fixtures/spec-keys';
 import { spyOnLog } from '../../../helpers/log-spy';
 import { makeStationHarness, type StationHarness } from '../../../helpers/station-harness';

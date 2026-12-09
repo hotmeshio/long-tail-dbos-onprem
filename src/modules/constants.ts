@@ -88,18 +88,22 @@ export const WORKFLOW = {
 } as const;
 
 /**
- * What the gantry is asked: take a printed frame's plate off a printer onto the
- * conveyor, set a blank plate on one, do both in one visit, or say it is there.
+ * The one action the gantry is sent at a time: lift a printed plate onto the
+ * outfeed and seat a blank one in the same visit, seat a blank plate on a bare
+ * bed, or lift a plate off a printer leaving the pool.
  */
-export const GANTRY_OP = { UNLOAD_PLATE: 'unload-plate', LOAD_PLATE: 'load-plate', SWAP_PLATE: 'swap-plate', COMM_CHECK: 'comm-check' } as const;
-/** The report the gantry publishes at each milestone of a move. */
-export const GANTRY_REPORT = 'processing_event_occurred';
-/** The report the gantry publishes when it is free to take a move. */
-export const GANTRY_READY_REPORT = 'ready_for_work';
-/** Why a pickup failed, and why a move failed when the gantry gave no code. */
+export const GANTRY_MOVE = { SWAP: 'SWAP', LOAD: 'LOAD', UNLOAD: 'UNLOAD' } as const;
+export type GantryMove = typeof GANTRY_MOVE[keyof typeof GANTRY_MOVE];
+/** What the gantry reports during an action, in order: the blank plate is seated before the printed one leaves. */
+export const GANTRY_EVENT = { TRAY_PICKED: 'TRAY_PICKED', EMPTY_TRAY_PLACED: 'EMPTY_TRAY_PLACED', TRAY_ON_OUTFEED: 'TRAY_ON_OUTFEED' } as const;
+/** Why an action failed: no plate where one was to be picked, or the gantry gave no code. */
 export const GANTRY_FAIL = { NO_PART_ON_BED: 'no-part-on-bed', MOVE_FAILED: 'gantry-move-failed' } as const;
-export const GANTRY_EVENT = { PLATE_PICKED: 'PLATE_PICKED', PLATE_ON_CONVEYOR: 'PLATE_ON_CONVEYOR', BLANK_PLATE_PLACED: 'BLANK_PLATE_PLACED' } as const;
-export type GantryOp = typeof GANTRY_OP[keyof typeof GANTRY_OP];
+/** The plate type a gantry handles when its definition names none: one plate type per gantry. */
+export const PLATE_TYPE_DEFAULT = 'textured-pei';
+/** The recipe a gantry action is sent under. */
+export const GANTRY_RECIPE = 'move-plate';
+/** A machine paced by its ready signal: the gateway sends it one job per `ready_for_work`. */
+export const PACE_BY_READY = 'ready' as const;
 
 /** What a printer is asked beyond the line protocol's control ops. */
 /** What a person decides for a print a printer paused with an error. */

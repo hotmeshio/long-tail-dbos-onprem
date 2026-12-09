@@ -1,5 +1,5 @@
 import type { FleetCommands } from '../../types/fleet-commands';
-import { MESSAGE, PROCESSING_MODE } from './spec/protocol';
+import { MESSAGE, PROCESSING_MODE } from '../spec/protocol';
 
 /** What a station is sent: the job that answers a carrier's entry scan. */
 export const STATION_COMMANDS: FleetCommands = {

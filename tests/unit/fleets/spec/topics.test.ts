@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { directionOf, parseSpecTopic, specTopic } from '../../../../../src/fleets/station/spec';
+import { directionOf, parseSpecTopic, specTopic } from '../../../../src/fleets/spec';
 
 describe('spec topics', () => {
   it('sends commands to a machine, and takes events and telemetry from it', () => {

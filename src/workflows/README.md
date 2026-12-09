@@ -7,7 +7,7 @@ Every workflow here is a DBOS workflow, registered under a name from `WORKFLOW` 
 | [`sales-order/`](sales-order/) | `salesOrderPipeline` | `salesOrderPipeline` | Its request in `prioritizing`, then its bag in `collating` | The prioritizing broker, then the last unit scanned into the bag |
 | [`order/`](order/) | `orderPipeline` | `orderPipeline` | One wait at a time in `printing`, `edging`, `mounting`, `inspecting`, `packaging`, a `prioritizing` request before a later print, and a `reviewer` row when one is needed | The brokers, the printer, the station, the reviewer, the packer |
 | [`twins/printer/`](twins/printer/) | `printerTwin` | `printerTwin` | Its state in `printer`, plus `plating` and `harvesting` needs it posts | The printing broker, the printer over MQTT, the gantry, a person |
-| [`twins/gantry/`](twins/gantry/) | `gantryTwin` | `gantryTwin` | Its state in `gantry` | The gantry broker, the gantry over MQTT, a person |
+| [`twins/gantry/`](twins/gantry/) | `gantryTwin` | `gantryTwin` | Its state in `gantry`, and while working, its action's handoff and watch | The gantry broker, the gantry over the line spec, a person |
 | [`twins/station/`](twins/station/) | `stationTwin` | `stationTwin` | Its state in `station` | The station over MQTT, a person |
 | [`plates/`](plates/) | `plateIn` | `plateIn` | Nothing: it answers a station's entry scan by claiming the carrier's need | |
 | | `plateNote` | `plateNote` | Nothing: it keeps a station's ack or start on the carrier's need | |
@@ -59,6 +59,8 @@ A twin is a workflow that never ends. It keeps one escalation open for the state
 - [`twin-restart.ts`](twins/twin-restart.ts) restarts a twin whose run ended in an error.
 
 A twin waiting for work is an offer: the printer in `idling` and the gantry in `waiting`. A broker's bind resolves the offer with the job, and the twin wakes with it.
+
+The gantry's twin, bound to a printer, parks one action as a handoff ([`gantry-move.ts`](twins/gantry/gantry-move.ts)): the gateway sends it as `process_job_create` once the gantry says `ready_for_work`. The twin watches that action's reports, the plate read at pick, each tray event, and the end with the plate seated, then resolves the printer's need as the gantry fleet. The plate the gantry read is the one the unit continues under.
 
 A printer's twin, bound to a unit, puts the frame file on the printer's SD card over FTPS (`stageOnPrinter`), parks the print job the gateway sends as Bambu's `print.project_file`, and watches that job until the printer finishes, gives up, or pauses with an error. A paused print waits in `print-servicing`: the person resumes it on the same printer, or says it cannot be saved and the unit asks for a printer again. Each row the twin waits on carries the printer form ([`printer-form.ts`](twins/printer/printer-form.ts)) in its envelope, so a person can send the printer home or pause its print with a reason (see [docs/machines.md](../../docs/machines.md#a-person-steps-in-on-a-printer)). The file comes off the card after the harvest (`clearFromPrinter`).
 

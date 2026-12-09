@@ -1,128 +1,84 @@
-import { Machines } from '@hotmeshio/long-tail';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { GANTRY_EVENT, GANTRY_FAIL, GANTRY_OP, LOG_EVENTS } from '../../../../src/modules/constants';
+import { ACK_RESULT, EXECUTION_STATUS, MESSAGE, PROCESS_OUTCOME, REASON_CODE } from '../../../../src/fleets/spec';
+import { GANTRY_EVENT, GANTRY_FAIL, LOG_EVENTS } from '../../../../src/modules/constants';
 import { makeGantryHarness as rig } from '../../../helpers/gantry-harness';
-
-const { CHANNEL, REPLY_STATUS } = Machines;
-const SWAP = { printer: 'p1s-02', carrierId: 'PL-7' };
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('MockGantry swap-plate', () => {
-  it('lifts the plate off and sets a blank one in one visit, and names the new plate', async () => {
-    const { entered, send, settle, replies, milestones } = await rig();
-    const cmdId = send(GANTRY_OP.SWAP_PLATE, SWAP);
+describe('MockGantry trouble', () => {
+  it('answers a repeated job with its stored acknowledgement, and moves only once', async () => {
+    const { sendMove, settle, acks, events } = await rig();
+    const first = sendMove({}, 'cmd-1');
     await settle();
-    expect(replies()).toEqual([
-      { cmdId, status: REPLY_STATUS.ACCEPTED, reason: 'swap-plate at p1s-02', preparing: true },
-      { cmdId, status: REPLY_STATUS.COMPLETED, reason: 'swap-plate PL-7 at p1s-02 done', data: { carrierId: 'PL-NEW' } },
+    const again = sendMove({}, 'cmd-1', true);
+    await settle();
+    expect(again.message_id).toBe(first.message_id);
+    expect(again.is_retry).toBe(true);
+    expect(acks()).toHaveLength(2);
+    expect(acks()[1]).toMatchObject({ result: ACK_RESULT.ACCEPTED, command_id: 'cmd-1' });
+    expect(events(MESSAGE.PROCESS_START)).toHaveLength(1);
+  });
+
+  it('rejects as many actions as it is set to refuse, then takes the next', async () => {
+    const { sendMove, settle, acks, events, logged } = await rig({ refuses: 1 });
+    sendMove({}, 'cmd-1');
+    await settle();
+    sendMove({}, 'cmd-2');
+    await settle();
+    expect(acks().map((ack) => [ack.command_id, ack.result, ack.reason_code])).toEqual([
+      ['cmd-1', ACK_RESULT.REJECTED, REASON_CODE.INVALID_PAYLOAD], ['cmd-2', ACK_RESULT.ACCEPTED, null],
     ]);
-    expect(milestones()).toEqual([
-      { event_code: GANTRY_EVENT.PLATE_PICKED, event_sequence: 1, printer: 'p1s-02', carrierId: 'PL-7' },
-      { event_code: GANTRY_EVENT.PLATE_ON_CONVEYOR, event_sequence: 2, printer: 'p1s-02', carrierId: 'PL-7' },
-      { event_code: GANTRY_EVENT.BLANK_PLATE_PLACED, event_sequence: 3, printer: 'p1s-02', carrierId: 'PL-NEW' },
-    ]);
-    expect(entered).toEqual(['PL-7']);
+    expect(events(MESSAGE.PROCESS_START)).toHaveLength(1);
+    expect(logged.contexts(LOG_EVENTS.GANTRY_MOVE_FAILED)).toEqual([expect.objectContaining({ reason: REASON_CODE.INVALID_PAYLOAD })]);
   });
 
-  it('reloads when reload is true, and counts the visit as one move', async () => {
-    const { heard, send, settle, replies } = await rig();
-    send(GANTRY_OP.SWAP_PLATE, { ...SWAP, reload: true });
+  it('rejects an action past its expiry', async () => {
+    const { sendMove, settle, acks, events } = await rig();
+    sendMove({ expiresAt: '2020-01-01T00:00:00.000Z' });
     await settle();
-    expect(replies()[1].data).toEqual({ carrierId: 'PL-NEW' });
-    expect(heard.filter((h) => h.channel === CHANNEL.SNAPSHOT).at(-1)?.body).toMatchObject({ cycles: 1 });
+    expect(acks()[0]).toMatchObject({ result: ACK_RESULT.REJECTED, reason_code: REASON_CODE.COMMAND_EXPIRED });
+    expect(events(MESSAGE.PROCESS_START)).toEqual([]);
   });
 
-  it('leaves the bed bare when reload is false', async () => {
-    const { entered, send, settle, replies, milestones } = await rig();
-    const cmdId = send(GANTRY_OP.SWAP_PLATE, { ...SWAP, reload: false });
+  it('rejects a swap that names no plate to pick', async () => {
+    const { sendMove, settle, acks } = await rig();
+    sendMove({ carrierId: null });
     await settle();
-    expect(replies()[1]).toEqual({ cmdId, status: REPLY_STATUS.COMPLETED, reason: 'swap-plate PL-7 at p1s-02 done' });
-    expect(milestones().map((body) => body.event_code)).toEqual([GANTRY_EVENT.PLATE_PICKED, GANTRY_EVENT.PLATE_ON_CONVEYOR]);
-    expect(entered).toEqual(['PL-7']);
+    expect(acks()[0]).toMatchObject({ result: ACK_RESULT.REJECTED, reason_code: REASON_CODE.INVALID_PAYLOAD });
   });
 
-  it('refuses a swap with no plate', async () => {
-    const { send, settle, replies } = await rig();
-    send(GANTRY_OP.SWAP_PLATE, { printer: 'p1s-02' });
+  it('ends a pickup that finds no plate as failed, sends nothing to the outfeed, and is ready again', async () => {
+    const { sendMove, settle, events, entered, names } = await rig({ emptyBeds: 1 });
+    sendMove();
     await settle();
-    expect(replies()).toEqual([expect.objectContaining({ status: REPLY_STATUS.REFUSED, reason: 'swap-plate needs printer and carrierId' })]);
-  });
-});
-
-describe('MockGantry with no part on the bed', () => {
-  it('fails the pickup with a code, moves no plate, then finds the next one', async () => {
-    const { gantry, entered, logged, send, settle, replies, milestones } = await rig({ emptyBeds: 1 });
-    const cmdId = send(GANTRY_OP.SWAP_PLATE, SWAP);
-    await settle();
-    expect(replies()).toEqual([
-      { cmdId, status: REPLY_STATUS.ACCEPTED, reason: 'swap-plate at p1s-02', preparing: true },
-      { cmdId, status: REPLY_STATUS.FAILED, reason: 'no part on the bed at p1s-02', code: GANTRY_FAIL.NO_PART_ON_BED },
-    ]);
-    expect(milestones()).toEqual([]);
+    expect(events(MESSAGE.PROCESS_END)[0]).toMatchObject({
+      execution_status: EXECUTION_STATUS.FAILED, outcome: PROCESS_OUTCOME.FAIL, fail_reason_code: GANTRY_FAIL.NO_PART_ON_BED,
+    });
+    expect(events(MESSAGE.PROCESSING_EVENT_OCCURRED)).toEqual([]);
+    expect(events(MESSAGE.PRODUCT_EXIT)).toEqual([]);
     expect(entered).toEqual([]);
-    expect(gantry.position).toBe('p1s-02');
-    expect(logged.contexts(LOG_EVENTS.GANTRY_MOVE_FAILED)).toEqual([{ op: GANTRY_OP.SWAP_PLATE, printer: 'p1s-02', reason: GANTRY_FAIL.NO_PART_ON_BED }]);
-
-    send(GANTRY_OP.UNLOAD_PLATE, SWAP);
-    await settle();
-    expect(replies().at(-1)).toMatchObject({ status: REPLY_STATUS.COMPLETED });
-    expect(entered).toEqual(['PL-7']);
+    expect(names().at(-1)).toBe(MESSAGE.READY_FOR_WORK);
   });
 
-  it('sets a blank plate all the same: a load picks nothing up', async () => {
-    const { send, settle, replies } = await rig({ emptyBeds: 1 });
-    send(GANTRY_OP.LOAD_PLATE, { printer: 'p1s-01' });
+  it('reads a different plate at pick when set to misread, and sends that plate on', async () => {
+    const plates = ['PL-READ', 'PL-NEW'];
+    const { sendMove, settle, events, entered } = await rig({ wrongTrays: 1, mintPlate: () => plates.shift() ?? 'PL-X' });
+    sendMove({ carrierId: 'PL-7' });
     await settle();
-    expect(replies().at(-1)).toMatchObject({ status: REPLY_STATUS.COMPLETED, data: { carrierId: 'PL-NEW' } });
-  });
-});
-
-describe('MockGantry ready_for_work', () => {
-  it('reports itself ready when it comes online', async () => {
-    const { readies } = await rig();
-    expect(readies()).toEqual([{ ready: true, position: null }]);
+    expect(events(MESSAGE.PROCESS_START)[0].carrier_id).toBe('PL-READ');
+    expect(events(MESSAGE.PROCESSING_EVENT_OCCURRED).find((e) => e.event_code === GANTRY_EVENT.TRAY_PICKED)?.carrier_id).toBe('PL-READ');
+    expect(events(MESSAGE.PROCESS_END)[0].payload).toEqual({ placed_carrier_id: 'PL-NEW' });
+    expect(entered).toEqual(['PL-READ']);
   });
 
-  it('reports itself ready once, after the last of its queued moves', async () => {
-    const { send, settle, readies } = await rig();
-    send(GANTRY_OP.LOAD_PLATE, { printer: 'p1s-01' });
-    send(GANTRY_OP.LOAD_PLATE, { printer: 'p1s-02' });
+  it('works actions sent back to back one after the other, and says ready once both are done', async () => {
+    const { sendMove, settle, events, names } = await rig();
+    sendMove({ printer: 'PRN-001' }, 'cmd-1');
+    sendMove({ printer: 'PRN-003' }, 'cmd-2');
     await settle();
-    expect(readies()).toEqual([{ ready: true, position: null }, { ready: true, position: 'p1s-02' }]);
-  });
-
-  it('reports itself ready after a pickup that failed', async () => {
-    const { send, settle, readies } = await rig({ emptyBeds: 1 });
-    send(GANTRY_OP.UNLOAD_PLATE, SWAP);
-    await settle();
-    expect(readies().at(-1)).toEqual({ ready: true, position: 'p1s-02' });
-  });
-});
-
-describe('MockGantry comm-check', () => {
-  it('answers at once that it is ready, with where it last stopped', async () => {
-    const { send, settle, replies } = await rig();
-    send(GANTRY_OP.LOAD_PLATE, { printer: 'p1s-03' });
-    await settle();
-    const cmdId = send(GANTRY_OP.COMM_CHECK, {});
-    await settle();
-    expect(replies().at(-1)).toEqual({ cmdId, status: REPLY_STATUS.ACCEPTED, reason: 'the gantry is ready', data: { ready: true, position: 'p1s-03' } });
-  });
-
-  it('answers that it is at work while a move runs', async () => {
-    const { send, settle, replies } = await rig({ cycleMs: 40 });
-    send(GANTRY_OP.LOAD_PLATE, { printer: 'p1s-01' });
-    const cmdId = send(GANTRY_OP.COMM_CHECK, {});
-    await settle();
-    expect(replies().find((body) => body.cmdId === cmdId)).toMatchObject({ reason: 'the gantry is at work', data: { ready: false } });
-  });
-
-  it('answers through refusals: a check is not a move', async () => {
-    const { send, settle, replies } = await rig({ refuses: 1 });
-    send(GANTRY_OP.COMM_CHECK, {});
-    await settle();
-    expect(replies()[0]).toMatchObject({ status: REPLY_STATUS.ACCEPTED });
+    expect(events(MESSAGE.PROCESS_END)).toHaveLength(2);
+    const ready = names().map((name, at) => (name === MESSAGE.READY_FOR_WORK ? at : -1)).filter((at) => at >= 0);
+    expect(ready).toEqual([0, names().length - 1]);
   });
 });

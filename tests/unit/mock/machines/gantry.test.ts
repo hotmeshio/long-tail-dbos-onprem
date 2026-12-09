@@ -1,99 +1,91 @@
-import { Machines } from '@hotmeshio/long-tail';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { GANTRY_EVENT, GANTRY_OP, LOG_EVENTS } from '../../../../src/modules/constants';
-import { makeGantryHarness } from '../../../helpers/gantry-harness';
-
-const { CHANNEL, OP, REPLY_STATUS } = Machines;
-const rig = makeGantryHarness;
+import {
+  ACK_RESULT, COMMUNICATION, DEPARTURE, EXECUTION_STATUS, MACHINE_STATE, MESSAGE, PROCESS_OUTCOME, STATUS_REASON,
+} from '../../../../src/fleets/spec';
+import { GANTRY_EVENT, GANTRY_MOVE, LOG_EVENTS } from '../../../../src/modules/constants';
+import { makeGantryHarness as rig } from '../../../helpers/gantry-harness';
 
 afterEach(() => vi.restoreAllMocks());
 
 describe('MockGantry', () => {
-  it('takes an unload at once, answers again when the plate is down, and sets the plate on the conveyor', async () => {
-    const { gantry, entered, send, settle, replies } = await rig();
-    const cmdId = send(GANTRY_OP.UNLOAD_PLATE, { printer: 'p1s-02', carrierId: 'PL-7' });
-    await settle();
-    expect(replies()).toEqual([
-      { cmdId, status: REPLY_STATUS.ACCEPTED, reason: 'unload-plate at p1s-02', preparing: true },
-      { cmdId, status: REPLY_STATUS.COMPLETED, reason: 'unload-plate PL-7 at p1s-02 done' },
-    ]);
-    expect(entered).toEqual(['PL-7']);
-    expect(gantry.position).toBe('p1s-02');
+  it('says BIRTH on its telemetry, then that it is ready for work', async () => {
+    const { telemetry, names, gantry, logged } = await rig();
+    expect(telemetry()[0]).toMatchObject({ message_name: MESSAGE.CONNECTION_STATUS, status_reason: STATUS_REASON.BIRTH, communication_state: COMMUNICATION.ONLINE });
+    expect(names()).toEqual([MESSAGE.READY_FOR_WORK]);
+    expect(logged.contexts(LOG_EVENTS.GANTRY_ONLINE)).toEqual([expect.objectContaining({ machineId: 'gantry-01' })]);
+    await gantry.stop();
   });
 
-  it('loads a blank plate and says which one', async () => {
-    const { entered, send, settle, replies } = await rig();
-    const cmdId = send(GANTRY_OP.LOAD_PLATE, { printer: 'p1s-01' });
+  it('acknowledges an action with its command, its job and the message it answers', async () => {
+    const { sendMove, settle, acks } = await rig();
+    const sent = sendMove({}, 'cmd-1');
     await settle();
-    expect(replies()[1]).toEqual({ cmdId, status: REPLY_STATUS.COMPLETED, reason: 'load-plate PL-NEW at p1s-01 done', data: { carrierId: 'PL-NEW' } });
+    expect(acks()).toEqual([expect.objectContaining({
+      command_id: 'cmd-1', process_job_id: sent.process_job_id, result: ACK_RESULT.ACCEPTED, reason_code: null, responding_to_uuid: sent.message_id,
+    })]);
+  });
+
+  it('swaps: reads the plate at pick, seats the blank before the printed plate leaves, and names the seated plate', async () => {
+    const { sendMove, settle, names, events, entered, gantry } = await rig();
+    const sent = sendMove({ printer: 'PRN-002', carrierId: 'PL-7' });
+    await settle();
+    expect(names()).toEqual([
+      MESSAGE.READY_FOR_WORK, MESSAGE.PROCESS_JOB_CREATE_ACK, MESSAGE.MACHINE_STATE_CHANGE, MESSAGE.PROCESS_START,
+      MESSAGE.PROCESSING_EVENT_OCCURRED, MESSAGE.PROCESSING_EVENT_OCCURRED, MESSAGE.PROCESSING_EVENT_OCCURRED,
+      MESSAGE.PROCESS_END, MESSAGE.PRODUCT_EXIT, MESSAGE.MACHINE_STATE_CHANGE, MESSAGE.READY_FOR_WORK,
+    ]);
+    expect(events(MESSAGE.PROCESS_START)[0]).toMatchObject({ carrier_id: 'PL-7', process_job_id: sent.process_job_id, product_id: 'A-1042-1' });
+    expect(events(MESSAGE.PROCESSING_EVENT_OCCURRED).map((e) => [e.event_code, e.event_sequence, e.carrier_id])).toEqual([
+      [GANTRY_EVENT.TRAY_PICKED, 1, 'PL-7'], [GANTRY_EVENT.EMPTY_TRAY_PLACED, 2, 'PL-NEW'], [GANTRY_EVENT.TRAY_ON_OUTFEED, 3, 'PL-7'],
+    ]);
+    expect(events(MESSAGE.PROCESS_END)[0]).toMatchObject({
+      execution_status: EXECUTION_STATUS.COMPLETED, outcome: PROCESS_OUTCOME.PASS, carrier_id: 'PL-7', payload: { placed_carrier_id: 'PL-NEW' },
+    });
+    expect(events(MESSAGE.PRODUCT_EXIT)[0]).toMatchObject({ carrier_id: 'PL-7', departure_reason: DEPARTURE.NORMAL_TRANSFER });
+    expect(entered).toEqual(['PL-7']);
+    expect(gantry.position).toBe('PRN-002');
+  });
+
+  it('goes from IDLE to EXECUTE and back during an action', async () => {
+    const { sendMove, settle, events } = await rig();
+    sendMove();
+    await settle();
+    expect(events(MESSAGE.MACHINE_STATE_CHANGE).map((e) => [e.previous_state, e.current_state])).toEqual([
+      [MACHINE_STATE.IDLE, MACHINE_STATE.EXECUTE], [MACHINE_STATE.EXECUTE, MACHINE_STATE.IDLE],
+    ]);
+  });
+
+  it('loads a bare bed: no pick, no exit, one plate seated', async () => {
+    const { sendMove, settle, events, entered } = await rig();
+    sendMove({ move: GANTRY_MOVE.LOAD, carrierId: null });
+    await settle();
+    expect(events(MESSAGE.PROCESS_START)[0]).toMatchObject({ carrier_id: null, product_id: null });
+    expect(events(MESSAGE.PROCESSING_EVENT_OCCURRED).map((e) => e.event_code)).toEqual([GANTRY_EVENT.EMPTY_TRAY_PLACED]);
+    expect(events(MESSAGE.PROCESS_END)[0].payload).toEqual({ placed_carrier_id: 'PL-NEW' });
+    expect(events(MESSAGE.PRODUCT_EXIT)).toEqual([]);
     expect(entered).toEqual([]);
   });
 
-  it('reports each milestone of a move, in order, with the printer and the plate', async () => {
-    const { send, settle, milestones } = await rig();
-    send(GANTRY_OP.UNLOAD_PLATE, { printer: 'p1s-02', carrierId: 'PL-7' });
+  it('unloads a printer leaving the pool: the plate goes out and nothing is seated', async () => {
+    const { sendMove, settle, events, entered } = await rig();
+    sendMove({ move: GANTRY_MOVE.UNLOAD, carrierId: 'PL-9' });
     await settle();
-    send(GANTRY_OP.LOAD_PLATE, { printer: 'p1s-02' });
-    await settle();
-    expect(milestones()).toEqual([
-      { event_code: GANTRY_EVENT.PLATE_PICKED, event_sequence: 1, printer: 'p1s-02', carrierId: 'PL-7' },
-      { event_code: GANTRY_EVENT.PLATE_ON_CONVEYOR, event_sequence: 2, printer: 'p1s-02', carrierId: 'PL-7' },
-      { event_code: GANTRY_EVENT.BLANK_PLATE_PLACED, event_sequence: 1, printer: 'p1s-02', carrierId: 'PL-NEW' },
-    ]);
+    expect(events(MESSAGE.PROCESSING_EVENT_OCCURRED).map((e) => e.event_code)).toEqual([GANTRY_EVENT.TRAY_PICKED, GANTRY_EVENT.TRAY_ON_OUTFEED]);
+    expect(events(MESSAGE.PROCESS_END)[0].payload).toEqual({ placed_carrier_id: null });
+    expect(entered).toEqual(['PL-9']);
   });
 
-  it('queues a move asked for while another runs, and takes the next one at once', async () => {
-    const { send, settle, replies } = await rig();
-    send(GANTRY_OP.LOAD_PLATE, { printer: 'p1s-01' });
-    send(GANTRY_OP.LOAD_PLATE, { printer: 'p1s-02' });
-    await settle();
-    send(GANTRY_OP.LOAD_PLATE, { printer: 'p1s-03' });
-    await settle();
-    const accepted = replies().filter((body) => body.status === REPLY_STATUS.ACCEPTED).map((body) => body.reason);
-    expect(accepted).toEqual(['load-plate at p1s-01', 'load-plate at p1s-02 queued', 'load-plate at p1s-03']);
-  });
+  it('says graceful shutdown on stop, and leaves a Last Will that reads offline', async () => {
+    const graceful = await rig();
+    await graceful.gantry.stop();
+    expect(graceful.telemetry().at(-1)).toMatchObject({ status_reason: STATUS_REASON.GRACEFUL_SHUTDOWN, communication_state: COMMUNICATION.OFFLINE });
 
-  it('mints a serial of its own for each blank plate', async () => {
-    const { send, settle, replies } = await rig({ mintPlate: undefined });
-    send(GANTRY_OP.LOAD_PLATE, { printer: 'p1s-01' });
-    send(GANTRY_OP.LOAD_PLATE, { printer: 'p1s-02' });
-    await settle();
-    const serials = replies().filter((body) => body.data).map((body) => body.data.carrierId);
-    expect(serials).toEqual([expect.stringMatching(/^PL-[0-9A-F]{6}$/), expect.stringMatching(/^PL-[0-9A-F]{6}$/)]);
-    expect(serials[0]).not.toBe(serials[1]);
-  });
-
-  it('reports no job events and counts each move', async () => {
-    const { heard, send, settle } = await rig();
-    send(GANTRY_OP.LOAD_PLATE, { printer: 'p1s-01' });
-    await settle();
-    expect(heard.filter((h) => h.channel === CHANNEL.JOB)).toEqual([]);
-    expect(heard.filter((h) => h.channel === CHANNEL.SNAPSHOT).at(-1)?.body).toMatchObject({ jobs: [], cycles: 1 });
-  });
-
-  it('refuses its first moves when told to, then takes the next', async () => {
-    const { logged, send, settle, replies } = await rig({ refuses: 1 });
-    send(GANTRY_OP.LOAD_PLATE, { printer: 'p1s-01' });
-    send(GANTRY_OP.LOAD_PLATE, { printer: 'p1s-01' });
-    await settle();
-    expect(replies().map((body) => body.status)).toEqual([REPLY_STATUS.REFUSED, REPLY_STATUS.ACCEPTED, REPLY_STATUS.COMPLETED]);
-    expect(replies()[0].reason).toBe('load-plate at p1s-01 refused');
-    expect(logged.contexts(LOG_EVENTS.GANTRY_MOVE_FAILED)).toEqual([{ op: GANTRY_OP.LOAD_PLATE, printer: 'p1s-01', reason: 'refused' }]);
-  });
-
-  it('refuses a move with no printer or an unload with no plate', async () => {
-    const { send, settle, replies } = await rig();
-    send(GANTRY_OP.LOAD_PLATE, {});
-    send(GANTRY_OP.UNLOAD_PLATE, { printer: 'p1s-01' });
-    await settle();
-    expect(replies().map((body) => body.reason)).toEqual(['load-plate needs printer', 'unload-plate needs printer and carrierId']);
-  });
-
-  it('refuses a dispatch', async () => {
-    const { send, settle, replies } = await rig();
-    send(OP.DISPATCH, { jobId: 'J-1' });
-    await settle();
-    expect(replies()[0]).toMatchObject({ status: REPLY_STATUS.REFUSED, reason: 'the gantry moves plates; ask it to unload-plate, load-plate or swap-plate' });
+    const dropped = await rig();
+    dropped.broker.disconnect(dropped.clientId, false);
+    await dropped.settle();
+    const will = dropped.telemetry().find((body) => body.status_reason === STATUS_REASON.LWT);
+    expect(will).toMatchObject({ communication_state: COMMUNICATION.OFFLINE, ts: null });
+    expect(will?.prepared_at).toEqual(expect.any(String));
   });
 });
