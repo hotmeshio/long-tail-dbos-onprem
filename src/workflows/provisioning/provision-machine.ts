@@ -3,7 +3,7 @@ import { DBOS } from '@dbos-inc/dbos-sdk';
 import * as fleetActivities from '../../activities/machines/fleet';
 import { defineMachine, type MachineRequest } from '../../floor/machine-request';
 import { proxySteps } from '../../lib/durable';
-import { FLEET, WORKFLOW } from '../../modules/constants';
+import { FLEET, LINE_DEFAULT, NOZZLE_DEFAULT, WORKFLOW } from '../../modules/constants';
 import { gantryTwinWorkflow } from '../twins/gantry/gantry-twin';
 import { printerTwinWorkflow } from '../twins/printer/printer-twin';
 import { stationTwinWorkflow } from '../twins/station/station-twin';
@@ -45,6 +45,8 @@ export async function provisionMachine(input: MachineRequest | { data: MachineRe
       position,
       printerModel: String(attributes.model ?? ''),
       filament: String(attributes.filament ?? ''),
+      nozzle: String(attributes.nozzle ?? NOZZLE_DEFAULT),
+      lineId: String(attributes.lineId ?? LINE_DEFAULT),
       printTimeout: added.printTimeout,
     });
   } else if (fleetId === FLEET.GANTRY) {

@@ -5,9 +5,9 @@ import { nextPrinterState, type PrintJob, type PrinterTwinState } from '../../..
 
 const { PLATING, IDLING, PRINTING, HARVESTING, SERVICING, OFFLINE } = PRINTER_STATE;
 const PLATE = 'PLT-7';
-const JOB: PrintJob = { needId: 'need-1', orderId: 'A-1042', gcodeUrl: 'http://assets.invalid/esc-1/frame.3mf', sha256: 'abc', attempt: 1 };
+const JOB: PrintJob = { needId: 'need-1', unitId: 'A-1042-1', orderId: 'A-1042', gcodeUrl: 'http://assets.invalid/esc-1/frame.3mf', sha256: 'abc', attempt: 1 };
 const twin = (state: PrinterTwinState['state'], overrides: Partial<PrinterTwinState> = {}): PrinterTwinState =>
-  ({ state, carrierId: PLATE, job: null, orderId: null, code: null, note: null, ...overrides });
+  ({ state, carrierId: PLATE, job: null, unitId: null, code: null, note: null, ...overrides });
 
 describe('nextPrinterState', () => {
   it('ends the twin on a stop', () => {
@@ -36,27 +36,27 @@ describe('nextPrinterState', () => {
 
   it('waits for the harvest after a good print and keeps its plate and the order\'s print', () => {
     expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'printed', ok: true }))
-      .toEqual(twin(HARVESTING, { job: JOB, orderId: 'A-1042' }));
+      .toEqual(twin(HARVESTING, { job: JOB, unitId: 'A-1042-1' }));
   });
 
   it('keeps the order\'s print while the harvest is asked for again', () => {
-    const harvesting = twin(HARVESTING, { job: JOB, orderId: 'A-1042' });
+    const harvesting = twin(HARVESTING, { job: JOB, unitId: 'A-1042-1' });
     expect(nextPrinterState(harvesting, { kind: 'again' })).toBe(harvesting);
   });
 
   it('goes to servicing after a failed print', () => {
     expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'printed', ok: false, code: 'filament-out' }))
-      .toEqual(twin(SERVICING, { orderId: 'A-1042', code: 'filament-out' }));
+      .toEqual(twin(SERVICING, { unitId: 'A-1042-1', code: 'filament-out' }));
   });
 
   it('goes to servicing on trouble and drops its job', () => {
-    expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'trouble' })).toEqual(twin(SERVICING, { orderId: 'A-1042' }));
+    expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'trouble' })).toEqual(twin(SERVICING, { unitId: 'A-1042-1' }));
     expect(nextPrinterState(twin(IDLING), { kind: 'trouble', code: 'door-open' })).toEqual(twin(SERVICING, { code: 'door-open' }));
   });
 
   it('keeps the order aboard when trouble comes after the print', () => {
-    expect(nextPrinterState(twin(HARVESTING, { job: JOB, orderId: 'A-1042' }), { kind: 'trouble', code: 'harvest-cancelled' }))
-      .toEqual(twin(SERVICING, { orderId: 'A-1042', code: 'harvest-cancelled' }));
+    expect(nextPrinterState(twin(HARVESTING, { job: JOB, unitId: 'A-1042-1' }), { kind: 'trouble', code: 'harvest-cancelled' }))
+      .toEqual(twin(SERVICING, { unitId: 'A-1042-1', code: 'harvest-cancelled' }));
   });
 
   it('goes offline with its plate while it idles, and idles again once it is seen', () => {
@@ -75,9 +75,9 @@ describe('nextPrinterState', () => {
   });
 
   it('forgets the order and the trouble once it holds a blank plate', () => {
-    const harvesting = twin(HARVESTING, { job: JOB, orderId: 'A-1042' });
+    const harvesting = twin(HARVESTING, { job: JOB, unitId: 'A-1042-1' });
     expect(nextPrinterState(harvesting, { kind: 'plated', carrierId: 'PLT-8' })).toEqual(twin(IDLING, { carrierId: 'PLT-8' }));
-    const servicing = twin(SERVICING, { orderId: 'A-1042', code: 'filament-out' });
+    const servicing = twin(SERVICING, { unitId: 'A-1042-1', code: 'filament-out' });
     expect(nextPrinterState(servicing, { kind: 'serviced', carrierId: PLATE })).toEqual(twin(IDLING));
   });
 
@@ -89,19 +89,19 @@ describe('nextPrinterState', () => {
   it('keeps the staged file and the print job of a good print for the harvest', () => {
     const staged = { ...JOB, file: { name: 'A-1042-1.gcode.3mf', url: 'file:///sdcard/cache/A-1042-1.gcode.3mf' }, jobId: 'twin-p1s-01-3-printing' };
     expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'printed', ok: true, job: staged }))
-      .toEqual(twin(HARVESTING, { job: staged, orderId: 'A-1042' }));
+      .toEqual(twin(HARVESTING, { job: staged, unitId: 'A-1042-1' }));
   });
 
   it('goes to servicing with the print aboard when the printer pauses it with an error', () => {
     const staged = { ...JOB, jobId: 'twin-p1s-01-3-printing' };
     expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'paused', code: '07FF-8011', job: staged }))
-      .toEqual(twin(SERVICING, { job: { ...staged, paused: true }, orderId: 'A-1042', code: '07FF-8011' }));
+      .toEqual(twin(SERVICING, { job: { ...staged, paused: true }, unitId: 'A-1042-1', code: '07FF-8011' }));
   });
 
   it('goes back to the same print once a person resumes it', () => {
     const paused = { ...JOB, jobId: 'twin-p1s-01-3-printing', paused: true };
-    expect(nextPrinterState(twin(SERVICING, { job: paused, orderId: 'A-1042', code: '07FF-8011' }), { kind: 'resumed' }))
-      .toEqual(twin(PRINTING, { job: { ...paused, paused: false }, orderId: 'A-1042' }));
+    expect(nextPrinterState(twin(SERVICING, { job: paused, unitId: 'A-1042-1', code: '07FF-8011' }), { kind: 'resumed' }))
+      .toEqual(twin(PRINTING, { job: { ...paused, paused: false }, unitId: 'A-1042-1' }));
     const empty = twin(SERVICING);
     expect(nextPrinterState(empty, { kind: 'resumed' })).toBe(empty);
   });
@@ -111,9 +111,9 @@ describe('nextPrinterState', () => {
     expect(nextPrinterState(twin(IDLING), { kind: 'trouble', code: 'sent-home:nozzle-clog', note }))
       .toEqual(twin(SERVICING, { code: 'sent-home:nozzle-clog', note }));
     expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'printed', ok: false, code: 'sent-home:spaghetti', note }))
-      .toEqual(twin(SERVICING, { orderId: 'A-1042', code: 'sent-home:spaghetti', note }));
+      .toEqual(twin(SERVICING, { unitId: 'A-1042-1', code: 'sent-home:spaghetti', note }));
     expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'paused', code: 'paused:warping', job: JOB, note }))
-      .toEqual(twin(SERVICING, { job: { ...JOB, paused: true }, orderId: 'A-1042', code: 'paused:warping', note }));
+      .toEqual(twin(SERVICING, { job: { ...JOB, paused: true }, unitId: 'A-1042-1', code: 'paused:warping', note }));
     expect(nextPrinterState(twin(SERVICING, { code: 'sent-home:nozzle-clog', note }), { kind: 'serviced', carrierId: PLATE }))
       .toEqual(twin(IDLING));
   });

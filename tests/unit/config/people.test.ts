@@ -8,7 +8,7 @@ import { ROLE, ROLE_SCOPE, ROLE_TYPE } from '../../../src/modules/constants';
 
 const PASSWORD = 'pw-for-test';
 const REVIEWER_QUEUES = [
-  ROLE.REVIEWER, ROLE.PRINTING, ROLE.PLATING, ROLE.HARVESTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING,
+  ROLE.REVIEWER, ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.PLATING, ROLE.HARVESTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING,
 ];
 
 describe('seedPeople', () => {
@@ -27,7 +27,7 @@ describe('seedPeople', () => {
     const roles = people.flatMap((person) => person.roles);
     expect(roles).toEqual([
       ROLE.HARVESTING, ROLE.PLATING, ROLE.PRINT_SERVICING, ROLE.GANTRY_SERVICING, ...REVIEWER_QUEUES,
-      ROLE.PACKAGING, ROLE.BIN, ROLE.SHIFT_LEAD, ROLE.REVIEWER,
+      ROLE.PACKAGING, ROLE.COLLATING, ROLE.SHIFT_LEAD, ROLE.REVIEWER,
     ]);
     expect(new Set(people.map((person) => person.externalId)).size).toBe(people.length);
   });
@@ -39,7 +39,7 @@ describe('seedPeople', () => {
       external_id: 'pat-packer',
       display_name: 'Pat (packer)',
       password: PASSWORD,
-      roles: [{ role: ROLE.PACKAGING, type: ROLE_TYPE.MEMBER }, { role: ROLE.BIN, type: ROLE_TYPE.MEMBER }],
+      roles: [{ role: ROLE.PACKAGING, type: ROLE_TYPE.MEMBER }, { role: ROLE.COLLATING, type: ROLE_TYPE.MEMBER }],
     });
   });
 
@@ -66,7 +66,7 @@ describe('seedPeople', () => {
   };
 
   it('leaves a person who already holds their queues', async () => {
-    existing('pat-packer', [ROLE.PACKAGING, ROLE.BIN], 'Pat (packer)');
+    existing('pat-packer', [ROLE.PACKAGING, ROLE.COLLATING], 'Pat (packer)');
     const { created, seated } = await seedPeople(PASSWORD);
     expect(created).not.toContain('pat-packer');
     expect(created).toHaveLength(people.length - 1);
@@ -82,7 +82,7 @@ describe('seedPeople', () => {
     expect(seated).toEqual(['olive-operator']);
     expect(created).not.toContain('olive-operator');
     expect(users.addUserRole.mock.calls.map(([input]) => input)).toEqual(
-      [ROLE.PLATING, ROLE.HARVESTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING].map((role) => ({ id: 'held-id', role, type: ROLE_TYPE.MEMBER })),
+      [ROLE.PRIORITIZING, ROLE.PLATING, ROLE.HARVESTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING].map((role) => ({ id: 'held-id', role, type: ROLE_TYPE.MEMBER })),
     );
   });
 
@@ -102,7 +102,7 @@ describe('seedPeople', () => {
   it('throws when a person cannot join a queue', async () => {
     existing('pat-packer', [ROLE.PACKAGING]);
     users.addUserRole.mockResolvedValue({ status: 500, error: 'boom' });
-    await expect(seedPeople(PASSWORD)).rejects.toThrow(`seat pat-packer on ${ROLE.BIN}: boom`);
+    await expect(seedPeople(PASSWORD)).rejects.toThrow(`seat pat-packer on ${ROLE.COLLATING}: boom`);
   });
 
   it('matches the whole id, not a search hit that contains it', async () => {

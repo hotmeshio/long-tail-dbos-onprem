@@ -7,7 +7,7 @@ const dbos = vi.hoisted(() => ({
 vi.mock('@dbos-inc/dbos-sdk', () => ({ DBOS: dbos }));
 
 import { dbosRuns } from '../../../../src/brokers/cloud-intake/dbos-runs';
-import { makeGlassesInput } from '../../../helpers/order-fixtures';
+import { salesOrderInput } from '../../../helpers/order-fixtures';
 
 const workflow = vi.fn(async () => 'done');
 const invoke = vi.fn(async () => ({ workflowID: 'esc-1' }));
@@ -35,19 +35,19 @@ describe('dbosRuns', () => {
   });
 
   it('starts the workflow under the escalation id, with the input', async () => {
-    const input = makeGlassesInput({ escalationId: 'esc-5' });
+    const input = salesOrderInput({ escalationId: 'esc-5' });
     await dbosRuns(workflow).start(input);
     expect(dbos.startWorkflow).toHaveBeenCalledWith(workflow, { workflowID: 'esc-5' });
     expect(invoke).toHaveBeenCalledWith(input);
   });
 
   it('starts without running the workflow body itself', async () => {
-    await dbosRuns(workflow).start(makeGlassesInput());
+    await dbosRuns(workflow).start(salesOrderInput());
     expect(workflow).not.toHaveBeenCalled();
   });
 
   it('passes a start failure to the caller', async () => {
     invoke.mockRejectedValue(new Error('queue is full'));
-    await expect(dbosRuns(workflow).start(makeGlassesInput())).rejects.toThrow('queue is full');
+    await expect(dbosRuns(workflow).start(salesOrderInput())).rejects.toThrow('queue is full');
   });
 });

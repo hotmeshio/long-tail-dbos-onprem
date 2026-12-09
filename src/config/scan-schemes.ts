@@ -1,6 +1,6 @@
 import type { LTScanSchemeConfig } from '@hotmeshio/long-tail';
 
-import { ESCALATION_STATUS, ESCALATION_SUBTYPE, ROLE, SCAN_SCHEME, SHIP_VIA } from '../modules/constants';
+import { ESCALATION_STATUS, ESCALATION_SUBTYPE, ROLE, SCAN_SCHEME } from '../modules/constants';
 
 const PENDING = ESCALATION_STATUS.PENDING;
 
@@ -17,16 +17,16 @@ const badge: LTScanSchemeConfig = {
   rules: [{ category: '0', name: 'Badge', steps: [], fallback: { markdown: 'Unknown badge. See a lead.' } }],
 };
 
-/** Scanning a boxed order holds it and names the bin it goes in. */
-const packageScheme: LTScanSchemeConfig = {
-  version: SCAN_SCHEME.PACKAGE,
-  name: 'Package',
-  target_facet: 'orderId',
+/** Scanning a unit at final inspection holds it and names the sales order's bag it goes in. */
+const unit: LTScanSchemeConfig = {
+  version: SCAN_SCHEME.UNIT,
+  name: 'Unit',
+  target_facet: 'unitId',
   encoding: 'delimited',
   rules: [
     {
       category: '0',
-      name: 'Hold the package',
+      name: 'Hold the unit',
       steps: [
         {
           query: { roles: [ROLE.PACKAGING], status: PENDING },
@@ -35,64 +35,53 @@ const packageScheme: LTScanSchemeConfig = {
             hold: {
               ttlSeconds: 300,
               label: '{scan.target}',
-              headline: '{item.binKey}',
-              expect: { schemes: [SCAN_SCHEME.BIN], prompt: 'Walk to this bin and scan it.' },
+              headline: '{item.salesOrderId}',
+              expect: { schemes: [SCAN_SCHEME.BAG], prompt: "Scan this sales order's bag." },
             },
           },
         },
       ],
+      fallback: { markdown: 'This unit is not waiting at final inspection.' },
     },
   ],
 };
 
-/** Scanning a bin places the held package in it, or shows the bin. */
-const bin: LTScanSchemeConfig = {
-  version: SCAN_SCHEME.BIN,
-  name: 'Bin',
-  target_facet: 'binKey',
+/** Scanning a sales order's bag puts the held unit in it, or shows the bag. */
+const bag: LTScanSchemeConfig = {
+  version: SCAN_SCHEME.BAG,
+  name: 'Bag',
+  target_facet: 'salesOrderId',
   encoding: 'delimited',
   rules: [
     {
       category: '0',
-      name: 'Place the package',
+      name: 'Bag the unit',
       steps: [
         {
-          query: { roles: [ROLE.BIN], status: PENDING },
+          query: { roles: [ROLE.COLLATING], status: PENDING },
           verb: 'accumulate',
           requireActingIdentity: true,
-          subject: { schemes: [SCAN_SCHEME.PACKAGE] },
-          match: { target: ['{subject.binKey}'] },
+          subject: { schemes: [SCAN_SCHEME.UNIT] },
+          match: { target: ['{subject.salesOrderId}'] },
           refuse: {
-            markdown: "That's not this package's bin. It goes in **{subject.binKey}**.",
-            conflict: 'That bin just closed. Scan the package again.',
-            missing: 'That bin is closed. Scan the package again.',
+            markdown: "That's not this unit's bag. It goes in **{subject.salesOrderId}**.",
+            conflict: 'That bag just closed. Scan the unit again.',
+            missing: 'No open bag for **{subject.salesOrderId}**. Keep the unit at the bench.',
           },
-          done: { markdown: 'Drop it in **{container.binKey}**. All good.' },
+          done: { markdown: 'Put it in **{container.salesOrderId}**. All good.' },
           params: {
-            itemKey: '{subject.orderId}',
-            accumulate: { from: 'subject', container: { roles: [ROLE.BIN], subtypes: [ESCALATION_SUBTYPE.BIN] } },
+            itemKey: '{subject.unitId}',
+            accumulate: { from: 'subject', container: { roles: [ROLE.COLLATING], subtypes: [ESCALATION_SUBTYPE.COLLATING] } },
           },
         },
         {
-          query: { roles: [ROLE.BIN], status: PENDING },
+          query: { roles: [ROLE.COLLATING], status: PENDING },
           verb: 'present',
           facts: [
-            { label: 'Bin', value: '{item.binKey}' },
-            { label: 'Destination', value: '{item.destination}' },
-            { label: 'Packages', value: '{item.accumulate_count} of {item.accumulate_max}' },
+            { label: 'Sales order', value: '{item.salesOrderId}' },
+            { label: 'Units', value: '{item.accumulate_count} of {item.accumulate_max}' },
           ],
-          choices: [
-            {
-              label: 'Ship now by courier',
-              verb: 'resolve',
-              roles: [ROLE.SHIFT_LEAD],
-              requireActingIdentity: true,
-              refuse: "A shift lead's badge is needed to ship a bin early.",
-              confirm: { prompt: 'Ship this bin now by courier?' },
-              params: { resolverPayload: { shipVia: SHIP_VIA.COURIER } },
-            },
-            { label: 'View details', verb: 'show-detail' },
-          ],
+          choices: [{ label: 'View details', verb: 'show-detail' }],
         },
       ],
     },
@@ -117,9 +106,9 @@ const printer: LTScanSchemeConfig = {
   ],
 };
 
-const ORDER_ROLES = [ROLE.PRINTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.REVIEWER];
+const ORDER_ROLES = [ROLE.PRINTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.PACKAGING, ROLE.REVIEWER];
 
-/** Scanning a plate shows the order riding it, and lets a reviewer send that order to the reviewer. */
+/** Scanning a plate shows the unit riding it, and lets a reviewer send that unit to the reviewer. */
 const plate: LTScanSchemeConfig = {
   version: SCAN_SCHEME.PLATE,
   name: 'Plate',
@@ -128,13 +117,14 @@ const plate: LTScanSchemeConfig = {
   rules: [
     {
       category: '0',
-      name: 'Find the order on this plate',
+      name: 'Find the unit on this plate',
       steps: [
         {
           query: { roles: ORDER_ROLES, status: PENDING },
           verb: 'present',
           facts: [
-            { label: 'Order', value: '{item.orderId}' },
+            { label: 'Unit', value: '{item.unitId}' },
+            { label: 'Sales order', value: '{item.salesOrderId}' },
             { label: 'Plate', value: '{item.carrierId}' },
             { label: 'Attempt', value: '{item.attempt}' },
           ],
@@ -145,15 +135,15 @@ const plate: LTScanSchemeConfig = {
               verb: 'cancel',
               roles: [ROLE.REVIEWER],
               requireActingIdentity: true,
-              refuse: 'A reviewer sends an order to the reviewer.',
-              confirm: { prompt: 'Send this order to the reviewer? A reviewer decides its next step.' },
+              refuse: 'A reviewer sends a unit to the reviewer.',
+              confirm: { prompt: 'Send this unit to the reviewer? A reviewer decides its next step.' },
             },
           ],
         },
       ],
-      fallback: { markdown: 'No order is riding this plate.' },
+      fallback: { markdown: 'No unit is riding this plate.' },
     },
   ],
 };
 
-export const scanSchemes: LTScanSchemeConfig[] = [badge, packageScheme, bin, printer, plate];
+export const scanSchemes: LTScanSchemeConfig[] = [badge, unit, bag, printer, plate];

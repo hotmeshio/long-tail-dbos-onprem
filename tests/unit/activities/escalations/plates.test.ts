@@ -18,10 +18,10 @@ import { admitPlate, bypassJob, processJob } from '../../../../src/activities/es
 import { MESSAGE, PROCESSING_MODE } from '../../../../src/fleets/station/spec/protocol';
 import { FLEET, PROCESS } from '../../../../src/modules/constants';
 import { stationJobs } from '../../../../src/activities/order/station-job';
-import { makeGlassesInput } from '../../../helpers/order-fixtures';
+import { stagedItem } from '../../../helpers/order-fixtures';
 
 const STATION = { machineId: 'edge-01', process: PROCESS.EDGING, serialNumber: 'u-1', fleetAccount: 'acct', recipe: { id: 'REC-EDGE-STD', version: '1' } };
-const JOB = stationJobs(makeGlassesInput(), { host: 'site-1', name: 'manufacturing' })[PROCESS.EDGING];
+const JOB = stationJobs('esc-1', stagedItem(), { host: 'site-1', name: 'manufacturing' })[PROCESS.EDGING];
 const scan = { rowId: 'row-1', siteId: 'site-1', lineId: FLEET.STATION, machineId: 'edge-01', event: { message_name: MESSAGE.PRODUCT_ENTRY_SCAN, message_id: 'f00dcafe-0000-4000-8000-000000000001', carrier_id: 'PL-7' } };
 
 describe('processJob', () => {

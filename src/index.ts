@@ -4,7 +4,7 @@ import { configureLongTail } from '@hotmeshio/long-tail-dbos';
 import { dbosProvider } from '@hotmeshio/long-tail-dbos/provider';
 
 import { fleetRegistry } from './activities/machines/fleet';
-import { brokers, configureIntake } from './brokers';
+import { configureIntake, siteBrokers } from './brokers';
 import { dbosRuns } from './brokers/cloud-intake';
 import {
   WORKER_QUEUES, accountRegistry, people, roleRegistry, roles, scanSchemes, search, seedPeople, workers, workflowConnection,
@@ -17,7 +17,7 @@ import { FLEET, LOG_EVENTS, PLATFORM_ROLES } from './modules/constants';
 import { startAssetServer } from './services/asset-server';
 import { floorMachines, provisionFloor } from './services/provision-floor';
 import { retireStaleAccounts, retireStaleFleets, retireStaleRoles } from './services/retire-stale';
-import { holdTwinRestarts, makeGlassesWorkflow, provisionMachineWorkflow } from './workflows';
+import { holdTwinRestarts, provisionMachineWorkflow, salesOrderPipelineWorkflow } from './workflows';
 
 try { require('dotenv/config'); } catch { /* env comes from the platform */ }
 
@@ -29,6 +29,7 @@ async function main(): Promise<void> {
   const root = process.env.MACHINE_TOPIC_ROOT || Machines.DEFAULT_TOPIC_ROOT;
   const systemDatabaseUrl = dbosSystemDatabaseUrl(config);
   const { admin, database, jwtSecret, nats } = config;
+  const brokers = siteBrokers(config);
 
   // 2. DBOS system tables, then the provider Long Tail resolves waits through
   await DBOS.migrate(systemDatabaseUrl);
@@ -91,10 +92,10 @@ async function main(): Promise<void> {
     log(LOG_EVENTS.FLOOR_PROVISIONED, { floor: config.floor, machines });
   }
 
-  // 8. Intake: the broker claims cloud orders and starts a run for each
+  // 8. Intake: the broker claims cloud sales orders and starts a run for each
   configureIntake({
     cloud,
-    runs: dbosRuns(makeGlassesWorkflow),
+    runs: dbosRuns(salesOrderPipelineWorkflow),
     role: config.intake.role,
     batch: config.intake.batch,
     claimMinutes: config.intake.claimMinutes,

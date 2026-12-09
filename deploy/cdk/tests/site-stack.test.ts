@@ -155,7 +155,15 @@ describe('SiteStack', () => {
       { Name: 'MACHINE_MQTT_URL', Value: 'mqtt://127.0.0.1:1883' },
       { Name: 'SHARE_HOSTS', Value: '*:127.0.0.1' },
       { Name: 'SHARE_USER', Value: 'line' },
+      { Name: 'PRINT_SECONDS', Value: '120' },
     ]));
     expect(mock).not.toHaveProperty('Secrets');
+  });
+
+  it('runs mock prints as long as the deploy says', () => {
+    const { site } = defineStacks(createApp({ mockFloor: true, mockPrintSeconds: 30 }), TEST_ENV);
+    const [definition] = Object.values(templateOf(site).findResources('AWS::ECS::TaskDefinition'));
+    const [, mock] = definition.Properties.ContainerDefinitions;
+    expect(mock.Environment).toContainEqual({ Name: 'PRINT_SECONDS', Value: '30' });
   });
 });

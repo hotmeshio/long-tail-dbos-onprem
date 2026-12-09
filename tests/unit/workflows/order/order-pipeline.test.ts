@@ -1,0 +1,160 @@
+import { conditional } from '@hotmeshio/long-tail-dbos';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+
+import * as planActivities from '../../../../src/activities/order/plan';
+import { ESCALATION_SUBTYPE, ESCALATION_TYPE, OUTCOME, ROLE, ROW_TYPE, WAIT_TIMEOUT, processJobId } from '../../../../src/modules/constants';
+import { orderPipeline } from '../../../../src/workflows/order/order-pipeline';
+import { LINE, PROFILE, SALES_ORDER_ID, orderPipelineInput } from '../../../helpers/sales-order-fixtures';
+import { scriptWaits, waitConfig, waitKeys } from '../../../helpers/wait-script';
+
+vi.mock('@dbos-inc/dbos-sdk', () => ({ DBOS: { registerWorkflow: vi.fn((fn: unknown) => fn) } }));
+vi.mock('@hotmeshio/long-tail-dbos', () => ({ conditional: vi.fn() }));
+vi.mock('../../../../src/lib/durable', () => ({ proxySteps: vi.fn((activities: unknown) => activities) }));
+vi.mock('../../../../src/activities/order/plan', () => ({ planOrder: vi.fn(), planSalesOrder: vi.fn() }));
+
+const waits = conditional as unknown as Mock;
+const planOrder = vi.mocked(planActivities.planOrder);
+const input = orderPipelineInput();
+const U = input.unitId;
+const PRINT = { gcodeUrl: 'http://assets.invalid/esc-1001/A-1042-round-48.gcode.3mf', sha256: 'a'.repeat(64), ...PROFILE };
+const JOB = (step: string) => ({ workOrderId: `wo-${step}` });
+const FACETS = { unitId: U, orderId: 'A-1042', salesOrderId: SALES_ORDER_ID };
+
+const DONE = { outcome: OUTCOME.DONE };
+const PRINTED = { outcome: OUTCOME.DONE, carrierId: 'PLT-7', serialNumber: 'PRN-001' };
+const BAGGED = { $trigger: 'count', $accumulated: [{ itemKey: U }] };
+
+/** The waits of a unit that prints once and passes every station, keyed from `start`. */
+const happyPath = (start: number, serialNumber = 'PRN-001') => ({
+  [`${U}-${start}-printing`]: { ...PRINTED, serialNumber },
+  [`${U}-${start + 1}-edging`]: DONE,
+  [`${U}-${start + 2}-mounting`]: DONE,
+  [`${U}-${start + 3}-inspecting`]: DONE,
+});
+
+beforeEach(() => {
+  waits.mockReset();
+  planOrder.mockReset();
+  planOrder.mockResolvedValue({
+    site: 'site-1',
+    print: PRINT,
+    stations: { edging: JOB('edging'), mounting: JOB('mounting'), inspecting: JOB('inspecting') },
+  } as unknown as Awaited<ReturnType<typeof planActivities.planOrder>>);
+});
+
+describe('orderPipeline', () => {
+  it('plans the unit from its item and its sales order profile', async () => {
+    scriptWaits(waits, { ...happyPath(1), [`${U}-5-packaging`]: BAGGED });
+    await orderPipeline(input);
+    expect(planOrder).toHaveBeenCalledWith({ escalationId: 'esc-1001', item: input.item, profile: PROFILE });
+  });
+
+  it('prints first on the printer its sales order reserved, on its line', async () => {
+    scriptWaits(waits, { ...happyPath(1), [`${U}-5-packaging`]: BAGGED });
+    await orderPipeline(input);
+    expect(waitConfig(waits, `${U}-1-printing`)).toMatchObject({
+      role: ROLE.PRINTING,
+      type: ROW_TYPE.NEED,
+      subtype: ROLE.PRINTING,
+      description: `${U} needs printing`,
+      priority: 3,
+      metadata: { ...FACETS, attempt: 1, priority: 3, ...PRINT, serialNumber: 'PRN-001', lineId: LINE },
+      withResolution: true,
+      timeout: WAIT_TIMEOUT.OPERATOR,
+    });
+  });
+
+  it("carries the plate and the station's job on each station need", async () => {
+    scriptWaits(waits, { ...happyPath(1), [`${U}-5-packaging`]: BAGGED });
+    await orderPipeline(input);
+    expect(waitConfig(waits, `${U}-2-edging`)).toMatchObject({
+      role: ROLE.EDGING,
+      metadata: { ...FACETS, carrierId: 'PLT-7', processJobId: processJobId(`${U}-2-edging`), job: JOB('edging') },
+      accumulate: {},
+    });
+  });
+
+  it('waits at final inspection for one bag scan, naming its bag', async () => {
+    scriptWaits(waits, { ...happyPath(1), [`${U}-5-packaging`]: BAGGED });
+    expect(await orderPipeline(input)).toEqual({ unitId: U, bagged: true, step: 'bagged' });
+    expect(waitConfig(waits, `${U}-5-packaging`)).toMatchObject({
+      role: ROLE.PACKAGING,
+      type: ESCALATION_TYPE.ROLLUP,
+      subtype: ESCALATION_SUBTYPE.PACKAGING,
+      description: `${U} needs packing into ${SALES_ORDER_ID}`,
+      metadata: { ...FACETS, bagKey: SALES_ORDER_ID, attempt: 1, carrierId: 'PLT-7' },
+      accumulate: { max: 1 },
+      timeout: WAIT_TIMEOUT.PACKAGE,
+    });
+  });
+
+  it('asks for a printer on its line after a failed print, then prints on the one reserved', async () => {
+    scriptWaits(waits, {
+      [`${U}-1-printing`]: { outcome: OUTCOME.FAILED, code: 'spaghetti' },
+      [`${U}-2-prioritizing`]: { lineId: LINE, printers: ['PRN-002'] },
+      ...happyPath(3, 'PRN-002'),
+      [`${U}-7-packaging`]: BAGGED,
+    });
+    expect((await orderPipeline(input)).bagged).toBe(true);
+    expect(waitConfig(waits, `${U}-2-prioritizing`)).toMatchObject({
+      role: ROLE.PRIORITIZING,
+      subtype: ESCALATION_SUBTYPE.UNIT,
+      priority: 2,
+      metadata: { ownerId: U, salesOrderId: SALES_ORDER_ID, printers: 1, ...PROFILE, lineId: LINE, reprint: true },
+    });
+    expect(waitConfig(waits, `${U}-3-printing`).metadata).toMatchObject({ serialNumber: 'PRN-002', attempt: 2, priority: 2 });
+  });
+
+  it('asks again as the same attempt when its reservation lapsed', async () => {
+    scriptWaits(waits, {
+      [`${U}-1-printing`]: { outcome: OUTCOME.UNRESERVED, code: 'PRN-001 was not free' },
+      [`${U}-2-prioritizing`]: { lineId: LINE, printers: ['PRN-003'] },
+      ...happyPath(3, 'PRN-003'),
+      [`${U}-7-packaging`]: BAGGED,
+    });
+    await orderPipeline(input);
+    expect(waitConfig(waits, `${U}-2-prioritizing`).metadata.reprint).toBe(false);
+    expect(waitConfig(waits, `${U}-3-printing`).metadata).toMatchObject({ serialNumber: 'PRN-003', attempt: 1 });
+  });
+
+  it('goes back to the station final inspection names when it rejects the unit', async () => {
+    scriptWaits(waits, {
+      ...happyPath(1),
+      [`${U}-5-packaging`]: { $trigger: 'resolve', $accumulated: [], outcome: OUTCOME.REJECTED, reason: 'fit', returnTo: 'edging' },
+      [`${U}-6-edging`]: DONE,
+      [`${U}-7-mounting`]: DONE,
+      [`${U}-8-inspecting`]: DONE,
+      [`${U}-9-packaging`]: BAGGED,
+    });
+    expect((await orderPipeline(input)).bagged).toBe(true);
+    expect(waitKeys(waits).slice(4)).toEqual([`${U}-5-packaging`, `${U}-6-edging`, `${U}-7-mounting`, `${U}-8-inspecting`, `${U}-9-packaging`]);
+  });
+
+  it('prints again, through prioritizing, when final inspection sends it back to printing', async () => {
+    scriptWaits(waits, {
+      ...happyPath(1),
+      [`${U}-5-packaging`]: { $trigger: 'resolve', $accumulated: [], outcome: OUTCOME.REJECTED, reason: 'cosmetic', returnTo: 'printing' },
+      [`${U}-6-prioritizing`]: { lineId: LINE, printers: ['PRN-002'] },
+      ...happyPath(7, 'PRN-002'),
+      [`${U}-11-packaging`]: BAGGED,
+    });
+    expect((await orderPipeline(input)).bagged).toBe(true);
+    expect(waitConfig(waits, `${U}-6-prioritizing`).metadata).toMatchObject({ reprint: true, lineId: LINE });
+    expect(waitConfig(waits, `${U}-7-printing`).metadata).toMatchObject({ serialNumber: 'PRN-002', attempt: 2 });
+  });
+
+  it('asks a reviewer when packaging is answered without a bag scan or a rejection', async () => {
+    scriptWaits(waits, {
+      ...happyPath(1),
+      [`${U}-5-packaging`]: { $trigger: 'resolve', $accumulated: [] },
+      [`${U}-6-reviewer`]: { next: 'packaging' },
+      [`${U}-7-packaging`]: BAGGED,
+    });
+    expect((await orderPipeline(input)).bagged).toBe(true);
+    expect(waitConfig(waits, `${U}-6-reviewer`)).toMatchObject({
+      role: ROLE.REVIEWER,
+      description: `${U} needs a reviewer: packaging was answered without a bag scan`,
+      metadata: { ...FACETS, stoppedAt: 'packaging' },
+    });
+  });
+});

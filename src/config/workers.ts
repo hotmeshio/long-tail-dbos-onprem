@@ -12,8 +12,8 @@ const listed = (workflow: string, description: string, invocable = false, inputS
 
 /** Every workflow the dashboard lists. `provisionMachine` is the one a person starts. */
 export const workers: NonNullable<LTStartConfig['workers']> = [
-  listed(WORKFLOW.MAKE_GLASSES, 'Makes one claimed cloud order: parks what it needs at each step (printing, edging, mounting, inspecting), packs, reports the outcome'),
-  listed(WORKFLOW.ROLLUP_BIN, 'Keeps one bin open for a destination until it fills, the pickup arrives or a shift lead ships it'),
+  listed(WORKFLOW.SALES_ORDER_PIPELINE, 'Makes one claimed cloud sales order: reserves a printer per unit, starts a run per unit, collates the bag, reports the outcome'),
+  listed(WORKFLOW.ORDER_PIPELINE, 'Makes one unit of a sales order: prints on its reserved printer, edges, mounts, inspects, and waits to be scanned into the bag'),
   listed(WORKFLOW.PROVISION_MACHINE, 'Adds one machine to the site and starts its twin', true, PROVISION_MACHINE_INPUT_SCHEMA),
   listed(WORKFLOW.PRINTER_TWIN, "A printer's twin: one escalation per state, plating to idling to printing to harvesting"),
   listed(WORKFLOW.GANTRY_TWIN, "The gantry's twin: waits for a stop, works it, closes the printer's need"),

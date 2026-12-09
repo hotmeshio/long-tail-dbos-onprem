@@ -8,8 +8,8 @@ import { TEST_BOT_ID, fakeCloudClient, type FakeCloudClient } from '../../../hel
 import { spyOnLog } from '../../../helpers/log-spy';
 import { cloudRow } from '../../../helpers/order-fixtures';
 
-const OUTCOME = { completed: true, units: 2, site: 'site-1' };
-const SIGNAL_KEY = 'manufacturing-A-1042';
+const OUTCOME = { completed: true, units: ['A-1042-1', 'A-1042-2'], site: 'site-1' };
+const SIGNAL_KEY = 'manufacturing-S-1001';
 const report = () => reportOutcome('esc-1', SIGNAL_KEY, OUTCOME);
 const settledRow = (status: string, resolvedBy?: string) => cloudRow({ id: 'esc-1', status, metadata: resolvedBy ? { resolved_by: resolvedBy } : null });
 

@@ -12,7 +12,7 @@ export interface GantryStopJob {
   kind: StopKind;
   reload: boolean;
   carrierId: string | null;
-  orderId: string | null;
+  unitId: string | null;
 }
 
 export interface GantryTwinState {

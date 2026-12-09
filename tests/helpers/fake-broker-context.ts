@@ -9,7 +9,7 @@ type Query = { role: string } & Record<string, unknown>;
 export const page = (rows: BrokerRow[]): Read => ({ status: 200, data: { escalations: rows } });
 export const refusedRead = (error = 'forbidden'): Read => ({ status: 403, error });
 
-/** A broker context over scripted reads: one result per role, and a bind that answers `bound`. */
+/** A broker context over scripted reads: one result per role, a bind that answers `bound`, and writes that succeed. */
 export function fakeBrokerContext(reads: Record<string, Read> = {}, bound: boolean | ((needId: string) => boolean) = true) {
   const read = async (query: Query) => reads[query.role] ?? page([]);
   const escalations = {
@@ -19,6 +19,9 @@ export function fakeBrokerContext(reads: Record<string, Read> = {}, bound: boole
       status: 200,
       data: { bound: typeof bound === 'function' ? bound(input.need.id) : bound },
     })),
+    claimByFacets: vi.fn(async (_input: Record<string, unknown>): Promise<Read> => ({ status: 200, data: { claimed: [] } })),
+    resolve: vi.fn(async (_input: { id: string; resolverPayload?: Record<string, unknown> }): Promise<Read> => ({ status: 200, data: {} })),
+    release: vi.fn(async (_input: { id: string; quiet?: boolean }): Promise<Read> => ({ status: 200, data: {} })),
   };
   const controller = new AbortController();
   const ctx = { name: 'test', lt: { escalations }, signal: controller.signal } as unknown as BrokerContext;

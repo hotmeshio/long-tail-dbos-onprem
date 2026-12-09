@@ -1,81 +1,102 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { matchPrinting } from '../../../../src/brokers/printing/match-printing';
+import { isLapsed, matchPrinting, needOf } from '../../../../src/brokers/printing/match-printing';
 import type { BrokerRow } from '../../../../src/brokers/rows';
-import { ESCALATION_STATUS, PRINTER_STATE, PRINT_CLAIM_MINUTES, ROLE, ROW_TYPE } from '../../../../src/modules/constants';
+import { ESCALATION_STATUS, OUTCOME, PRINTER_STATE, PRINT_CLAIM_MINUTES, RESERVATION_MINUTES, ROLE, ROW_TYPE } from '../../../../src/modules/constants';
 import { fakeBrokerContext, page, refusedRead } from '../../../helpers/fake-broker-context';
 
 const PAGE = 50;
-const FITS = { printerModel: 'P1S', filament: 'PLA' };
+const NOW = Date.parse('2026-01-01T12:00:00Z');
+const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 
-const need = (n: number, metadata: Record<string, unknown> = {}): BrokerRow => ({
+const need = (n: number, metadata: Record<string, unknown> = {}, created = minutesAgo(1)): BrokerRow => ({
   id: `need-${n}`,
-  priority: 3,
-  created_at: `2026-01-01T00:00:0${n}Z`,
-  metadata: { orderId: `A-${n}`, attempt: 1, gcodeUrl: `http://assets.invalid/${n}.3mf`, sha256: `sha-${n}`, ...FITS, ...metadata },
+  created_at: created,
+  metadata: {
+    unitId: `A-1042-${n}`, orderId: 'A-1042', serialNumber: `PRN-00${n}`, attempt: 1,
+    gcodeUrl: `http://assets.invalid/${n}.3mf`, sha256: `sha-${n}`, ...metadata,
+  },
 });
 
 const printer = (n: number, overrides: Partial<BrokerRow> = {}): BrokerRow => ({
   id: `offer-${n}`,
   signal_key: `twin-p1s-0${n}`,
-  created_at: `2026-01-01T00:00:0${n}Z`,
-  metadata: { siteId: 'site-1', fleetId: 'printer', serialNumber: `PRN-00${n}`, ...FITS },
+  metadata: { siteId: 'site-1', fleetId: 'printer', serialNumber: `PRN-00${n}` },
   ...overrides,
 });
 
 const floor = (needs: BrokerRow[], printers: BrokerRow[], bound?: boolean | ((needId: string) => boolean)) =>
   fakeBrokerContext({ [ROLE.PRINTING]: page(needs), [ROLE.PRINTER]: page(printers) }, bound);
 
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+});
+afterEach(() => vi.useRealTimers());
+
 describe('matchPrinting', () => {
-  it('reads the open print needs and the idle printers', async () => {
-    const { ctx, escalations } = floor([], []);
+  it('reads the open print needs, then the idle rows of the printers they name', async () => {
+    const { ctx, escalations } = floor([need(1), need(2)], []);
     await matchPrinting(ctx);
     expect(escalations.listAvailable).toHaveBeenCalledWith({ role: ROLE.PRINTING, type: ROW_TYPE.NEED, limit: PAGE });
     expect(escalations.searchByFacets).toHaveBeenCalledWith({
-      role: ROLE.PRINTER, status: ESCALATION_STATUS.PENDING, subtypes: [PRINTER_STATE.IDLING], limit: PAGE,
+      role: ROLE.PRINTER,
+      status: ESCALATION_STATUS.PENDING,
+      subtypes: [PRINTER_STATE.IDLING],
+      anyOf: [{ serialNumber: 'PRN-001' }, { serialNumber: 'PRN-002' }],
+      limit: PAGE,
     });
   });
 
-  it('binds each matched pair: the need is held for the printer, the printer is handed the job', async () => {
-    const { ctx, escalations } = floor([need(1), need(2)], [printer(1), printer(2)]);
-    const pass = await matchPrinting(ctx);
-    expect(escalations.bind).toHaveBeenCalledTimes(2);
+  it('reads no printers when no need names one', async () => {
+    const { ctx, escalations } = floor([need(1, { serialNumber: undefined })], [printer(1)]);
+    expect((await matchPrinting(ctx)).counts).toEqual({ waiting: 0, matched: 0, lapsed: 0 });
+    expect(escalations.searchByFacets).not.toHaveBeenCalled();
+  });
+
+  it('binds each need to the printer reserved for it, as the fleet of that printer', async () => {
+    const { ctx, escalations } = floor([need(1), need(2)], [printer(2), printer(1)]);
+    expect(await matchPrinting(ctx)).toEqual({ again: false, counts: { waiting: 2, matched: 2, lapsed: 0 } });
     expect(escalations.bind).toHaveBeenNthCalledWith(1, {
-      need: { id: 'need-1', holdMinutes: PRINT_CLAIM_MINUTES, metadata: { serialNumber: 'PRN-001' } },
+      need: { id: 'need-1', holdMinutes: PRINT_CLAIM_MINUTES },
       offer: {
         signalKey: 'twin-p1s-01',
-        payload: { needId: 'need-1', orderId: 'A-1', gcodeUrl: 'http://assets.invalid/1.3mf', sha256: 'sha-1', attempt: 1 },
+        payload: { needId: 'need-1', unitId: 'A-1042-1', orderId: 'A-1042', gcodeUrl: 'http://assets.invalid/1.3mf', sha256: 'sha-1', attempt: 1 },
       },
       assignee: 'line-controller-site-1-printer',
     });
-    expect(pass).toEqual({ again: false, counts: { waiting: 2, idle: 2, matched: 2 } });
+    expect(escalations.bind.mock.calls[1][0]).toMatchObject({ need: { id: 'need-2' }, offer: { signalKey: 'twin-p1s-02' } });
   });
 
-  it('binds nothing when no printer fits', async () => {
-    const { ctx, escalations } = floor([need(1, { filament: 'PETG' })], [printer(1)]);
-    expect(await matchPrinting(ctx)).toEqual({ again: false, counts: { waiting: 1, idle: 1, matched: 0 } });
-    expect(escalations.bind).not.toHaveBeenCalled();
+  it('reads the signal key from the printer facets when the row has none', async () => {
+    const faceted = printer(1, { signal_key: null, metadata: { ...printer(1).metadata, signalKey: 'twin-from-facet' } });
+    const { ctx, escalations } = floor([need(1)], [faceted]);
+    await matchPrinting(ctx);
+    expect(escalations.bind.mock.calls[0][0]).toMatchObject({ offer: { signalKey: 'twin-from-facet' } });
   });
 
   it('counts only the binds the site accepted', async () => {
     const { ctx } = floor([need(1), need(2)], [printer(1), printer(2)], (needId) => needId === 'need-2');
-    expect((await matchPrinting(ctx)).counts).toEqual({ waiting: 2, idle: 2, matched: 1 });
+    expect((await matchPrinting(ctx)).counts).toEqual({ waiting: 2, matched: 1, lapsed: 0 });
   });
 
-  it('leaves out a printer whose row carries no signal key, and reads the key from its facets', async () => {
-    const keyless = printer(1, { signal_key: null });
-    const faceted = printer(2, { signal_key: undefined, metadata: { ...printer(2).metadata, signalKey: 'twin-from-facet' } });
-    const { ctx, escalations } = floor([need(1)], [keyless, faceted]);
-    expect((await matchPrinting(ctx)).counts).toEqual({ waiting: 1, idle: 1, matched: 1 });
-    expect(escalations.bind.mock.calls[0][0]).toMatchObject({ offer: { signalKey: 'twin-from-facet' } });
+  it('leaves a young need whose printer is not idle yet', async () => {
+    const { ctx, escalations } = floor([need(1)], []);
+    expect((await matchPrinting(ctx)).counts).toEqual({ waiting: 1, matched: 0, lapsed: 0 });
+    expect(escalations.bind).not.toHaveBeenCalled();
+    expect(escalations.resolve).not.toHaveBeenCalled();
   });
 
-  it('reads the priority of a need from its row, then its facets, then the default', async () => {
-    const urgent = { ...need(2), priority: 1 };
-    const faceted = { ...need(3, { priority: 2 }), priority: undefined };
-    const { ctx, escalations } = floor([need(1), faceted, urgent], [printer(1), printer(2), printer(3)]);
-    await matchPrinting(ctx);
-    expect(escalations.bind.mock.calls.map(([input]) => input.need.id)).toEqual(['need-2', 'need-3', 'need-1']);
+  it('sends a need back to prioritizing when its printer stayed busy past the reservation window', async () => {
+    const { ctx, escalations } = floor([need(1, {}, minutesAgo(RESERVATION_MINUTES + 1))], []);
+    expect((await matchPrinting(ctx)).counts).toEqual({ waiting: 1, matched: 0, lapsed: 1 });
+    expect(escalations.resolve).toHaveBeenCalledWith({ id: 'need-1', resolverPayload: { outcome: OUTCOME.UNRESERVED, code: 'PRN-001 was not free' } });
+  });
+
+  it('counts a lapse only when the need was still open', async () => {
+    const { ctx, escalations } = floor([need(1, {}, minutesAgo(RESERVATION_MINUTES + 1))], []);
+    escalations.resolve.mockResolvedValueOnce({ status: 409, error: 'already resolved' });
+    expect((await matchPrinting(ctx)).counts).toMatchObject({ lapsed: 0 });
   });
 
   it('stops binding once the pass is aborted', async () => {
@@ -101,5 +122,22 @@ describe('matchPrinting', () => {
     expect((await matchPrinting(floor(full, [printer(1)]).ctx)).again).toBe(true);
     expect((await matchPrinting(floor(full, []).ctx)).again).toBe(false);
     expect((await matchPrinting(floor(full.slice(1), [printer(1)]).ctx)).again).toBe(false);
+  });
+});
+
+describe('needOf', () => {
+  it('reads the unit, order, printer and file from the row, with attempt 1 by default', () => {
+    expect(needOf({ id: 'n', created_at: 'then', metadata: { unitId: 'U', orderId: 'O', serialNumber: 'S', gcodeUrl: 'g', sha256: 'h' } })).toEqual({
+      id: 'n', unitId: 'U', orderId: 'O', serialNumber: 'S', attempt: 1, createdAt: 'then', gcodeUrl: 'g', sha256: 'h',
+    });
+  });
+});
+
+describe('isLapsed', () => {
+  it('is true only past the reservation window', () => {
+    const at = (minutes: number) => needOf(need(1, {}, minutesAgo(minutes)));
+    expect(isLapsed(at(RESERVATION_MINUTES - 1), NOW)).toBe(false);
+    expect(isLapsed(at(RESERVATION_MINUTES), NOW)).toBe(false);
+    expect(isLapsed(at(RESERVATION_MINUTES + 1), NOW)).toBe(true);
   });
 });

@@ -66,7 +66,7 @@ async function awaitStop(key: string, input: GantryTwinInput, twin: GantryTwinSt
       kind: stopKind,
       reload: Boolean(wake.reload),
       carrierId: wake.carrierId ?? null,
-      orderId: wake.orderId ?? null,
+      unitId: wake.unitId ?? null,
     },
   };
 }
@@ -90,12 +90,12 @@ async function awaitReconnect(key: string, input: GantryTwinInput, twin: GantryT
 }
 
 /** One command to the gantry, and its last reply. Null when none came in time. */
-async function move(key: string, input: GantryTwinInput, op: string, args: Record<string, unknown>, orderId: string | null, description: string): Promise<Machines.CommandResolution | null> {
+async function move(key: string, input: GantryTwinInput, op: string, args: Record<string, unknown>, unitId: string | null, description: string): Promise<Machines.CommandResolution | null> {
   const row = Machines.commandRow(targetOf(input), op, args);
   const reply = await conditional<Machines.CommandResolution>(key, {
     ...row,
     description,
-    metadata: { ...row.metadata, ...(orderId ? { orderId } : {}) },
+    metadata: { ...row.metadata, ...(unitId ? { unitId } : {}) },
     priority: 2,
     signalKey: key,
     timeout: input.moveTimeout,
@@ -114,8 +114,8 @@ async function awaitMoves(key: string, input: GantryTwinInput, twin: GantryTwinS
   const at = { printer: stop.serialNumber, position: stop.position };
   const harvest = stop.kind === STOP_KIND.HARVEST;
   const reply = harvest
-    ? await move(`${key}-swap`, input, GANTRY_OP.SWAP_PLATE, { ...at, carrierId: stop.carrierId, reload: stop.reload }, stop.orderId,
-      `${input.serialNumber} swaps the plate on ${stop.serialNumber}${stop.orderId ? ` for ${stop.orderId}` : ''}`)
+    ? await move(`${key}-swap`, input, GANTRY_OP.SWAP_PLATE, { ...at, carrierId: stop.carrierId, reload: stop.reload }, stop.unitId,
+      `${input.serialNumber} swaps the plate on ${stop.serialNumber}${stop.unitId ? ` for ${stop.unitId}` : ''}`)
     : await move(`${key}-load`, input, GANTRY_OP.LOAD_PLATE, at, null, `${input.serialNumber} loads a plate on ${stop.serialNumber}`);
 
   const completed = Boolean(reply) && reply?.accepted !== false && reply?.status === Machines.COMMAND_STATUS.COMPLETED;

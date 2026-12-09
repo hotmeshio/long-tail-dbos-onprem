@@ -13,35 +13,69 @@ export interface OrderAsset {
   size: number;
 }
 
-/** A cloud order read from its escalation row. */
-export interface ManufacturingOrder {
+/** What every printer serving a sales order must have. */
+export interface ManufacturingProfile {
+  printerModel: string;
+  filament: string;
+  nozzle: string;
+}
+
+/** One item of a sales order: an order and how many copies of it to make. */
+export interface SalesOrderItem {
   orderId: string;
+  quantity: number;
   frameStyle: string;
   lensMaterial: string;
   coating: string;
   lotNumber: string;
   prescription: { right: Eye; left: Eye; pd: number };
-  /** The key the site resolves the cloud wait with. */
-  signalKey: string;
   assets: OrderAsset[];
 }
 
-/** A file of the order on the site's disk. */
+/** A cloud sales order read from its manufacturing escalation. */
+export interface SalesOrder {
+  salesOrderId: string;
+  profile: ManufacturingProfile;
+  /** The key the site resolves the cloud wait with. */
+  signalKey: string;
+  items: SalesOrderItem[];
+}
+
+/** A file of an order on the site's disk. */
 export interface StagedAsset extends OrderAsset {
   name: string;
 }
 
-/** What `makeGlasses` starts with: the order and where its files are. The workflow id is the cloud escalation id. */
-export interface MakeGlassesInput extends Omit<ManufacturingOrder, 'assets'> {
-  escalationId: string;
+/** An item with its files on disk. */
+export interface StagedItem extends Omit<SalesOrderItem, 'assets'> {
   assets: StagedAsset[];
 }
 
-/** What the site tells the cloud when the order is done. */
+/** What `salesOrderPipeline` starts with. The workflow id is the cloud escalation id. */
+export interface SalesOrderInput extends Omit<SalesOrder, 'items'> {
+  escalationId: string;
+  items: StagedItem[];
+}
+
+/** What `orderPipeline` starts with: one physical unit, its files, and where its sales order waits. */
+export interface OrderPipelineInput {
+  unitId: string;
+  /** The sales order's run: its work directory and the cloud escalation. */
+  escalationId: string;
+  salesOrderId: string;
+  item: StagedItem;
+  profile: ManufacturingProfile;
+  lineId: string;
+  /** The printer reserved for the unit's first print. */
+  serialNumber: string;
+}
+
+/** What the site tells the cloud when the sales order's bag is collated. */
 export interface ManufacturingOutcome extends Record<string, unknown> {
   completed: boolean;
   site: string;
-  binKey?: string;
-  destination?: string;
+  salesOrderId?: string;
+  bagKey?: string;
+  units?: string[];
   notes?: string;
 }

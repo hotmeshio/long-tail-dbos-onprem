@@ -21,7 +21,7 @@ const DEFECTS = ['stringing', 'blobs', 'gaps', 'rough-top', 'elephant-foot'];
 /** What each action does, by the state the printer is in. */
 const HELP: Partial<Record<PrinterState, string>> = {
   [PRINTER_STATE.PRINTING]: [
-    'Printer **{{metadata.serialNumber}}** is printing order **{{metadata.orderId}}**.',
+    'Printer **{{metadata.serialNumber}}** is printing **{{metadata.unitId}}**.',
     '',
     '- **Send home** stops the print, sends the order to print again with your reason, and the printer to servicing.',
     '- **Pause for inspection** holds the print; servicing then resumes it or gives it up.',

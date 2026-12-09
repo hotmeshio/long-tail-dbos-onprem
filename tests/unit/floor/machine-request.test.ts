@@ -14,7 +14,7 @@ describe('defineMachine', () => {
     expect(machine).toMatchObject({
       role: ROLE.PRINTER, machineId: 'p1s-04', address: 'PRN-004', process: PROCESS.PRINT,
       description: 'Frame printer 4', requireArtifact: true,
-      attributes: { model: 'P1S', filament: 'PLA', nozzle: '0.4', position: 4 },
+      attributes: { model: 'P1S', filament: 'PLA', nozzle: '0.4', lineId: 'line-01', position: 4 },
     });
   });
 
@@ -26,8 +26,8 @@ describe('defineMachine', () => {
   });
 
   it('keeps what the request says about a printer', () => {
-    const { machine } = defineMachine(printer({ model: 'X1C', filament: 'PETG', description: 'Spare printer' }));
-    expect(machine.attributes).toMatchObject({ model: 'X1C', filament: 'PETG' });
+    const { machine } = defineMachine(printer({ model: 'X1C', filament: 'PETG', lineId: 'line-02', description: 'Spare printer' }));
+    expect(machine.attributes).toMatchObject({ model: 'X1C', filament: 'PETG', lineId: 'line-02' });
     expect(machine.description).toBe('Spare printer');
   });
 

@@ -2,9 +2,10 @@ import { PRINTER_STATE } from '../../../modules/constants';
 
 export type PrinterState = typeof PRINTER_STATE[keyof typeof PRINTER_STATE];
 
-/** The order a broker bound to an idle printer, and where its print stands on the printer. */
+/** The unit a broker bound to an idle printer, and where its print stands on the printer. */
 export interface PrintJob {
   needId: string;
+  unitId: string;
   orderId: string;
   gcodeUrl: string;
   sha256: string;
@@ -21,10 +22,10 @@ export interface PrintJob {
 export interface PrinterTwinState {
   state: PrinterState;
   carrierId: string | null;
-  /** The order's print, held from the bind until its plate is harvested. */
+  /** The unit's print, held from the bind until its plate is harvested. */
   job: PrintJob | null;
-  /** The order whose print the printer last held. */
-  orderId: string | null;
+  /** The unit whose print the printer last held. */
+  unitId: string | null;
   /** Why the printer went to servicing. */
   code: string | null;
   /** What a person said when they sent it there. */
@@ -47,8 +48,8 @@ export type PrinterWake =
 
 const blank = (carrierId: string | null): PrinterTwinState =>
   carrierId
-    ? { state: PRINTER_STATE.IDLING, carrierId, job: null, orderId: null, code: null, note: null }
-    : { state: PRINTER_STATE.PLATING, carrierId: null, job: null, orderId: null, code: null, note: null };
+    ? { state: PRINTER_STATE.IDLING, carrierId, job: null, unitId: null, code: null, note: null }
+    : { state: PRINTER_STATE.PLATING, carrierId: null, job: null, unitId: null, code: null, note: null };
 
 /** A printer's next state. Null ends the twin. */
 export function nextPrinterState(twin: PrinterTwinState, wake: PrinterWake): PrinterTwinState | null {
@@ -62,7 +63,7 @@ export function nextPrinterState(twin: PrinterTwinState, wake: PrinterWake): Pri
     case 'online':
       return twin.state === PRINTER_STATE.OFFLINE ? { ...twin, state: PRINTER_STATE.IDLING } : twin;
     case 'trouble':
-      return { ...twin, state: PRINTER_STATE.SERVICING, job: null, orderId: twin.job?.orderId ?? twin.orderId, code: wake.code ?? null, note: wake.note ?? null };
+      return { ...twin, state: PRINTER_STATE.SERVICING, job: null, unitId: twin.job?.unitId ?? twin.unitId, code: wake.code ?? null, note: wake.note ?? null };
     case 'plated':
     case 'serviced':
       return blank(wake.carrierId);
@@ -73,12 +74,12 @@ export function nextPrinterState(twin: PrinterTwinState, wake: PrinterWake): Pri
         ...twin,
         state: wake.ok ? PRINTER_STATE.HARVESTING : PRINTER_STATE.SERVICING,
         job: wake.ok ? wake.job ?? twin.job : null,
-        orderId: twin.job?.orderId ?? null,
+        unitId: twin.job?.unitId ?? null,
         code: wake.ok ? null : wake.code ?? null,
         note: wake.ok ? null : wake.note ?? null,
       };
     case 'paused':
-      return { ...twin, state: PRINTER_STATE.SERVICING, job: { ...wake.job, paused: true }, orderId: wake.job.orderId, code: wake.code, note: wake.note ?? null };
+      return { ...twin, state: PRINTER_STATE.SERVICING, job: { ...wake.job, paused: true }, unitId: wake.job.unitId, code: wake.code, note: wake.note ?? null };
     case 'resumed':
       return twin.job ? { ...twin, state: PRINTER_STATE.PRINTING, job: { ...twin.job, paused: false }, code: null, note: null } : twin;
   }

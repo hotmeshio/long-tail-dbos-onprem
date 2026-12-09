@@ -91,6 +91,13 @@ describe('loadConfig', () => {
     expect(loadConfig(createApp()).mockFloor).toBe(true);
   });
 
+  it('runs mock prints for 120 seconds unless context or the environment says otherwise', () => {
+    expect(loadConfig(createApp()).mockPrintSeconds).toBe(120);
+    expect(loadConfig(createApp({ mockPrintSeconds: '45' })).mockPrintSeconds).toBe(45);
+    vi.stubEnv('SITE_MOCK_PRINT_SECONDS', '300');
+    expect(loadConfig(createApp()).mockPrintSeconds).toBe(300);
+  });
+
   it('throws for a mock floor setting that is not true or false', () => {
     expect(() => loadConfig(createApp({ mockFloor: 'yes' }))).toThrow('mockFloor must be true or false, got "yes"');
   });

@@ -132,8 +132,8 @@ describe('restartTwin', () => {
 });
 
 describe('registerTwin', () => {
-  const INPUT = { machineId: 'p1s-03', generation: 2, position: 3, state: 'printing', orderId: 'A-1' };
-  const CARRIED = ['state', 'orderId'] as const;
+  const INPUT = { machineId: 'p1s-03', generation: 2, position: 3, state: 'printing', unitId: 'A-1' };
+  const CARRIED = ['state', 'unitId'] as const;
   type Input = typeof INPUT;
 
   it('registers the twin under its name and returns what a run returns', async () => {

@@ -7,7 +7,9 @@ export const ROLE = {
   GANTRY: 'gantry',
   /** The stations' own role: their twins' watches, their requests and notices. */
   STATION: 'station',
-  /** Orders that need a frame printed. The printing broker binds each to an idle printer. */
+  /** Sales orders and units that need printers: the prioritizing broker reserves them, all or none, on one line. */
+  PRIORITIZING: 'prioritizing',
+  /** Units that need a frame printed on their reserved printer. The printing broker starts the print. */
   PRINTING: 'printing',
   /** Orders whose plate needs its lenses edged. */
   EDGING: 'edging',
@@ -25,11 +27,11 @@ export const ROLE = {
   PRINT_SERVICING: 'print-servicing',
   /** The gantry, when a person services it. */
   GANTRY_SERVICING: 'gantry-servicing',
-  /** One boxed order waiting to be scanned into a bin. */
+  /** One unit at final inspection: scanned into its sales order's bag, or rejected back upstream. */
   PACKAGING: 'packaging',
-  /** One open bin per destination. */
-  BIN: 'bin',
-  /** People who decide an order the cloud stopped waiting for, and who ship a bin early. */
+  /** One sales order's bag, collecting its accepted units. */
+  COLLATING: 'collating',
+  /** People who decide a sales order the cloud stopped waiting for. */
   SHIFT_LEAD: 'shift-lead',
 } as const;
 
@@ -41,6 +43,7 @@ export const ROLE_SCOPE = { ALL: 'all', NONE: 'none' } as const;
 
 export const ESCALATION_TYPE = {
   ROLLUP: 'rollup',
+  DEMAND: 'demand',
   REPORT_CLOSED: 'report-closed',
 } as const;
 
@@ -48,8 +51,12 @@ export const ESCALATION_SUBTYPE = {
   PRINTING: 'printing',
   UNLOAD: 'unload',
   EXIT: 'exit',
-  BIN: 'bin',
   PACKAGING: 'packaging',
+  COLLATING: 'collating',
+  /** A sales order's first reservation, one printer per unit. */
+  SALES_ORDER: 'sales-order',
+  /** One unit's later reservation: a reprint, or a reservation that lapsed. */
+  UNIT: 'unit',
 } as const;
 
 export const ESCALATION_STATUS = {
@@ -69,8 +76,8 @@ export const BOT = {
 } as const;
 
 export const WORKFLOW = {
-  MAKE_GLASSES: 'makeGlasses',
-  ROLLUP_BIN: 'rollupBin',
+  SALES_ORDER_PIPELINE: 'salesOrderPipeline',
+  ORDER_PIPELINE: 'orderPipeline',
   PROVISION_MACHINE: 'provisionMachine',
   PRINTER_TWIN: 'printerTwin',
   GANTRY_TWIN: 'gantryTwin',
@@ -181,37 +188,38 @@ export type RouteStatus = typeof ROUTE_STATUS[keyof typeof ROUTE_STATUS];
 /** What ended an accumulating wait. */
 export const TRIGGER = { COUNT: 'count', TIMEOUT: 'timeout', RESOLVE: 'resolve' } as const;
 
-export const SHIP_VIA = { PICKUP: 'pickup', COURIER: 'courier' } as const;
-export type ShipVia = typeof SHIP_VIA[keyof typeof SHIP_VIA];
-
 export const SCAN_SCHEME = {
   BADGE: 11,
-  PACKAGE: 12,
-  BIN: 13,
+  /** A unit at the pack bench: `12:0:T-8410-1`. */
+  UNIT: 12,
+  /** A sales order's bag: `14:0:S-1001`. */
+  BAG: 14,
   PRINTER: 21,
   PLATE: 22,
 } as const;
 
-/** Where boxed orders go unless the environment names another bin. */
 /** The floors a site can bring up at start. */
 export const FLOOR = { TUTORIAL: 'tutorial' } as const;
 export type FloorName = (typeof FLOOR)[keyof typeof FLOOR];
 
-export const BIN_DEFAULT = { KEY: 'bin-7', DESTINATION: 'Portland', MAX: 3, TIMEOUT: '4h' } as const;
-
-export const WAIT_TIMEOUT = { OPERATOR: '7d', PACKAGE: '24h' } as const;
+export const WAIT_TIMEOUT = { OPERATOR: '7d', PACKAGE: '7d', COLLATE: '14d' } as const;
 
 export const routeKey = {
   print: (orderId: string) => `${orderId}-print`,
   lens: (orderId: string) => `${orderId}-lens`,
 };
-export const packageKey = (orderId: string) => `package-${orderId}`;
-export const binWaitKey = (binKey: string) => `bin-${binKey}`;
-export const binWorkflowId = (binKey: string, generation: number) => `rollup-${binKey}-g${generation}`;
-/** The run a story order is started under: its own id, so starting it twice starts it once. */
-export const storyRunId = (orderId: string) => `story-${orderId}`;
-/** The signal key the cloud gives the manufacturing wait of one order. */
-export const manufacturingKey = (orderId: string) => `manufacturing-${orderId}`;
+/** One physical unit of an order: `T-8410-1` is the first copy of order T-8410. */
+export const unitIdOf = (orderId: string, copy: number) => `${orderId}-${copy}`;
+/** A unit's run, started by its sales order's run so starting it twice starts it once. */
+export const unitWorkflowId = (salesOrderRunId: string, unitId: string) => `${salesOrderRunId}-${unitId}`;
+/** The sales order's bag: the collating accumulator its accepted units join. */
+export const collateKey = (salesOrderId: string) => `collate-${salesOrderId}`;
+/** A sales order's reservation request: `prioritize-S-1001`. */
+export const prioritizeKey = (salesOrderId: string) => `prioritize-${salesOrderId}`;
+/** The run a story sales order is started under: its own id, so starting it twice starts it once. */
+export const storyRunId = (salesOrderId: string) => `story-${salesOrderId}`;
+/** The signal key the cloud gives the manufacturing wait of one sales order. */
+export const manufacturingKey = (salesOrderId: string) => `manufacturing-${salesOrderId}`;
 /** The job id a station reports one need's work under. */
 export const processJobId = (needKey: string) => `pj-${needKey}`;
 export const reportClosedKey = (escalationId: string) => `report-closed-${escalationId}`;
@@ -289,7 +297,15 @@ export const GANTRY_STATE = { WAITING: 'waiting', WORKING: 'working', SERVICING:
 export type GantryState = typeof GANTRY_STATE[keyof typeof GANTRY_STATE];
 
 /** How a need ended, as the machine or person that served it says. */
-export const OUTCOME = { DONE: 'done', FAILED: 'failed', LOST: 'lost' } as const;
+export const OUTCOME = {
+  DONE: 'done',
+  FAILED: 'failed',
+  LOST: 'lost',
+  /** The printer reserved for the unit was not held for it in time; the unit asks again. */
+  UNRESERVED: 'unreserved',
+  /** Final inspection turned the unit back upstream. */
+  REJECTED: 'rejected',
+} as const;
 export type Outcome = typeof OUTCOME[keyof typeof OUTCOME];
 
 /** What a gantry stop is for. */
@@ -297,18 +313,25 @@ export const STOP_KIND = { HARVEST: 'harvest', PLATE: 'plate' } as const;
 export type StopKind = typeof STOP_KIND[keyof typeof STOP_KIND];
 
 export const ORDER_STEP = {
+  PRIORITIZING: 'prioritizing',
   PRINTING: 'printing',
   EDGING: 'edging',
   MOUNTING: 'mounting',
   INSPECTING: 'inspecting',
+  PACKAGING: 'packaging',
   REVIEWER: 'reviewer',
-  PACK: 'pack',
-  SCRAP: 'scrap',
+  /** Accepted and in its sales order's bag. */
+  BAGGED: 'bagged',
 } as const;
 export type OrderStep = typeof ORDER_STEP[keyof typeof ORDER_STEP];
 
 /** Prints an order tries before a person reviews it. */
 export const PRINT_ATTEMPTS = 3;
+/** How long a reservation holds a line's printers for one demand. */
+export const RESERVATION_MINUTES = 5;
+/** The line a printer belongs to when its definition names none, and the nozzle it carries. */
+export const LINE_DEFAULT = 'line-01';
+export const NOZZLE_DEFAULT = '0.4';
 /** How long a printer keeps the order it prints: one week. */
 export const PRINT_CLAIM_MINUTES = 10_080;
 /** How long a station keeps the plate it works: one week. */
@@ -326,7 +349,7 @@ export const STATION_REPORT_EVERY = '1h';
 
 export const ALARM_LEVEL = { PAUSED: 'warning', FATAL: 'critical' } as const;
 
-export const BROKER = { PRINTING: 'printing', GANTRY: 'gantry', INTAKE: 'intake' } as const;
+export const BROKER = { PRIORITIZING: 'prioritizing', PRINTING: 'printing', GANTRY: 'gantry', INTAKE: 'intake' } as const;
 
 export const twinWorkflowId = (machineId: string, generation = 0) => `twin-${machineId}${generation ? `-g${generation}` : ''}`;
 

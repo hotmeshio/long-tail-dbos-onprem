@@ -83,7 +83,7 @@ services:
     environment:
       SITE_ID: ${SITE_ID:-site-1}
       MACHINE_MQTT_URL: mqtt://mosquitto:1883
-      PRINT_SECONDS: ${PRINT_SECONDS:-5}
+      PRINT_SECONDS: ${PRINT_SECONDS:-120}
       GANTRY_SECONDS: ${GANTRY_SECONDS:-2}
       STATION_SECONDS: ${STATION_SECONDS:-3}
       CONVEYOR_SECONDS: ${CONVEYOR_SECONDS:-6}

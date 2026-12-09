@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { BIN_DEFAULT, CLOUD_ROLE } from '../../../src/modules/constants';
+import { CLOUD_ROLE, LINE_DEFAULT } from '../../../src/modules/constants';
 import { dbosSystemDatabaseUrl, envInt, envRequired, envStr, loadConfig } from '../../../src/modules/config';
 
 const KEYED = { CLOUD_URL: 'http://cloud.invalid', CLOUD_API_KEY: 'lt_bot_test', CLOUD_BOT_ID: 'bot-test' };
@@ -51,13 +51,13 @@ describe('loadConfig defaults', () => {
     });
   });
 
-  it('defaults intake, assets, the print, the gantry, the bin and the report backoff', () => {
+  it('defaults intake, assets, the print, the gantry, the lines and the report backoff', () => {
     expect(config.intake).toEqual({ role: CLOUD_ROLE.MANUFACTURING, claimMinutes: 10_080, batch: 5 });
     expect(config.assets).toEqual({ workDir: './work', port: 3001, baseUrl: 'http://localhost:3001' });
     expect(config.siteId).toBe('site-1');
     expect(config.print).toEqual({ model: 'P1S', filament: 'PLA', timeout: '4h' });
     expect(config.gantry).toEqual({ moveTimeout: '10m' });
-    expect(config.bin).toEqual({ key: BIN_DEFAULT.KEY, destination: BIN_DEFAULT.DESTINATION, max: BIN_DEFAULT.MAX, timeout: BIN_DEFAULT.TIMEOUT });
+    expect(config.lines).toEqual([LINE_DEFAULT]);
     expect(config.people).toEqual({ password: undefined });
     expect(config.report).toEqual({ baseSeconds: 5, capSeconds: 300 });
   });
@@ -73,7 +73,7 @@ describe('loadConfig overrides', () => {
       PORT: '8080', POSTGRES_HOST: 'db', POSTGRES_PORT: '5433', DBOS__VMID: 'site-2', CLOUD_TIMEOUT_MS: '2000', CLOUD_MAX_RETRIES: '0',
       INTAKE_ROLE: 'assembly', INTAKE_BATCH: '1', WORK_DIR: '/data/work', SITE_ID: 'site-2',
       PRINT_MODEL: 'X1C', PRINT_FILAMENT: 'PETG', PRINT_TIMEOUT: '30m', GANTRY_TIMEOUT: '2m',
-      BIN_KEY: 'bin-9', BIN_DESTINATION: 'Austin', BIN_MAX: '4', BIN_TIMEOUT: '1h', PEOPLE_PASSWORD: 'shown-to-nobody', REPORT_RETRY_BASE_SECONDS: '1', REPORT_RETRY_CAP_SECONDS: '8',
+      LINES: 'line-01, line-02,', PEOPLE_PASSWORD: 'shown-to-nobody', REPORT_RETRY_BASE_SECONDS: '1', REPORT_RETRY_CAP_SECONDS: '8',
     });
     expect(config.port).toBe(8080);
     expect(config.database).toMatchObject({ host: 'db', port: 5433 });
@@ -84,7 +84,7 @@ describe('loadConfig overrides', () => {
     expect(config.siteId).toBe('site-2');
     expect(config.print).toEqual({ model: 'X1C', filament: 'PETG', timeout: '30m' });
     expect(config.gantry).toEqual({ moveTimeout: '2m' });
-    expect(config.bin).toEqual({ key: 'bin-9', destination: 'Austin', max: 4, timeout: '1h' });
+    expect(config.lines).toEqual(['line-01', 'line-02']);
     expect(config.people.password).toBe('shown-to-nobody');
     expect(config.report).toEqual({ baseSeconds: 1, capSeconds: 8 });
   });
@@ -117,7 +117,7 @@ describe('loadConfig validation', () => {
 
   it.each([
     'ASSET_PORT', 'CLOUD_TIMEOUT_MS', 'CLOUD_DOWNLOAD_TIMEOUT_MS', 'CLOUD_RETRY_BASE_MS', 'CLOUD_RETRY_MAX_MS',
-    'INTAKE_CLAIM_MINUTES', 'INTAKE_BATCH', 'BIN_MAX', 'REPORT_RETRY_BASE_SECONDS', 'REPORT_RETRY_CAP_SECONDS',
+    'INTAKE_CLAIM_MINUTES', 'INTAKE_BATCH', 'REPORT_RETRY_BASE_SECONDS', 'REPORT_RETRY_CAP_SECONDS',
   ])('throws when %s is zero or negative', (name) => {
     expect(() => load({ [name]: '0' })).toThrow(`${name} must be greater than 0, got "0"`);
     expect(() => load({ [name]: '-3' })).toThrow(`${name} must be greater than 0`);
