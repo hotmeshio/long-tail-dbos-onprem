@@ -266,7 +266,6 @@ export const LOG_EVENTS = {
   ACCOUNTS_RETIRED: 'site.accounts.retired',
   ROLES_RETIRED: 'site.roles.retired',
   CONVEYOR_MOVED: 'floor.conveyor.moved',
-  HANDS_LISTENING: 'floor.hands.listening',
   TWINS_STARTED: 'site.twins.started',
   MACHINE_ADDED: 'site.machine.added',
   MACHINE_ADD_FAILED: 'site.machine.add_failed',
@@ -351,7 +350,7 @@ export const STATION_REPORT_EVERY = '1h';
 
 export const ALARM_LEVEL = { PAUSED: 'warning', FATAL: 'critical' } as const;
 
-export const BROKER = { PRIORITIZING: 'prioritizing', PRINTING: 'printing', GANTRY: 'gantry', INTAKE: 'intake' } as const;
+export const BROKER = { PRIORITIZING: 'prioritizing', PRINTING: 'printing', GANTRY: 'gantry', INTAKE: 'intake', CONVEYOR: 'conveyor' } as const;
 
 export const twinWorkflowId = (machineId: string, generation = 0) => `twin-${machineId}${generation ? `-g${generation}` : ''}`;
 

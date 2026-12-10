@@ -99,7 +99,7 @@ A sales order on this site is a DBOS workflow, [`salesOrderPipeline`](src/workfl
 | A reserved printer does not come free within five minutes | The printing broker ends the unit's need as `unreserved`, and the unit asks `prioritizing` again |
 | Final inspection rejects a unit | The unit goes to the `reviewer`, whose form starts at the step the packer suggests |
 | A station fails the plate | The unit goes to the `reviewer`, who chooses the next step: print again, a station, or final inspection |
-| The reviewer cancels a unit's need | The unit's workflow wakes and posts the unit for the `reviewer`; the reviewer sets the plate on the conveyor upstream of the station they choose, and the unit parks that station's need |
+| The reviewer cancels a unit's need | The unit's workflow wakes and posts the unit for the `reviewer`; the reviewer chooses a station and submits, the unit parks that station's need, and the reviewer sets the plate on the conveyor |
 | The reviewer cancels a printer's `harvesting` need | The unit on the plate goes to the `reviewer` and the printer to `print-servicing` with `code: harvest-cancelled` |
 | A station faults while holding a plate | Its twin ends the need as lost and the unit goes to the `reviewer` |
 | A printer raises an alarm or runs out of filament | Its twin moves to `print-servicing` with the alarm code; a person signs the machine back |
@@ -207,7 +207,7 @@ Olive is the reviewer. She works the `reviewer` queue and holds a seat on every 
 
 1. Before a station scans the plate in, she scans it (`22:0:<carrierId>`) and chooses **Send to the reviewer**, or cancels the unit's need from its queue.
 2. The unit's workflow wakes and posts the unit in `reviewer`.
-3. She works the plate by hand, opens the unit there and chooses the next state: print again, edging, mounting, inspecting, or final inspection. For a station she sets the plate on the conveyor upstream of it, then submits. Every unit of a sales order is made, so a unit she would scrap is printed again.
+3. She works the plate by hand, opens the unit there and chooses the next state: print again, edging, mounting, inspecting, or final inspection. For a station she submits, then sets the plate on the conveyor, and the station scans it in when it arrives. Every unit of a sales order is made, so a unit she would scrap is printed again.
 4. The workflow parks a need for that state, as if nothing happened. The station scans the plate in when it arrives, and from the scan on the plate is the station's.
 
 ### Scans
@@ -254,7 +254,7 @@ With `SITE_FLOOR=tutorial`, the compose default, the site provisions the tutoria
 
 ### The mock floor
 
-The compose file includes a mock floor ([`mock/`](mock/README.md)) that plays every machine over MQTT: a printer finishes a job in `PRINT_SECONDS` (120), the gantry an action in `GANTRY_SECONDS`, a station a job in `STATION_SECONDS`, and a plate rides `CONVEYOR_SECONDS` between machines (6; the floor takes about ten minutes). `STATION_CAPACITY` lets each station work that many plates at once (1). The stations read each job's files over SMB from the `share` service, and a plate a station takes off the line goes back on upstream `BENCH_SECONDS` later (15), standing in for the reviewer. Each printer's spool lasts `SPOOL_PRINTS` prints (8), then the printer pauses with `07FF-8011` (out of filament) and waits in `print-servicing` for a person to resume it. Each of these raises trouble once: `PRINTER_ALARMS=p1s-02:0300-8008@40`, `GANTRY_REFUSES=1`, `GANTRY_EMPTY_BEDS=1`, `GANTRY_WRONG_TRAYS=1`, `STATION_FAILS=inspect-01:A-1043`, `STATION_PAUSES=mount-01:A-1042`, `STATION_FAULTS=edge-01:A-1042`.
+The compose file includes a mock floor ([`mock/`](mock/README.md)) that plays every machine over MQTT: a printer finishes a job in `PRINT_SECONDS` (120), the gantry an action in `GANTRY_SECONDS`, and a station a job in `STATION_SECONDS`. `STATION_CAPACITY` lets each station work that many plates at once (1). The stations read each job's files over SMB from the `share` service. The site's `conveyor` broker plays the conveyor: once a station need has waited unclaimed `CONVEYOR_MIN_AGE_SECONDS` (30), it tells that station's mock the plate is at its entry, and the station scans it in. Each printer's spool lasts `SPOOL_PRINTS` prints (8), then the printer pauses with `07FF-8011` (out of filament) and waits in `print-servicing` for a person to resume it. Each of these raises trouble once: `PRINTER_ALARMS=p1s-02:0300-8008@40`, `GANTRY_REFUSES=1`, `GANTRY_EMPTY_BEDS=1`, `GANTRY_WRONG_TRAYS=1`, `STATION_FAILS=inspect-01:A-1043`, `STATION_PAUSES=mount-01:A-1042`, `STATION_FAULTS=edge-01:A-1042`.
 
 ### Sales orders
 

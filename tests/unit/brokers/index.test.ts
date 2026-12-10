@@ -27,6 +27,15 @@ describe('siteBrokers', () => {
     expect(byName(BROKER.GANTRY).roles).toEqual([ROLE.HARVESTING, ROLE.PLATING, ROLE.GANTRY]);
   });
 
+  it('runs the conveyor only for a site playing the mock floor, on the station queues and a timer', () => {
+    expect(siteBrokers(SITE).map((broker) => broker.name)).not.toContain(BROKER.CONVEYOR);
+    const brokers = siteBrokers({ ...SITE, conveyor: { mqttUrl: 'mqtt://localhost:1883', minAgeSeconds: 30 } });
+    const conveyor = brokers.find((broker) => broker.name === BROKER.CONVEYOR)!;
+    expect(brokers.map((broker) => broker.name)).toEqual([BROKER.PRIORITIZING, BROKER.PRINTING, BROKER.GANTRY, BROKER.INTAKE, BROKER.CONVEYOR]);
+    expect(conveyor).toMatchObject({ roles: [ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING], every: '5s' });
+    expect(conveyor.executeAs).toBeUndefined();
+  });
+
   it('leaves the gantry and intake brokers on their own bots, intake on an interval', () => {
     expect(byName(BROKER.GANTRY).executeAs).toBeUndefined();
     expect(byName(BROKER.INTAKE)).toMatchObject({ every: '15s' });

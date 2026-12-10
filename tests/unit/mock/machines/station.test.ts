@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ACK_RESULT, DEPARTURE, MESSAGE, PROCESSING_MODE, PROCESS_OUTCOME, REASON_CODE } from '../../../../src/fleets/spec';
 import { keysOf, specKeysOf } from '../../../fixtures/spec-keys';
+import { PROCESS } from '../../../../src/modules/constants';
 import { spyOnLog } from '../../../helpers/log-spy';
 import { makeStationHarness, processJobFor, shareFile, type StationHarness } from '../../../helpers/station-harness';
 
@@ -17,7 +18,7 @@ let rig: StationHarness;
 async function open(files: Record<string, Buffer> = {}): Promise<void> {
   rig = makeStationHarness({}, {}, files);
   await rig.start();
-  rig.floor.enter(PLATE);
+  rig.arrive(PROCESS.EDGING, PLATE);
   await rig.settle();
 }
 
@@ -50,7 +51,7 @@ describe('MockStation', () => {
     expect(end).not.toHaveProperty('product_state');
     expect(end.payload.edge_diameter_mm).toMatchObject({ in_spec: true, unit: 'mm' });
     expect(rig.events(EDGE, PRODUCT_EXIT)[0]).toMatchObject({ departure_reason: DEPARTURE.NORMAL_TRANSFER, destination_station_id: MOUNT });
-    expect(rig.events(MOUNT, PRODUCT_ENTRY_SCAN)).toEqual([expect.objectContaining({ carrier_id: PLATE })]);
+    expect(rig.events(MOUNT, PRODUCT_ENTRY_SCAN)).toEqual([]);
   });
 
   it('reads each file from the share and checks its hash before it acknowledges', async () => {
@@ -77,7 +78,7 @@ describe('MockStation', () => {
     await rig.answer(EDGE, { processing_mode: PROCESSING_MODE.BYPASS, recipe });
     expect(rig.names(EDGE)).toEqual([PRODUCT_ENTRY_SCAN, PROCESS_JOB_CREATE_ACK, PRODUCT_EXIT]);
     expect(rig.events(EDGE, PRODUCT_EXIT)[0]).toMatchObject({ departure_reason: DEPARTURE.BYPASS_TRANSFER, destination_station_id: MOUNT });
-    expect(rig.events(MOUNT, PRODUCT_ENTRY_SCAN)).toHaveLength(1);
+    expect(rig.events(MOUNT, PRODUCT_ENTRY_SCAN)).toEqual([]);
   });
 
   it('takes a job sent again once, and ignores a job for a carrier it does not hold', async () => {

@@ -29,7 +29,12 @@ export async function makeGantryHarness(settings: Partial<GantrySettings> = {}) 
   const fleet = floorFleet(FLEET.GANTRY);
   const floor = new Floor();
   const entered: string[] = [];
-  floor.join(PROCESS.EDGING, (carrierId) => entered.push(carrierId), 'edge-01');
+  floor.join(PROCESS.EDGING, 'edge-01');
+  const enter = floor.enter.bind(floor);
+  floor.enter = (carrierId: string) => {
+    entered.push(carrierId);
+    enter(carrierId);
+  };
   const def = fleet.machines[0];
   const gantry = new MockGantry(def, fleet, new Machines.MemoryMachineLink(broker), {
     topicRoot: GANTRY_TOPIC_ROOT, timezone: TIMEZONE, cycleMs: 3, heartbeats: false, mintPlate: () => 'PL-NEW', ...settings,

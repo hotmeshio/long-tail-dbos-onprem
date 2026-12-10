@@ -34,6 +34,7 @@ services:
       ASSET_BASE_URL: http://app:3001
       SITE_ID: ${SITE_ID:-site-1}
       SITE_FLOOR: ${SITE_FLOOR:-tutorial}
+      CONVEYOR_MIN_AGE_SECONDS: ${CONVEYOR_MIN_AGE_SECONDS:-30}
       MACHINE_OFFLINE_GRACE: ${MACHINE_OFFLINE_GRACE:-1h}
       PRINT_MODEL: ${PRINT_MODEL:-P1S}
       PRINT_FILAMENT: ${PRINT_FILAMENT:-PLA}
@@ -86,8 +87,6 @@ services:
       PRINT_SECONDS: ${PRINT_SECONDS:-120}
       GANTRY_SECONDS: ${GANTRY_SECONDS:-2}
       STATION_SECONDS: ${STATION_SECONDS:-3}
-      CONVEYOR_SECONDS: ${CONVEYOR_SECONDS:-6}
-      BENCH_SECONDS: ${BENCH_SECONDS:-15}
       SITE_TIMEZONE: ${SITE_TIMEZONE:-America/Chicago}
       SHARE_HOSTS: ${SHARE_HOSTS:-*:share}
       SHARE_USER: ${SHARE_USER:-line}
@@ -103,9 +102,6 @@ services:
       STATION_FAILS: ${STATION_FAILS:-}
       STATION_PAUSES: ${STATION_PAUSES:-}
       STATION_FAULTS: ${STATION_FAULTS:-}
-      HANDS_PORT: 3002
-    ports:
-      - "${HANDS_HOST_PORT:-3702}:3002"
     volumes:
       - ./src:/app/src
       - ./mock:/app/mock

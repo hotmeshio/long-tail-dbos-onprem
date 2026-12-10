@@ -5,14 +5,13 @@ The site speaks to machines over MQTT. The mock floor is the other side of that 
 ```
 mock/
   main.ts              plays the tutorial floor, or one machine with --machine
-  floor.ts             the conveyor the stations share
+  floor.ts             the conveyor the stations share: station order and moves
   machines/
     machine.ts         what every machine does on the wire
     printer.ts         a Bambu P1S: its reports, requests and SD card over FTPS
     gantry.ts          the plate gantry over the printer row
     station.ts         a conveyor station on the line spec: edging, mounting, inspecting
     share.ts           how a station reads job files from the site's share over SMB
-  hands.ts             a person's hands: set a plate on the conveyor
 ```
 
 `docker compose up` starts it as the `machines` service (`npx tsx mock/main.ts`). A deployed site set to run the mock floor runs it from the same image as the app.
@@ -55,7 +54,7 @@ sequenceDiagram
 | `LOAD` (`target_machine_id`) | Seats a blank plate and names it |
 | `UNLOAD` (`target_machine_id`, and the unit's `carrier_id`) | Lifts the plate onto the outfeed |
 
-It says `ready_for_work` after BIRTH, after every action, and with its heartbeat while idle. Each action is acknowledged at once (`ACCEPTED`, or `REJECTED` with `INVALID_PAYLOAD`), then reported: `process_start` with the plate read at pick, `processing_event_occurred` `TRAY_PICKED`, `EMPTY_TRAY_PLACED` and `TRAY_ON_OUTFEED` numbered from 1, `process_end` with `payload.placed_carrier_id`, and `product_exit`. A repeated job gets its stored acknowledgement again and runs once. The printed plate enters the conveyor at the first station.
+It says `ready_for_work` after BIRTH, after every action, and with its heartbeat while idle. Each action is acknowledged at once (`ACCEPTED`, or `REJECTED` with `INVALID_PAYLOAD`), then reported: `process_start` with the plate read at pick, `processing_event_occurred` `TRAY_PICKED`, `EMPTY_TRAY_PLACED` and `TRAY_ON_OUTFEED` numbered from 1, `process_end` with `payload.placed_carrier_id`, and `product_exit`. A repeated job gets its stored acknowledgement again and runs once. The printed plate goes onto the conveyor.
 
 ```mermaid
 sequenceDiagram
@@ -70,7 +69,7 @@ sequenceDiagram
   G-->>S: product_exit NORMAL_TRANSFER
   S->>G: event_receipt (start, end, exit)
   G-->>S: ready_for_work
-  Note over G: the printed plate rides CONVEYOR_SECONDS to the first station
+  Note over G: the printed plate rides the conveyor to the station its next need names
 ```
 
 ## Stations
@@ -79,20 +78,23 @@ sequenceDiagram
 
 | It hears | It does |
 |---|---|
-| A carrier arriving on the conveyor | Publishes `product_entry_scan` with `carrier_id` and waits for the job |
+| The conveyor bringing a carrier to its entry (`sim/v1/<site>/conveyor/<process>`) | Its reader scans the carrier: publishes `product_entry_scan` with `carrier_id` on its own events topic and waits for the job. A carrier it already holds, or scanned less than a minute ago and still waits on, is not scanned again |
 | `process_job_create` with `processing_mode: PROCESS` | Reads each file in `recipe.artifacts` from the share ([`share.ts`](machines/share.ts), with `smbclient`) and checks its `sha256`, acknowledges (`responding_to_uuid` the job's `message_id`), starts, works for `STATION_SECONDS`, reports the end with `PASS` and a measured value, and passes the carrier on. A file it cannot read or that does not match is acknowledged `REJECTED` with `RECIPE_UNAVAILABLE`, and the carrier leaves as `REJECTED_ENTRY`. Up to `STATION_CAPACITY` carriers are worked at once |
 | `process_job_create` with `processing_mode: BYPASS` | Acknowledges and lets the carrier go on untouched as `BYPASS_TRANSFER` |
 | A job sent again (`retry` above 0, same `message_id`) | Takes it once |
 | `event_receipt` | Nothing: the mock keeps no outbox |
 
-A carrier that fails or is refused leaves as `MANUAL_REMOVAL` or `REJECTED_ENTRY` and goes to the bench: `BENCH_SECONDS` later it is back on the conveyor upstream of the first station, as a reviewer sets it after a manual cleanup. A carrier lost to a station fault leaves the line.
+A carrier that fails or is refused leaves the line as `MANUAL_REMOVAL` or `REJECTED_ENTRY`, and one lost to a station fault leaves it too. The unit goes to the reviewer, and the station the reviewer chooses is where the conveyor brings the plate next.
 
 ```mermaid
 sequenceDiagram
   participant T as Mock station
   participant S as Site (plateIn, plateNote, plateOut)
-  Note over S: the order's need for this station is already parked
-  Note over T: the carrier arrives after CONVEYOR_SECONDS
+  participant C as Conveyor broker (site, mock floor only)
+  Note over S: the unit parks its need for this station, unclaimed, naming its carrier
+  C->>C: the need has waited CONVEYOR_MIN_AGE_SECONDS
+  C->>T: sim/v1/site-1/conveyor/<process> {carrierId, needId, unitId}
+  Note over T: the carrier is at the entry; the station's reader sees it
   T-->>S: product_entry_scan {carrier_id, scan_status: READ}
   S->>T: event_receipt {responding_to_uuid: scan}
   Note over S: the scan claims the parked need
@@ -108,7 +110,7 @@ sequenceDiagram
   Note over S: the exit resolves the need; the order parks the next one
 ```
 
-The conveyor ([`floor.ts`](floor.ts)) is no machine: it is the time a carrier takes to ride from the gantry to `edging`, then `mounting`, then `inspecting`, then off the line. Each ride takes `CONVEYOR_SECONDS`.
+**The conveyor.** On the floor, a plate whose station need is parked and unclaimed is on the conveyor heading into that station. That is what lets a person send a plate anywhere: choosing the next station parks its need, and the conveyor carries the plate there. The mock plays it with the site's `conveyor` broker ([`src/brokers/conveyor/`](../src/brokers/conveyor/)), which runs only on a site with the mock floor. On a timer and on every change in `edging`, `mounting` and `inspecting`, it reads the unclaimed needs, oldest first, and once a need has waited `CONVEYOR_MIN_AGE_SECONDS` (30) it publishes the plate's arrival to that station's mock on `sim/v1/<site>/conveyor/<process>`. The station sends the scan itself, so on the wire the scan comes from the station, as it does from a real station's reader. The broker never claims the need: the scan does, through `plateIn`. A need still unclaimed on a later pass is sent again. [`floor.ts`](floor.ts) knows the stations' order, for the `destination_station_id` each exit names, and logs each move.
 
 The share login comes from `SHARE_USER` and `SHARE_PASSWORD`, and `SHARE_HOSTS` maps the host a UNC path names to the address the mock reaches (`*:share` in compose, `*:127.0.0.1` on a deployed site).
 
@@ -119,8 +121,7 @@ Each of these makes one thing go wrong once, so every exception path of the site
 | Variable | Example | What happens |
 |---|---|---|
 | `PRINT_SECONDS`, `GANTRY_SECONDS`, `STATION_SECONDS` | `120`, `2`, `3` | How long a print, a move and a station job take |
-| `CONVEYOR_SECONDS` | `6` | How long a carrier rides between machines; the floor takes about ten minutes |
-| `BENCH_SECONDS` | `15` | How long a carrier taken off the line waits before it goes back on upstream |
+| `CONVEYOR_MIN_AGE_SECONDS` (on the app) | `30` | How long a station need waits unclaimed before the conveyor brings its plate to the station |
 | `STATION_CAPACITY` | `2` | Carriers each station works at once (1 by default) |
 | `SPOOL_PRINTS` | `8` | Prints per spool before `filament-out`; `0` is an endless spool |
 | `PRINTER_ALARMS` | `p1s-02:0300-8008@40` | That printer pauses its first print at 40 percent with that `print_error` (or `filament-out`) |
@@ -132,16 +133,6 @@ Each of these makes one thing go wrong once, so every exception path of the site
 | `STATION_FAULTS` | `edge-01:A-1042` | That station faults mid-job on that order's first unit once, under a `CRITICAL` alarm, and the carrier is lost |
 
 [`main.ts`](main.ts) parses each one and fails at start on a malformed entry.
-
-## A person's hands
-
-On a real line a person sets a plate on the conveyor by hand, after lifting it off a printer while the gantry is down, say. The mock takes the same act over HTTP when `HANDS_PORT` is set (3002 in compose, published on `HANDS_HOST_PORT`, 3702):
-
-```bash
-curl -XPOST localhost:3702/conveyor -H 'content-type: application/json' -d '{"carrierId":"PL-HAND01"}'
-```
-
-The plate goes on upstream of the first station and rides the conveyor like any other.
 
 ## Play one more machine
 

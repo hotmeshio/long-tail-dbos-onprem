@@ -87,7 +87,7 @@ describe('the machine streams in docs/machine-streams', () => {
     const fleet = floorFleet(FLEET.GANTRY);
     const plates = ['PL-004822', 'PL-004823'];
     const floor = new Floor();
-    floor.join(PROCESS.EDGING, () => undefined, 'edge-01');
+    floor.join(PROCESS.EDGING, 'edge-01');
     const gantry = new MockGantry(fleet.machines[0], fleet, new Machines.MemoryMachineLink(broker), {
       topicRoot: STATION_TOPIC_ROOT, timezone: TIMEZONE, cycleMs: 3, heartbeats: false, mintPlate: () => plates.shift() ?? 'PL-000000',
     }, floor);
@@ -124,7 +124,7 @@ describe('the machine streams in docs/machine-streams', () => {
     const stream = recordStream(rig.broker, STATION_TOPIC_ROOT, rig.fleet.siteId, rig.fleet.fleetId);
     receiptEvents(rig);
     await rig.start();
-    rig.floor.enter('PL-004821');
+    rig.arrive(PROCESS.EDGING, 'PL-004821');
     await rig.settle();
     await rig.answer('edge-01', { recipe: { recipe_id: 'REC-EDGE-STD', recipe_version: '1', artifacts: [prescription.artifact], process_parameters: { bevel: 'V' } } });
     await rig.stop();
