@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ORDER_STEP, OUTCOME, PRINT_ATTEMPTS, TRIGGER } from '../../../../src/modules/constants';
+import { ORDER_STEP, OUTCOME, TRIGGER } from '../../../../src/modules/constants';
 import { RETURN_STEPS, firstOrderState, isAtStation, isFinal, needDescription, nextOrderState, type OrderState } from '../../../../src/workflows/order/order-states';
 
 const { PRIORITIZING, PRINTING, EDGING, MOUNTING, INSPECTING, PACKAGING, REVIEWER, BAGGED } = ORDER_STEP;
@@ -26,7 +26,7 @@ describe('the first state and the final step', () => {
     expect([PRIORITIZING, PRINTING, PACKAGING, REVIEWER, BAGGED].some(isAtStation)).toBe(false);
   });
 
-  it('names where a unit may be sent back to', () => {
+  it('names where a packer may suggest a unit goes back to', () => {
     expect(RETURN_STEPS).toEqual([PRINTING, EDGING, MOUNTING, INSPECTING]);
   });
 });
@@ -47,21 +47,20 @@ describe('a unit that is printing', () => {
     expect(nextOrderState(printing(2), { outcome: OUTCOME.DONE, ...PLATE })).toEqual({ step: EDGING, attempt: 2, ...PLATE });
   });
 
-  it('asks for a printer again, first in line, after a failed print or a done print with no plate', () => {
-    expect(nextOrderState(printing(), { outcome: OUTCOME.FAILED, code: 'HMS-0300' })).toEqual(reprinting(2, 'HMS-0300'));
-    expect(nextOrderState(printing(), { outcome: OUTCOME.DONE, carrierId: null })).toEqual(reprinting(2, 'failed'));
+  it('goes to review after a failed print or a done print with no plate, with the reason', () => {
+    expect(nextOrderState(printing(), { outcome: OUTCOME.FAILED, code: 'HMS-0300', note: 'spaghetti' }))
+      .toEqual({ ...printing(), step: REVIEWER, stoppedAt: PRINTING, reason: 'HMS-0300' });
+    expect(nextOrderState(printing(), { outcome: OUTCOME.FAILED, note: 'spaghetti' }).reason).toBe('spaghetti');
+    expect(nextOrderState(printing(), { outcome: OUTCOME.DONE, carrierId: null })).toMatchObject({ step: REVIEWER, stoppedAt: PRINTING, reason: 'failed' });
+  });
+
+  it('goes to review when its printer faults and the print is lost', () => {
+    expect(nextOrderState(printing(2), { outcome: OUTCOME.LOST, code: 'door-open' })).toEqual({ ...printing(2), step: REVIEWER, stoppedAt: PRINTING, reason: 'door-open' });
   });
 
   it('asks again as the same attempt when its reservation lapsed', () => {
     expect(nextOrderState(printing(2, { reprint: true }), { outcome: OUTCOME.UNRESERVED, code: 'PRN-001 was not free' }))
       .toEqual({ step: PRIORITIZING, attempt: 2, reprint: true, reason: 'PRN-001 was not free' });
-  });
-
-  it('goes to review once its print attempts are spent, with the reason', () => {
-    const last = printing(PRINT_ATTEMPTS);
-    expect(nextOrderState(last, { outcome: OUTCOME.FAILED, code: 'HMS-0300', note: 'spaghetti' }))
-      .toEqual({ ...last, step: REVIEWER, stoppedAt: PRINTING, reason: 'HMS-0300' });
-    expect(nextOrderState(last, { outcome: OUTCOME.FAILED, note: 'spaghetti' }).reason).toBe('spaghetti');
   });
 });
 
@@ -74,8 +73,8 @@ describe('a unit at a station', () => {
     expect(nextOrderState(at(MOUNTING), { outcome: OUTCOME.FAILED, code: 'M-4' })).toEqual(at(REVIEWER, { stoppedAt: MOUNTING, reason: 'M-4' }));
   });
 
-  it('is printed again when the plate is lost', () => {
-    expect(nextOrderState(at(EDGING), { outcome: OUTCOME.LOST, code: 'dropped' })).toEqual(reprinting(2, 'dropped'));
+  it('goes to review when the plate is lost', () => {
+    expect(nextOrderState(at(EDGING), { outcome: OUTCOME.LOST, code: 'dropped' })).toEqual(at(REVIEWER, { stoppedAt: EDGING, reason: 'dropped' }));
   });
 });
 
@@ -84,17 +83,16 @@ describe('a unit at final inspection', () => {
     expect(nextOrderState(at(PACKAGING), { $trigger: TRIGGER.COUNT, $accumulated: [{ itemKey: 'S-1001' }] })).toEqual(at(BAGGED));
   });
 
-  it('is printed again when rejected with no station named, or back to printing', () => {
-    expect(nextOrderState(at(PACKAGING), { $trigger: TRIGGER.RESOLVE, outcome: OUTCOME.REJECTED, reason: 'fit' })).toEqual(reprinting(2, 'fit'));
-    expect(nextOrderState(at(PACKAGING), { outcome: OUTCOME.REJECTED, returnTo: PRINTING })).toEqual(reprinting(2, 'rejected at final inspection'));
+  it("goes to review when rejected, suggesting the packer's step, on the same plate", () => {
+    expect(nextOrderState(at(PACKAGING), { outcome: OUTCOME.REJECTED, reason: 'cosmetic', returnTo: MOUNTING }))
+      .toEqual(at(REVIEWER, { stoppedAt: PACKAGING, reason: 'cosmetic', suggested: MOUNTING }));
+    expect(nextOrderState(at(PACKAGING), { outcome: OUTCOME.REJECTED, returnTo: PRINTING }))
+      .toEqual(at(REVIEWER, { stoppedAt: PACKAGING, reason: 'rejected at final inspection', suggested: PRINTING }));
   });
 
-  it('goes back to the station a rejection names, on the same plate', () => {
-    expect(nextOrderState(at(PACKAGING), { outcome: OUTCOME.REJECTED, reason: 'cosmetic', returnTo: MOUNTING })).toEqual(at(MOUNTING, { reason: 'cosmetic' }));
-  });
-
-  it('is printed again for a return step it cannot go back to', () => {
-    expect(nextOrderState(at(PACKAGING), { outcome: OUTCOME.REJECTED, returnTo: PACKAGING }).step).toBe(PRIORITIZING);
+  it('suggests printing when the rejection names no step it can go back to', () => {
+    expect(nextOrderState(at(PACKAGING), { $trigger: TRIGGER.RESOLVE, outcome: OUTCOME.REJECTED, reason: 'fit' }).suggested).toBe(PRINTING);
+    expect(nextOrderState(at(PACKAGING), { outcome: OUTCOME.REJECTED, returnTo: PACKAGING }).suggested).toBe(PRINTING);
   });
 
   it('goes to review when answered without a bag scan or a rejection', () => {
@@ -114,8 +112,9 @@ describe('a wait that ends with no answer', () => {
 });
 
 describe('a unit in review', () => {
-  it('is printed again from a first attempt when sent back to printing', () => {
-    expect(nextOrderState(reviewer({ attempt: PRINT_ATTEMPTS }), { next: PRINTING })).toEqual({ step: PRIORITIZING, attempt: 1, reprint: true, reason: 'E-12' });
+  it('asks for one printer as the next attempt when sent back to printing', () => {
+    expect(nextOrderState(reviewer({ attempt: 2 }), { next: PRINTING })).toEqual(reprinting(3, 'E-12'));
+    expect(nextOrderState(reviewer(), { next: PRINTING, note: 'warped' })).toEqual(reprinting(2, 'warped'));
   });
 
   it('goes where the reviewer sends it, on the same plate, with their note as the reason', () => {
@@ -123,9 +122,14 @@ describe('a unit in review', () => {
     expect(nextOrderState(reviewer(), { next: PACKAGING, note: 'looks fine' })).toMatchObject({ step: PACKAGING, reason: 'looks fine' });
   });
 
-  it('is made again when the review is cancelled, expires or names no next step', () => {
+  it("leaves the packer's suggestion behind once the reviewer chooses", () => {
+    expect(nextOrderState(reviewer({ suggested: MOUNTING }), { next: EDGING })).not.toHaveProperty('suggested');
+  });
+
+  it('stays in review, unchanged, when the review is cancelled, expires or names no next step', () => {
+    const waiting = reviewer({ suggested: MOUNTING });
     for (const ended of [null, false, {}] as const) {
-      expect(nextOrderState(reviewer(), ended)).toEqual({ step: PRIORITIZING, attempt: 1, reprint: true, reason: 'E-12' });
+      expect(nextOrderState(waiting, ended)).toEqual(waiting);
     }
   });
 });

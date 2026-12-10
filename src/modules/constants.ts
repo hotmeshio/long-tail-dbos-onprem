@@ -329,8 +329,6 @@ export const ORDER_STEP = {
 } as const;
 export type OrderStep = typeof ORDER_STEP[keyof typeof ORDER_STEP];
 
-/** Prints an order tries before a person reviews it. */
-export const PRINT_ATTEMPTS = 3;
 /** How long a reservation holds a line's printers for one demand. */
 export const RESERVATION_MINUTES = 5;
 /** The line a printer belongs to when its definition names none, and the nozzle it carries. */

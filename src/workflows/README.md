@@ -26,27 +26,24 @@ Every workflow here is a DBOS workflow, registered under a name from `WORKFLOW` 
 stateDiagram-v2
   [*] --> printing: on its reserved printer
   printing --> edging: printed and harvested
-  printing --> prioritizing: print failed, a reprint
   printing --> prioritizing: reservation lapsed
   prioritizing --> printing: one printer on its line
   edging --> mounting: passed
   mounting --> inspecting: passed
   inspecting --> packaging: passed
-  edging --> reviewer: failed, cancelled or expired
-  mounting --> reviewer: failed, cancelled or expired
-  inspecting --> reviewer: failed, cancelled or expired
-  edging --> prioritizing: plate lost
-  printing --> reviewer: third print failed, or cancelled
+  edging --> reviewer: failed, lost, cancelled or expired
+  mounting --> reviewer: failed, lost, cancelled or expired
+  inspecting --> reviewer: failed, lost, cancelled or expired
+  printing --> reviewer: failed, lost, cancelled or expired
   packaging --> bagged: scanned into the bag
-  packaging --> prioritizing: rejected, print again
-  packaging --> edging: rejected, back to a station
+  packaging --> reviewer: rejected, a step suggested
   reviewer --> prioritizing: print again
   reviewer --> edging: a station, the plate set upstream of it
   reviewer --> packaging: final inspection
   bagged --> [*]
 ```
 
-A unit is accepted only by the bag scan: scanning the unit, then the bag, adds the unit to the sales order's bag and ends the unit's `packaging` wait in one statement. The packaging form rejects a unit, with a reason and where it goes back to.
+A unit is accepted only by the bag scan: scanning the unit, then the bag, adds the unit to the sales order's bag and ends the unit's `packaging` wait in one statement. The packaging form rejects a unit with a reason and a suggested step. Only the reviewer changes a unit's direction: every failure, loss and rejection parks a `reviewer` row, and the unit waits there until a person chooses its next step.
 
 ## The twins
 
@@ -62,7 +59,7 @@ A twin waiting for work is an offer: the printer in `idling` and the gantry in `
 
 The gantry's twin, bound to a printer, parks one action as a handoff ([`gantry-move.ts`](twins/gantry/gantry-move.ts)): the gateway sends it as `process_job_create` once the gantry says `ready_for_work`. The twin watches that action's reports, the plate read at pick, each tray event, and the end with the plate seated, then resolves the printer's need as the gantry fleet. The plate the gantry read is the one the unit continues under.
 
-A printer's twin, bound to a unit, puts the frame file on the printer's SD card over FTPS (`stageOnPrinter`), parks the print job the gateway sends as Bambu's `print.project_file`, and watches that job until the printer finishes, gives up, or pauses with an error. A paused print waits in `print-servicing`: the person resumes it on the same printer, or says it cannot be saved and the unit asks for a printer again. Each row the twin waits on carries the printer form ([`printer-form.ts`](twins/printer/printer-form.ts)) in its envelope, so a person can send the printer home or pause its print with a reason (see [docs/machines.md](../../docs/machines.md#a-person-steps-in-on-a-printer)). The file comes off the card after the harvest (`clearFromPrinter`).
+A printer's twin, bound to a unit, puts the frame file on the printer's SD card over FTPS (`stageOnPrinter`), parks the print job the gateway sends as Bambu's `print.project_file`, and watches that job until the printer finishes, gives up, or pauses with an error. A paused print waits in `print-servicing`: the person resumes it on the same printer, or says it cannot be saved and the unit goes to the reviewer. Each row the twin waits on carries the printer form ([`printer-form.ts`](twins/printer/printer-form.ts)) in its envelope, so a person can send the printer home or pause its print with a reason (see [docs/machines.md](../../docs/machines.md#a-person-steps-in-on-a-printer)). The file comes off the card after the harvest (`clearFromPrinter`).
 
 ## Plates
 

@@ -13,7 +13,7 @@ export const PRINTER_COMMANDS: FleetCommands = {
   controls: [
     { op: OP.PAUSE, does: 'Hold the running print where it is (print.pause).' },
     { op: OP.RESUME, does: 'Carry on with a paused print (print.resume).' },
-    { op: OP.CANCEL, does: 'End the running print for good (print.stop). The order prints again.', args: { jobId: { type: 'string', title: 'Job', description: 'The print to end.' } }, required: ['jobId'] },
+    { op: OP.CANCEL, does: 'End the running print for good (print.stop). The unit goes to the reviewer.', args: { jobId: { type: 'string', title: 'Job', description: 'The print to end.' } }, required: ['jobId'] },
   ],
   own: [
     {

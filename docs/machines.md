@@ -66,9 +66,9 @@ A P1S that hits an error (`print_error`) pauses its print and waits:
 | 1 | `push_status` `gcode_state: PAUSE`, `print_error: 134184977` (`07FF-8011`, out of filament) | The print watch wakes on the alarm; `print-servicing` opens with the code, the unit and `printAboard` |
 | 2 | A person signs the printer back and says what happens to the print | |
 | 3a | *Resume the print*: `request` `print.resume`, ack, `push_status` `RUNNING`, `print_error: 0` | The twin watches the same print again; it finishes on this printer |
-| 3b | *The print cannot be saved*: `request` `print.stop`, ack, `push_status` `FAILED` | The unit's printing need fails with the code, the file comes off the card, and the unit asks for a printer again |
+| 3b | *The print cannot be saved*: `request` `print.stop`, ack, `push_status` `FAILED` | The unit's printing need fails with the code, the file comes off the card, and the unit goes to the reviewer |
 
-A push that fails three times sends the printer to `print-servicing` with `code: push-failed`, and the unit asks for a printer again.
+A push that fails three times sends the printer to `print-servicing` with `code: push-failed`, and the unit goes to the reviewer.
 
 ## A person steps in on the gantry or a station
 
@@ -91,7 +91,7 @@ The twin embeds a printer form on its row in each state it waits in (`printing`,
 
 | State | Action | On the wire | The twin |
 |---|---|---|---|
-| `printing` | Send home | `request` `print.stop` for the print job | The unit's printing need fails with `sent-home:<reason>`, so the unit asks for a printer again with that reason; the file comes off the card; `print-servicing` opens with the code and the person's words prefilled |
+| `printing` | Send home | `request` `print.stop` for the print job | The unit's printing need fails with `sent-home:<reason>`, so the unit goes to the reviewer with that reason; the file comes off the card; `print-servicing` opens with the code and the person's words prefilled |
 | `printing` | Pause for inspection | `request` `print.pause` | `print-servicing` opens with `paused:<reason>` and `printAboard`; it resumes the print or gives it up, as for an error |
 | `idling` | Send home | none | The printer leaves the pool; `print-servicing` opens with `sent-home:<reason>` |
 | `plating` | Send home | none | The plate wait ends; `print-servicing` opens with `sent-home:<reason>` |
@@ -199,7 +199,7 @@ Each fleet offers the commands its machines take, and the form for each one carr
 |---|---|---|
 | `pause` | | `print.pause`: holds the running print |
 | `resume` | | `print.resume`: carries on with a paused print |
-| `cancel` | `jobId` | `print.stop`, only for the print it names: the print ends `FAILED` and the unit asks for a printer again |
+| `cancel` | `jobId` | `print.stop`, only for the print it names: the print ends `FAILED` and the unit goes to the reviewer |
 | `print-speed` | `level`: `silent`, `standard`, `sport` or `ludicrous` | `print.print_speed` with `param` 1 to 4 |
 | `chamber-light` | `mode`: `on` or `off` | `system.ledctrl` for `chamber_light` |
 | `snapshot` | | `pushing.pushall`: a full report |

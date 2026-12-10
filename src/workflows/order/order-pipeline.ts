@@ -80,7 +80,7 @@ function postPackaging(key: string, input: OrderPipelineInput, state: OrderState
   });
 }
 
-/** Ask a person where a stopped unit goes next. */
+/** Ask a person where a stopped unit goes next; a packer's suggestion starts the form. */
 function postReview(key: string, input: OrderPipelineInput, state: OrderState) {
   return conditional<NeedResolution>(key, {
     role: ROLE.REVIEWER,
@@ -89,6 +89,7 @@ function postReview(key: string, input: OrderPipelineInput, state: OrderState) {
     description: `${input.unitId} needs a reviewer: ${state.reason}`,
     priority: REPRINT_PRIORITY,
     metadata: { ...unitFacets(input), attempt: state.attempt, stoppedAt: state.stoppedAt, reason: state.reason, carrierId: state.carrierId },
+    ...(state.suggested ? { envelope: { formDefaults: { next: state.suggested } } } : {}),
     signalKey: key,
     withResolution: true,
     timeout: WAIT_TIMEOUT.OPERATOR,

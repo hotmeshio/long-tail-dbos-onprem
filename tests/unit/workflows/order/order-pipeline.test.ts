@@ -88,21 +88,27 @@ describe('orderPipeline', () => {
     });
   });
 
-  it('asks for a printer on its line after a failed print, then prints on the one reserved', async () => {
+  it('asks a reviewer after a failed print, then prints again on the printer reserved', async () => {
     scriptWaits(waits, {
       [`${U}-1-printing`]: { outcome: OUTCOME.FAILED, code: 'spaghetti' },
-      [`${U}-2-prioritizing`]: { lineId: LINE, printers: ['PRN-002'] },
-      ...happyPath(3, 'PRN-002'),
-      [`${U}-7-packaging`]: BAGGED,
+      [`${U}-2-reviewer`]: { next: 'printing' },
+      [`${U}-3-prioritizing`]: { lineId: LINE, printers: ['PRN-002'] },
+      ...happyPath(4, 'PRN-002'),
+      [`${U}-8-packaging`]: BAGGED,
     });
     expect((await orderPipeline(input)).bagged).toBe(true);
-    expect(waitConfig(waits, `${U}-2-prioritizing`)).toMatchObject({
+    expect(waitConfig(waits, `${U}-2-reviewer`)).toMatchObject({
+      role: ROLE.REVIEWER,
+      description: `${U} needs a reviewer: spaghetti`,
+      metadata: { ...FACETS, stoppedAt: 'printing' },
+    });
+    expect(waitConfig(waits, `${U}-3-prioritizing`)).toMatchObject({
       role: ROLE.PRIORITIZING,
       subtype: ESCALATION_SUBTYPE.UNIT,
       priority: 2,
       metadata: { ownerId: U, salesOrderId: SALES_ORDER_ID, printers: 1, ...PROFILE, lineId: LINE, reprint: true },
     });
-    expect(waitConfig(waits, `${U}-3-printing`).metadata).toMatchObject({ serialNumber: 'PRN-002', attempt: 2, priority: 2 });
+    expect(waitConfig(waits, `${U}-4-printing`).metadata).toMatchObject({ serialNumber: 'PRN-002', attempt: 2, priority: 2 });
   });
 
   it('asks again as the same attempt when its reservation lapsed', async () => {
@@ -117,30 +123,50 @@ describe('orderPipeline', () => {
     expect(waitConfig(waits, `${U}-3-printing`).metadata).toMatchObject({ serialNumber: 'PRN-003', attempt: 1 });
   });
 
-  it('goes back to the station final inspection names when it rejects the unit', async () => {
+  it("asks a reviewer when final inspection rejects the unit, with the packer's step as the form's start", async () => {
     scriptWaits(waits, {
       ...happyPath(1),
       [`${U}-5-packaging`]: { $trigger: 'resolve', $accumulated: [], outcome: OUTCOME.REJECTED, reason: 'fit', returnTo: 'edging' },
-      [`${U}-6-edging`]: DONE,
-      [`${U}-7-mounting`]: DONE,
-      [`${U}-8-inspecting`]: DONE,
-      [`${U}-9-packaging`]: BAGGED,
+      [`${U}-6-reviewer`]: { next: 'edging' },
+      [`${U}-7-edging`]: DONE,
+      [`${U}-8-mounting`]: DONE,
+      [`${U}-9-inspecting`]: DONE,
+      [`${U}-10-packaging`]: BAGGED,
     });
     expect((await orderPipeline(input)).bagged).toBe(true);
-    expect(waitKeys(waits).slice(4)).toEqual([`${U}-5-packaging`, `${U}-6-edging`, `${U}-7-mounting`, `${U}-8-inspecting`, `${U}-9-packaging`]);
+    expect(waitConfig(waits, `${U}-6-reviewer`)).toMatchObject({
+      description: `${U} needs a reviewer: fit`,
+      metadata: { ...FACETS, stoppedAt: 'packaging', carrierId: 'PLT-7' },
+      envelope: { formDefaults: { next: 'edging' } },
+    });
+    expect(waitKeys(waits).slice(6)).toEqual([`${U}-7-edging`, `${U}-8-mounting`, `${U}-9-inspecting`, `${U}-10-packaging`]);
   });
 
-  it('prints again, through prioritizing, when final inspection sends it back to printing', async () => {
+  it('prints again, through prioritizing, when the reviewer sends a rejected unit to printing', async () => {
     scriptWaits(waits, {
       ...happyPath(1),
       [`${U}-5-packaging`]: { $trigger: 'resolve', $accumulated: [], outcome: OUTCOME.REJECTED, reason: 'cosmetic', returnTo: 'printing' },
-      [`${U}-6-prioritizing`]: { lineId: LINE, printers: ['PRN-002'] },
-      ...happyPath(7, 'PRN-002'),
-      [`${U}-11-packaging`]: BAGGED,
+      [`${U}-6-reviewer`]: { next: 'printing' },
+      [`${U}-7-prioritizing`]: { lineId: LINE, printers: ['PRN-002'] },
+      ...happyPath(8, 'PRN-002'),
+      [`${U}-12-packaging`]: BAGGED,
     });
     expect((await orderPipeline(input)).bagged).toBe(true);
-    expect(waitConfig(waits, `${U}-6-prioritizing`).metadata).toMatchObject({ reprint: true, lineId: LINE });
-    expect(waitConfig(waits, `${U}-7-printing`).metadata).toMatchObject({ serialNumber: 'PRN-002', attempt: 2 });
+    expect(waitConfig(waits, `${U}-7-prioritizing`).metadata).toMatchObject({ reprint: true, lineId: LINE });
+    expect(waitConfig(waits, `${U}-8-printing`).metadata).toMatchObject({ serialNumber: 'PRN-002', attempt: 2 });
+  });
+
+  it('posts the review again when it ends with no choice', async () => {
+    scriptWaits(waits, {
+      [`${U}-1-printing`]: { outcome: OUTCOME.FAILED, code: 'spaghetti' },
+      [`${U}-2-reviewer`]: false,
+      [`${U}-3-reviewer`]: { next: 'printing' },
+      [`${U}-4-prioritizing`]: { lineId: LINE, printers: ['PRN-001'] },
+      ...happyPath(5),
+      [`${U}-9-packaging`]: BAGGED,
+    });
+    expect((await orderPipeline(input)).bagged).toBe(true);
+    expect(waitConfig(waits, `${U}-3-reviewer`)).toMatchObject({ description: `${U} needs a reviewer: spaghetti`, metadata: { stoppedAt: 'printing' } });
   });
 
   it('asks a reviewer when packaging is answered without a bag scan or a rejection', async () => {
@@ -156,5 +182,6 @@ describe('orderPipeline', () => {
       description: `${U} needs a reviewer: packaging was answered without a bag scan`,
       metadata: { ...FACETS, stoppedAt: 'packaging' },
     });
+    expect(waitConfig(waits, `${U}-6-reviewer`).envelope).toBeUndefined();
   });
 });

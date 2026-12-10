@@ -95,13 +95,13 @@ A sales order on this site is a DBOS workflow, [`salesOrderPipeline`](src/workfl
 | Situation | What the site does |
 |---|---|
 | No line has enough idle printers | The request waits in `prioritizing`; smaller requests behind it are served meanwhile |
-| A print fails | The unit asks `prioritizing` for one printer on its line, as a reprint served ahead of first prints; after three prints a person reviews it |
+| A print fails | The unit goes to the `reviewer`; print again asks `prioritizing` for one printer on its line, as a reprint served ahead of first prints |
 | A reserved printer does not come free within five minutes | The printing broker ends the unit's need as `unreserved`, and the unit asks `prioritizing` again |
-| Final inspection rejects a unit | The unit goes back to the step the packer names: a reprint through `prioritizing`, or a station |
+| Final inspection rejects a unit | The unit goes to the `reviewer`, whose form starts at the step the packer suggests |
 | A station fails the plate | The unit goes to the `reviewer`, who chooses the next step: print again, a station, or final inspection |
 | The reviewer cancels a unit's need | The unit's workflow wakes and posts the unit for the `reviewer`; the reviewer sets the plate on the conveyor upstream of the station they choose, and the unit parks that station's need |
 | The reviewer cancels a printer's `harvesting` need | The unit on the plate goes to the `reviewer` and the printer to `print-servicing` with `code: harvest-cancelled` |
-| A station faults while holding a plate | Its twin ends the need as lost and the unit prints again |
+| A station faults while holding a plate | Its twin ends the need as lost and the unit goes to the `reviewer` |
 | A printer raises an alarm or runs out of filament | Its twin moves to `print-servicing` with the alarm code; a person signs the machine back |
 | The gantry cannot move | Its twin moves to `gantry-servicing`; a person works the `harvesting` and `plating` needs meanwhile |
 | The gantry finds no part on the bed | The action fails with `code: no-part-on-bed`; the printer's `harvesting` need is posted again and the gantry's twin moves to `gantry-servicing` with that code |
@@ -279,7 +279,7 @@ Every unit ends in `packaging`. Scan it into its bag on the **Scan** page as in 
 1. Seed the story, or on the cloud dashboard (http://localhost:3600) invoke `salesOrderRequest` with `salesOrderId: S-1001` and two items, and approve them until the sales order reaches `manufacturing`.
 2. On http://localhost:3700, `prioritizing` shows `S-1001 needs 3 printers (P1S, PLA)` until the prioritizing broker reserves them. **Brokers** shows its pass. **Machines** shows each printer `printing`, then `harvesting` while the gantry is `working`, then `idling` again on a blank plate.
 3. Each unit's need moves through `edging`, `mounting` and `inspecting` as its plate rides the conveyor. Search `S-1001` in the header for every escalation of the sales order.
-4. On **Scan**, scan a unit (`12:0:A-1042-1`), then its bag (`14:0:S-1001`). The unit's row closes and the bag counts one unit. To reject a unit instead, open its `packaging` row and send it back to printing or a station.
+4. On **Scan**, scan a unit (`12:0:A-1042-1`), then its bag (`14:0:S-1001`). The unit's row closes and the bag counts one unit. To reject a unit instead, open its `packaging` row, give a reason and suggest a step; the unit goes to the reviewer.
 5. When the third unit is in the bag, the site reports to the cloud. The cloud's `manufacturing` escalation resolves and a `shipping` escalation opens there.
 
 ## Stand in for a station

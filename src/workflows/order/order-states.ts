@@ -1,4 +1,4 @@
-import { ORDER_STEP, OUTCOME, PRINT_ATTEMPTS, TRIGGER, type OrderStep, type Outcome } from '../../modules/constants';
+import { ORDER_STEP, OUTCOME, TRIGGER, type OrderStep, type Outcome } from '../../modules/constants';
 
 /** Where a unit stands on the floor. `attempt` counts its prints; `serialNumber` is the printer reserved for its next print. */
 export interface OrderState {
@@ -10,6 +10,8 @@ export interface OrderState {
   reprint?: boolean;
   stoppedAt?: OrderStep;
   reason?: string;
+  /** Where the packer would send a rejected unit; the reviewer's form starts there. */
+  suggested?: OrderStep;
 }
 
 /** What a broker, a machine or a person resolves a unit's wait with. */
@@ -40,7 +42,7 @@ const AFTER: Partial<Record<OrderStep, OrderStep>> = {
   [ORDER_STEP.INSPECTING]: ORDER_STEP.PACKAGING,
 };
 
-/** Where a rejected unit or a reviewer may send a unit back to. */
+/** Where a packer may suggest a rejected unit goes back to. */
 export const RETURN_STEPS: readonly OrderStep[] = [ORDER_STEP.PRINTING, ORDER_STEP.EDGING, ORDER_STEP.MOUNTING, ORDER_STEP.INSPECTING];
 
 /** A unit starts at printing on the printer its sales order reserved. */
@@ -61,28 +63,28 @@ function review(state: OrderState, reason: string): OrderState {
   return { ...state, step: ORDER_STEP.REVIEWER, stoppedAt: state.step, reason };
 }
 
-/** Ask for one printer again: a reprint after a failed or rejected print, served first. */
-function reprint(state: OrderState, reason: string, counted = true): OrderState {
-  const attempt = counted ? state.attempt + 1 : state.attempt;
-  if (attempt > PRINT_ATTEMPTS) return review({ ...state, step: ORDER_STEP.PRINTING }, reason);
-  return { step: ORDER_STEP.PRIORITIZING, attempt, reprint: true, reason };
-}
-
-/** A unit leaves a reviewer for the step they chose. With no choice, it is made again. */
+/**
+ * A unit leaves a reviewer only for the step they chose. Print again asks for
+ * one printer, served ahead of first prints. A review that ends with no choice
+ * is posted again.
+ */
 function afterReview(state: OrderState, resolution: NeedResolution | null | false): OrderState {
   const next = resolution ? resolution.next : undefined;
-  if (!next || next === ORDER_STEP.PRINTING) return { step: ORDER_STEP.PRIORITIZING, attempt: 1, reprint: true, reason: state.reason };
-  return { ...state, step: next, ...(resolution && resolution.note ? { reason: resolution.note } : {}) };
+  if (!next) return state;
+  const reason = resolution && resolution.note ? resolution.note : state.reason;
+  if (next === ORDER_STEP.PRINTING) return { step: ORDER_STEP.PRIORITIZING, attempt: state.attempt + 1, reprint: true, reason };
+  const moved: OrderState = { ...state, step: next, reason };
+  delete moved.suggested;
+  return moved;
 }
 
-/** Only the bag scan puts a unit in the bag; a form answer is a rejection or goes to a reviewer. */
+/** Only the bag scan puts a unit in the bag; a rejection goes to a reviewer, with the packer's step suggested. */
 function afterPackaging(state: OrderState, resolution: NeedResolution): OrderState {
   if (resolution.$trigger === TRIGGER.COUNT) return { ...state, step: ORDER_STEP.BAGGED };
   if (resolution.outcome !== OUTCOME.REJECTED) return review(state, 'packaging was answered without a bag scan');
   const reason = resolution.reason ?? resolution.note ?? 'rejected at final inspection';
-  const back = resolution.returnTo && RETURN_STEPS.includes(resolution.returnTo) ? resolution.returnTo : ORDER_STEP.PRINTING;
-  if (back === ORDER_STEP.PRINTING) return reprint(state, reason);
-  return { ...state, step: back, reason };
+  const suggested = resolution.returnTo && RETURN_STEPS.includes(resolution.returnTo) ? resolution.returnTo : ORDER_STEP.PRINTING;
+  return review({ ...state, suggested }, reason);
 }
 
 /**
@@ -107,9 +109,8 @@ export function nextOrderState(state: OrderState, resolution: NeedResolution | n
     }
     // The reservation lapsed before the print started: ask again, as the same attempt.
     if (resolution.outcome === OUTCOME.UNRESERVED) return { step: ORDER_STEP.PRIORITIZING, attempt: state.attempt, reprint: state.reprint, reason: code };
-    return reprint(state, code);
+    return review(state, code);
   }
-  if (resolution.outcome === OUTCOME.LOST) return reprint(state, code);
   const next = AFTER[state.step];
   if (resolution.outcome === OUTCOME.DONE && next) return { ...state, step: next };
   return review(state, code);
