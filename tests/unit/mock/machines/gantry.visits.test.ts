@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ACK_RESULT, EXECUTION_STATUS, MESSAGE, PROCESS_OUTCOME, REASON_CODE } from '../../../../src/fleets/spec';
+import { GANTRY_DEFECT } from '../../../../src/fleets/gantry/catalog';
 import { GANTRY_EVENT, GANTRY_FAIL, LOG_EVENTS } from '../../../../src/modules/constants';
 import { makeGantryHarness as rig } from '../../../helpers/gantry-harness';
 
@@ -11,34 +12,27 @@ describe('MockGantry trouble', () => {
     const { sendMove, settle, acks, events } = await rig();
     const first = sendMove({}, 'cmd-1');
     await settle();
-    const again = sendMove({}, 'cmd-1', true);
+    const again = sendMove({}, 'cmd-1', 2);
     await settle();
     expect(again.message_id).toBe(first.message_id);
-    expect(again.is_retry).toBe(true);
+    expect(again.retry).toBe(1);
     expect(acks()).toHaveLength(2);
-    expect(acks()[1]).toMatchObject({ result: ACK_RESULT.ACCEPTED, command_id: 'cmd-1' });
+    expect(acks()[1]).toMatchObject({ result: ACK_RESULT.ACCEPTED, process_job_id: first.process_job_id, responding_to_uuid: first.message_id });
     expect(events(MESSAGE.PROCESS_START)).toHaveLength(1);
   });
 
   it('rejects as many actions as it is set to refuse, then takes the next', async () => {
     const { sendMove, settle, acks, events, logged } = await rig({ refuses: 1 });
-    sendMove({}, 'cmd-1');
+    const first = sendMove({}, 'cmd-1');
     await settle();
-    sendMove({}, 'cmd-2');
+    const second = sendMove({}, 'cmd-2');
     await settle();
-    expect(acks().map((ack) => [ack.command_id, ack.result, ack.reason_code])).toEqual([
-      ['cmd-1', ACK_RESULT.REJECTED, REASON_CODE.INVALID_PAYLOAD], ['cmd-2', ACK_RESULT.ACCEPTED, null],
+    expect(acks().map((ack) => [ack.responding_to_uuid, ack.result, ack.reason_code])).toEqual([
+      [first.message_id, ACK_RESULT.REJECTED, REASON_CODE.INVALID_PAYLOAD], [second.message_id, ACK_RESULT.ACCEPTED, null],
     ]);
+    expect(acks()[0].detail).toEqual(expect.any(String));
     expect(events(MESSAGE.PROCESS_START)).toHaveLength(1);
     expect(logged.contexts(LOG_EVENTS.GANTRY_MOVE_FAILED)).toEqual([expect.objectContaining({ reason: REASON_CODE.INVALID_PAYLOAD })]);
-  });
-
-  it('rejects an action past its expiry', async () => {
-    const { sendMove, settle, acks, events } = await rig();
-    sendMove({ expiresAt: '2020-01-01T00:00:00.000Z' });
-    await settle();
-    expect(acks()[0]).toMatchObject({ result: ACK_RESULT.REJECTED, reason_code: REASON_CODE.COMMAND_EXPIRED });
-    expect(events(MESSAGE.PROCESS_START)).toEqual([]);
   });
 
   it('rejects a swap that names no plate to pick', async () => {
@@ -53,8 +47,9 @@ describe('MockGantry trouble', () => {
     sendMove();
     await settle();
     expect(events(MESSAGE.PROCESS_END)[0]).toMatchObject({
-      execution_status: EXECUTION_STATUS.FAILED, outcome: PROCESS_OUTCOME.FAIL, fail_reason_code: GANTRY_FAIL.NO_PART_ON_BED,
+      execution_status: EXECUTION_STATUS.FAILED, outcome: PROCESS_OUTCOME.FAIL, fail_reason_code: GANTRY_DEFECT.NO_PART_ON_BED, defect_catalog_version: 'gantry-1',
     });
+    expect(events(MESSAGE.MACHINE_STATE_CHANGE).at(-1)).toMatchObject({ state_current: 'IDLE', state_reason_code: GANTRY_FAIL.NO_PART_ON_BED });
     expect(events(MESSAGE.PROCESSING_EVENT_OCCURRED)).toEqual([]);
     expect(events(MESSAGE.PRODUCT_EXIT)).toEqual([]);
     expect(entered).toEqual([]);
@@ -68,7 +63,7 @@ describe('MockGantry trouble', () => {
     await settle();
     expect(events(MESSAGE.PROCESS_START)[0].carrier_id).toBe('PL-READ');
     expect(events(MESSAGE.PROCESSING_EVENT_OCCURRED).find((e) => e.event_code === GANTRY_EVENT.TRAY_PICKED)?.carrier_id).toBe('PL-READ');
-    expect(events(MESSAGE.PROCESS_END)[0].payload).toEqual({ placed_carrier_id: 'PL-NEW' });
+    expect(events(MESSAGE.PROCESS_END)[0].payload).toEqual({ target_machine_id: 'PRN-002', placed_carrier_id: 'PL-NEW' });
     expect(entered).toEqual(['PL-READ']);
   });
 

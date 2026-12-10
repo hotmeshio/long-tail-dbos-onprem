@@ -33,7 +33,7 @@ describe('MockStation', () => {
   it('scans a carrier that arrives and waits for its job', async () => {
     await open();
     const [scan] = rig.events(EDGE, PRODUCT_ENTRY_SCAN);
-    expect(scan).toMatchObject({ station_id: EDGE, publisher_id: EDGE, carrier_id: PLATE, scan_data: PLATE, scan_status: 'READ', is_retry: false });
+    expect(scan).toMatchObject({ station_id: EDGE, publisher_id: EDGE, carrier_id: PLATE, scan_data: PLATE, scan_status: 'READ', retry: 0 });
     expect(rig.names(EDGE)).toEqual([PRODUCT_ENTRY_SCAN]);
   });
 
@@ -46,7 +46,8 @@ describe('MockStation', () => {
     expect(ack).toMatchObject({ result: ACK_RESULT.ACCEPTED, reason_code: null, responding_to_uuid: job.message_id, process_job_id: 'pj-A-1042-3-edging' });
     expect(rig.events(EDGE, PROCESS_START)[0]).toMatchObject({ product_id: 'A-1042', recipe_id: 'REC-EDGE-STD', recipe_version: '1' });
     const [end] = rig.events(EDGE, PROCESS_END);
-    expect(end).toMatchObject({ outcome: PROCESS_OUTCOME.PASS, product_state: 'COMPLETE', fail_reason_code: 0, defect_catalog_version: '1' });
+    expect(end).toMatchObject({ outcome: PROCESS_OUTCOME.PASS, fail_reason_code: 0, defect_catalog_version: '1' });
+    expect(end).not.toHaveProperty('product_state');
     expect(end.payload.edge_diameter_mm).toMatchObject({ in_spec: true, unit: 'mm' });
     expect(rig.events(EDGE, PRODUCT_EXIT)[0]).toMatchObject({ departure_reason: DEPARTURE.NORMAL_TRANSFER, destination_station_id: MOUNT });
     expect(rig.events(MOUNT, PRODUCT_ENTRY_SCAN)).toEqual([expect.objectContaining({ carrier_id: PLATE })]);

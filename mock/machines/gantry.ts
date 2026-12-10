@@ -4,10 +4,13 @@ import { Machines, type FleetDef, type MachineDef, type MachineLink } from '@hot
 
 import {
   ACK_RESULT, COMMUNICATION, DEPARTURE, EXECUTION_STATUS, HEARTBEAT_SECONDS, MACHINE_STATE, MESSAGE, PLC_CONNECTION, PROCESS_OUTCOME,
-  PRODUCT_STATE, REASON_CODE, SPEC_CHANNEL, STATUS_REASON, specTopic, stationMessage, type StationScope,
+  REASON_CODE, SAFETY_STATE, SPEC_CHANNEL, STATE_MODEL, STATUS_REASON, UNIT_MODE, specTopic, stationMessage, type StationScope,
 } from '../../src/fleets/spec';
+import { GANTRY_DEFECT, GANTRY_DEFECT_CATALOG, GANTRY_EVENT_CATALOG } from '../../src/fleets/gantry/catalog';
 import { log } from '../../src/lib/logger';
 import { GANTRY_EVENT, GANTRY_FAIL, GANTRY_MOVE, LOG_EVENTS } from '../../src/modules/constants';
+
+const STATE_REASON_CATALOG = 'gantry-1';
 import type { Floor } from '../floor';
 import { sleep } from './machine';
 
@@ -34,13 +37,14 @@ export interface GantrySettings {
 /** One action as the site sent it in `process_job_create`. */
 interface Action {
   messageId: string;
-  commandId: string;
   jobId: string;
   action: string;
   printer: string;
-  productId: string | null;
+  productId: string;
+  workOrderId: string;
   expected: string | null;
-  expiresAt: string | null;
+  recipeId: string | null;
+  recipeVersion: string | null;
 }
 
 const mintPlate = () => `${PLATE_PREFIX}${randomBytes(3).toString('hex').toUpperCase()}`;
@@ -138,20 +142,30 @@ export class MockGantry {
     if (!this.busy) await this.ready();
   }
 
-  /** Publish one event; resolves with its message id. */
-  private async event(name: string, fields: Record<string, unknown>, payload: Record<string, unknown> = {}, respondingTo: string | null = null): Promise<string> {
+  /** Publish one event; every event carries `carrier_id`, null when it concerns no plate. Resolves with its message id. */
+  private async event(name: string, fields: Record<string, unknown>, payload: Record<string, unknown> = {}, respondingTo: string | null = null, recipeId: string | null = null): Promise<string> {
     const messageId = randomUUID();
-    const message = stationMessage(name, this.scope, { messageId, at: new Date(), respondingTo }, fields, payload);
+    const message = stationMessage(name, { ...this.scope, recipeId }, { messageId, at: new Date(), respondingTo }, { carrier_id: null, ...fields }, payload);
     if (this.link.connected) await this.link.publish(this.topic(SPEC_CHANNEL.EVENTS), JSON.stringify(message), { qos: QOS.RELIABLE, retain: false });
     return messageId;
   }
 
   private ready(): Promise<string> {
-    return this.event(MESSAGE.READY_FOR_WORK, { position: this.at });
+    return this.event(MESSAGE.READY_FOR_WORK, {});
   }
 
-  private state(from: string, to: string): Promise<string> {
-    return this.event(MESSAGE.MACHINE_STATE_CHANGE, { previous_state: from, current_state: to });
+  private state(from: string, to: string, reason: string): Promise<string> {
+    return this.event(MESSAGE.MACHINE_STATE_CHANGE, {
+      state_model: STATE_MODEL,
+      unit_mode_previous: UNIT_MODE.PRODUCE,
+      unit_mode_current: UNIT_MODE.PRODUCE,
+      state_previous: from,
+      state_current: to,
+      safety_state: SAFETY_STATE.NORMAL,
+      state_reason_code: reason,
+      reason_catalog_version: STATE_REASON_CATALOG,
+      state_start_ts: new Date().toISOString(),
+    });
   }
 
   private command(payload: string): void {
@@ -167,13 +181,20 @@ export class MockGantry {
       void this.event(MESSAGE.PROCESS_JOB_CREATE_ACK, stored, {}, String(msg.message_id));
       return;
     }
+    const parameters = msg.recipe?.process_parameters ?? {};
+    const unit = Array.isArray(msg.units) ? msg.units[0] ?? {} : {};
     const action: Action = {
-      messageId: String(msg.message_id), commandId: String(msg.command_id ?? ''), jobId: String(msg.process_job_id ?? ''),
-      action: String(msg.action ?? ''), printer: String(msg.target_machine_id ?? ''), productId: msg.product_id ?? null,
-      expected: msg.expected_carrier_id ?? null, expiresAt: msg.expires_at ?? null,
+      messageId: String(msg.message_id), jobId: String(msg.process_job_id ?? ''),
+      action: String(parameters.action ?? ''), printer: String(parameters.target_machine_id ?? ''),
+      productId: String(unit.product_id ?? ''), workOrderId: String(unit.work_order_id ?? ''), expected: unit.carrier_id ?? null,
+      recipeId: msg.recipe?.recipe_id ?? null, recipeVersion: msg.recipe?.recipe_version ?? null,
     };
     const reason = this.refusal(action);
-    const ack = { command_id: action.commandId, process_job_id: action.jobId, result: reason ? ACK_RESULT.REJECTED : ACK_RESULT.ACCEPTED, reason_code: reason };
+    const ack = {
+      result: reason ? ACK_RESULT.REJECTED : ACK_RESULT.ACCEPTED, reason_code: reason,
+      detail: reason ? `${action.action || 'the action'} at ${action.printer || 'no printer'} turned down` : `${action.action} at ${action.printer} saved`,
+      process_job_id: action.jobId,
+    };
     this.acks.set(action.messageId, ack);
     void this.event(MESSAGE.PROCESS_JOB_CREATE_ACK, ack, {}, action.messageId);
     if (reason) {
@@ -190,7 +211,6 @@ export class MockGantry {
   private refusal(action: Action): string | null {
     const picks = action.action !== GANTRY_MOVE.LOAD;
     if (!Object.values(GANTRY_MOVE).includes(action.action as never) || !action.printer || !action.jobId || (picks && !action.expected)) return REASON_CODE.INVALID_PAYLOAD;
-    if (action.expiresAt && Date.parse(action.expiresAt) < Date.now()) return REASON_CODE.COMMAND_EXPIRED;
     if (this.refused < (this.settings.refuses ?? 0)) {
       this.refused += 1;
       return REASON_CODE.INVALID_PAYLOAD;
@@ -206,27 +226,32 @@ export class MockGantry {
   }
 
   private async run(action: Action): Promise<void> {
-    const { action: move, printer, jobId, productId } = action;
+    const { action: move, printer, jobId, productId, workOrderId, recipeId, recipeVersion } = action;
     const picks = move !== GANTRY_MOVE.LOAD;
     const places = move !== GANTRY_MOVE.UNLOAD;
     const unit = { process_job_id: jobId, product_id: productId };
     const steps = (picks ? 2 : 0) + (places ? 1 : 0);
     const step = this.settings.cycleMs / Math.max(1, steps);
+    const startTs = new Date();
+    const timing = () => {
+      const stop = new Date();
+      return { start_ts: startTs.toISOString(), stop_ts: stop.toISOString(), duration_sec: Number(((stop.getTime() - startTs.getTime()) / 1000).toFixed(1)) };
+    };
     log(LOG_EVENTS.GANTRY_MOVE_STARTED, { action: move, printer });
 
     // 1. Out to the printer; the plate is identified at pick
     const picked = picks ? this.read(action.expected!) : null;
-    await this.state(MACHINE_STATE.IDLE, MACHINE_STATE.EXECUTE);
-    await this.event(MESSAGE.PROCESS_START, { ...unit, carrier_id: picked });
+    await this.state(MACHINE_STATE.IDLE, MACHINE_STATE.EXECUTE, move);
+    await this.event(MESSAGE.PROCESS_START, { ...unit, carrier_id: picked, recipe_version: recipeVersion }, {}, null, recipeId);
     if (picks && this.emptied < (this.settings.emptyBeds ?? 0)) {
       this.emptied += 1;
       await sleep(step);
       this.at = printer;
       await this.event(MESSAGE.PROCESS_END, {
-        ...unit, carrier_id: null, execution_status: EXECUTION_STATUS.FAILED, outcome: PROCESS_OUTCOME.FAIL, product_state: PRODUCT_STATE.HOLD,
-        fail_reason_code: GANTRY_FAIL.NO_PART_ON_BED,
-      });
-      await this.state(MACHINE_STATE.EXECUTE, MACHINE_STATE.IDLE);
+        ...unit, carrier_id: null, recipe_version: recipeVersion, execution_status: EXECUTION_STATUS.FAILED, outcome: PROCESS_OUTCOME.FAIL,
+        fail_reason_code: GANTRY_DEFECT.NO_PART_ON_BED, defect_catalog_version: GANTRY_DEFECT_CATALOG, ...timing(), consumed_lots: [], artifacts: [],
+      }, { target_machine_id: printer }, null, recipeId);
+      await this.state(MACHINE_STATE.EXECUTE, MACHINE_STATE.IDLE, GANTRY_FAIL.NO_PART_ON_BED);
       log(LOG_EVENTS.GANTRY_MOVE_FAILED, { action: move, printer, reason: GANTRY_FAIL.NO_PART_ON_BED });
       return;
     }
@@ -240,15 +265,21 @@ export class MockGantry {
     for (const [index, [code, plate]] of events.entries()) {
       await sleep(step);
       this.at = printer;
-      await this.event(MESSAGE.PROCESSING_EVENT_OCCURRED, { ...unit, event_code: code, event_sequence: index + 1, carrier_id: plate, target_machine_id: printer });
+      await this.event(MESSAGE.PROCESSING_EVENT_OCCURRED, {
+        event_sequence: index + 1, ...unit, carrier_id: plate, work_order_id: workOrderId, recipe_version: recipeVersion,
+        event_code: code, event_catalog_version: GANTRY_EVENT_CATALOG, process_step: move,
+      }, { target_machine_id: printer }, null, recipeId);
     }
 
     // 3. The end with the plate seated, then the printed plate's exit
     await this.event(MESSAGE.PROCESS_END, {
-      ...unit, carrier_id: picked, execution_status: EXECUTION_STATUS.COMPLETED, outcome: PROCESS_OUTCOME.PASS, product_state: PRODUCT_STATE.COMPLETE,
-    }, { placed_carrier_id: placed });
-    if (picked) await this.event(MESSAGE.PRODUCT_EXIT, { ...unit, carrier_id: picked, departure_reason: DEPARTURE.NORMAL_TRANSFER });
-    await this.state(MACHINE_STATE.EXECUTE, MACHINE_STATE.IDLE);
+      ...unit, carrier_id: picked, recipe_version: recipeVersion, execution_status: EXECUTION_STATUS.COMPLETED, outcome: PROCESS_OUTCOME.PASS,
+      fail_reason_code: GANTRY_DEFECT.NONE, defect_catalog_version: GANTRY_DEFECT_CATALOG, ...timing(), consumed_lots: [], artifacts: [],
+    }, { target_machine_id: printer, placed_carrier_id: placed }, null, recipeId);
+    if (picked) {
+      await this.event(MESSAGE.PRODUCT_EXIT, { ...unit, carrier_id: picked, departure_reason: DEPARTURE.NORMAL_TRANSFER, destination_station_id: this.floor.firstStation() });
+    }
+    await this.state(MACHINE_STATE.EXECUTE, MACHINE_STATE.IDLE, move);
     log(LOG_EVENTS.GANTRY_MOVE_DONE, { action: move, printer, picked, placed });
     if (picked) this.floor.enter(picked);
   }

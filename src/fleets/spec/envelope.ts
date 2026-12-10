@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { SCHEMA_VERSION, SITE_PUBLISHER } from './protocol';
+import { MESSAGE, SCHEMA_VERSION, SITE_PUBLISHER } from './protocol';
 
 /** Where a message is from or to: the topic's site, line and machine, and the site's time zone. */
 export interface SpecScope {
@@ -23,7 +23,8 @@ export interface Stamp {
   messageId: string;
   /** When it happened; null only for a Last Will. */
   at: Date | null;
-  isRetry?: boolean;
+  /** How many times this message was sent before: 0 first, unchanged by MQTT redelivery. */
+  retry?: number;
   respondingTo?: string | null;
 }
 
@@ -59,7 +60,6 @@ function general(name: string, scope: SpecScope, stamp: Stamp, publisherId: stri
     message_name: name,
     schema_version: SCHEMA_VERSION,
     message_id: stamp.messageId,
-    is_retry: stamp.isRetry ?? false,
     ts: stamp.at ? stamp.at.toISOString() : null,
     local_ts: stamp.at ? localTs(stamp.at, scope.timezone) : null,
     local_timezone: scope.timezone,
@@ -73,9 +73,12 @@ function general(name: string, scope: SpecScope, stamp: Stamp, publisherId: stri
 
 const tail = (payload: Fields): Fields => ({ payload, metadata: {}, user_data: {} });
 
+/** Every message counts its resends, except a receipt, which is never sent again. */
+const retryOf = (name: string, stamp: Stamp): Fields => (name === MESSAGE.EVENT_RECEIPT ? {} : { retry: stamp.retry ?? 0 });
+
 /** A message from the site to a machine. */
 export function siteMessage(name: string, scope: SpecScope, stamp: Stamp, fields: Fields, payload: Fields = {}): Fields {
-  return { ...general(name, scope, stamp, SITE_PUBLISHER), ...fields, ...tail(payload) };
+  return { ...general(name, scope, stamp, SITE_PUBLISHER), ...retryOf(name, stamp), ...fields, ...tail(payload) };
 }
 
 /** A message from a machine to the site. */
@@ -86,6 +89,7 @@ export function stationMessage(name: string, scope: StationScope, stamp: Stamp, 
     operator_id: scope.operatorId ?? null,
     shift_id: scope.shiftId ?? null,
     recipe_id: scope.recipeId ?? null,
+    ...retryOf(name, stamp),
     ...fields,
     ...tail(payload),
   };

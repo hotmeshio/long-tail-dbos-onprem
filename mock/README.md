@@ -49,20 +49,20 @@ sequenceDiagram
 
 [`gantry.ts`](machines/gantry.ts) moves plates and speaks the line spec, like the stations, on `line/v1/{site}/gantry/{host-eqp,eqp-host}/{serial}/{commands,events,telemetry}`. It takes one action at a time.
 
-| It hears `process_job_create` with `action` | It does |
+| It hears `process_job_create` with `recipe.process_parameters.action` | It does |
 |---|---|
-| `SWAP` (with `target_machine_id` and `expected_carrier_id`) | Lifts the printed plate, seats a blank one, then sets the printed plate on the outfeed |
-| `LOAD` (with `target_machine_id`) | Seats a blank plate and names it |
-| `UNLOAD` (with `target_machine_id` and `expected_carrier_id`) | Lifts the plate onto the outfeed |
+| `SWAP` (`target_machine_id`, and the unit's `carrier_id`, the plate expected) | Lifts the printed plate, seats a blank one, then sets the printed plate on the outfeed |
+| `LOAD` (`target_machine_id`) | Seats a blank plate and names it |
+| `UNLOAD` (`target_machine_id`, and the unit's `carrier_id`) | Lifts the plate onto the outfeed |
 
-It says `ready_for_work` after BIRTH, after every action, and with its heartbeat while idle. Each action is acknowledged at once (`ACCEPTED`, or `REJECTED` with `INVALID_PAYLOAD` or `COMMAND_EXPIRED`), then reported: `process_start` with the plate read at pick, `processing_event_occurred` `TRAY_PICKED`, `EMPTY_TRAY_PLACED` and `TRAY_ON_OUTFEED` numbered from 1, `process_end` with `payload.placed_carrier_id`, and `product_exit`. A repeated job gets its stored acknowledgement again and runs once. The printed plate enters the conveyor at the first station.
+It says `ready_for_work` after BIRTH, after every action, and with its heartbeat while idle. Each action is acknowledged at once (`ACCEPTED`, or `REJECTED` with `INVALID_PAYLOAD`), then reported: `process_start` with the plate read at pick, `processing_event_occurred` `TRAY_PICKED`, `EMPTY_TRAY_PLACED` and `TRAY_ON_OUTFEED` numbered from 1, `process_end` with `payload.placed_carrier_id`, and `product_exit`. A repeated job gets its stored acknowledgement again and runs once. The printed plate enters the conveyor at the first station.
 
 ```mermaid
 sequenceDiagram
   participant S as Site (gantryTwin via gateway)
   participant G as Mock gantry
   G-->>S: connection_status BIRTH, ready_for_work
-  S->>G: process_job_create {action SWAP, target_machine_id, expected_carrier_id}
+  S->>G: process_job_create {recipe.process_parameters {action SWAP, target_machine_id}, units[0].carrier_id}
   G-->>S: process_job_create_ack ACCEPTED
   G-->>S: process_start {carrier_id read at pick}
   G-->>S: processing_event_occurred TRAY_PICKED, EMPTY_TRAY_PLACED, TRAY_ON_OUTFEED
@@ -82,7 +82,7 @@ sequenceDiagram
 | A carrier arriving on the conveyor | Publishes `product_entry_scan` with `carrier_id` and waits for the job |
 | `process_job_create` with `processing_mode: PROCESS` | Reads each file in `recipe.artifacts` from the share ([`share.ts`](machines/share.ts), with `smbclient`) and checks its `sha256`, acknowledges (`responding_to_uuid` the job's `message_id`), starts, works for `STATION_SECONDS`, reports the end with `PASS` and a measured value, and passes the carrier on. A file it cannot read or that does not match is acknowledged `REJECTED` with `RECIPE_UNAVAILABLE`, and the carrier leaves as `REJECTED_ENTRY`. Up to `STATION_CAPACITY` carriers are worked at once |
 | `process_job_create` with `processing_mode: BYPASS` | Acknowledges and lets the carrier go on untouched as `BYPASS_TRANSFER` |
-| A job sent again (`is_retry`, same `message_id`) | Takes it once |
+| A job sent again (`retry` above 0, same `message_id`) | Takes it once |
 | `event_receipt` | Nothing: the mock keeps no outbox |
 
 A carrier that fails or is refused leaves as `MANUAL_REMOVAL` or `REJECTED_ENTRY` and goes to the bench: `BENCH_SECONDS` later it is back on the conveyor upstream of the first station, as a reviewer sets it after a manual cleanup. A carrier lost to a station fault leaves the line.
@@ -94,17 +94,17 @@ sequenceDiagram
   Note over S: the order's need for this station is already parked
   Note over T: the carrier arrives after CONVEYOR_SECONDS
   T-->>S: product_entry_scan {carrier_id, scan_status: READ}
-  S->>T: event_receipt {message_ids: [scan]}
+  S->>T: event_receipt {responding_to_uuid: scan}
   Note over S: the scan claims the parked need
   S->>T: process_job_create {process_job_id, recipe, units}
   Note over T: reads each file over SMB, checks its sha256
   T-->>S: process_job_create_ack {result: ACCEPTED}
   T-->>S: process_start
-  S->>T: event_receipt {message_ids: [start]}
+  S->>T: event_receipt {responding_to_uuid: start}
   T-->>S: process_end {outcome: PASS}
-  S->>T: event_receipt {message_ids: [end]}
+  S->>T: event_receipt {responding_to_uuid: end}
   T-->>S: product_exit {departure_reason: NORMAL_TRANSFER}
-  S->>T: event_receipt {message_ids: [exit]}
+  S->>T: event_receipt {responding_to_uuid: exit}
   Note over S: the exit resolves the need; the order parks the next one
 ```
 

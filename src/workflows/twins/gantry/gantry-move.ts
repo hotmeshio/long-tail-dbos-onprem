@@ -85,10 +85,10 @@ export const MOVE_WATCH = {
   take: {
     started: { key: 'started', keep: ['carrierId'] },
     stage: { key: 'stage:{stage}', keep: ['stage', 'detail'] },
-    finished: { key: 'finished', keep: ['detail'] },
+    arrived: { key: 'arrived', keep: ['carrierId', 'detail'] },
     withdrawn: { key: 'withdrawn', keep: ['reason'] },
   },
-  until: { any: [{ on: 'finished' }, { on: 'withdrawn' }, { is: { alarm: 'raised' as const } }] },
+  until: { any: [{ on: 'arrived' }, { on: 'withdrawn' }, { is: { alarm: 'raised' as const } }] },
 };
 
 const itemsOf = (wake: WatchWake) =>
@@ -108,18 +108,18 @@ function pickedPlate(items: Array<Record<string, any>>, jobId: string): string |
 }
 
 /**
- * How the action ended. A finished swap seated the blank plate it names; the
+ * How the action ended. An arrived action (the gantry's `process_end` PASS) seated the blank plate it names; the
  * plate it read at pick is the printed one, whatever the site expected. A
  * withdrawn action carries the gantry's reason.
  */
 export function readMove(wake: WatchWake | null | false, move: GantryMove, jobId: string): MoveOutcome {
   if (!wake) return { ok: false, code: GANTRY_FAIL.MOVE_FAILED, picked: null, placed: null };
   const items = itemsOf(wake);
-  const finished = items.find((item) => item.kind === 'finished');
+  const arrived = items.find((item) => item.kind === 'arrived');
   const withdrawn = items.find((item) => item.kind === 'withdrawn');
   const picked = pickedPlate(items, jobId);
-  const placed = (finished?.detail?.placedCarrierId as string | undefined) ?? null;
-  if (!finished) return { ok: false, code: (withdrawn?.reason as string | undefined) || GANTRY_FAIL.MOVE_FAILED, picked, placed: null };
+  const placed = (arrived?.detail?.placedCarrierId as string | undefined) ?? null;
+  if (!arrived) return { ok: false, code: (withdrawn?.reason as string | undefined) || GANTRY_FAIL.MOVE_FAILED, picked, placed: null };
   const seated = move === GANTRY_MOVE.UNLOAD || Boolean(placed);
   return { ok: seated, code: seated ? null : GANTRY_FAIL.MOVE_FAILED, picked, placed };
 }

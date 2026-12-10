@@ -18,15 +18,20 @@ describe('encodeCommand', () => {
     expect(keysOf(message)).toEqual(specKeysOf(MESSAGE.PROCESS_JOB_CREATE));
     expect(message).toMatchObject({
       message_name: MESSAGE.PROCESS_JOB_CREATE, command_id: 'row-1:answer', machine_id: EDGE_UUID, publisher_id: 'automation_manager',
-      responding_to_uuid: null, is_retry: false, ts: '2026-12-07T15:00:00.000Z', process_job_id: job.process_job_id, units: job.units,
+      responding_to_uuid: null, retry: 0, ts: '2026-12-07T15:00:00.000Z', process_job_id: job.process_job_id, units: job.units,
     });
   });
 
-  it('keeps the message id when the job is sent again, and says it is a retry', () => {
-    const send = (retry: boolean) => JSON.parse(encodeCommand('line/v1', 'UTC', ident, { cmdId: 'row-1:answer', op: MESSAGE.PROCESS_JOB_CREATE, args: { ...job }, retry })[0].payload);
-    const [first, again] = [send(false), send(true)];
-    expect(again.message_id).toBe(first.message_id);
-    expect([first.is_retry, again.is_retry]).toEqual([false, true]);
+  it('keeps the message id when the job is sent again, and counts the resend in retry', () => {
+    const send = (attempt: number) => JSON.parse(encodeCommand('line/v1', 'UTC', ident, { cmdId: 'row-1:answer', op: MESSAGE.PROCESS_JOB_CREATE, args: { ...job }, attempt })[0].payload);
+    const [first, second, third] = [send(1), send(2), send(3)];
+    expect(new Set([first.message_id, second.message_id, third.message_id]).size).toBe(1);
+    expect([first.retry, second.retry, third.retry]).toEqual([0, 1, 2]);
+  });
+
+  it('counts a resend flagged only as a retry once', () => {
+    const message = JSON.parse(encodeCommand('line/v1', 'UTC', ident, { cmdId: 'row-1:answer', op: MESSAGE.PROCESS_JOB_CREATE, args: { ...job }, retry: true })[0].payload);
+    expect(message.retry).toBe(1);
   });
 
   it('writes nothing for any other command', () => {
@@ -35,15 +40,29 @@ describe('encodeCommand', () => {
 });
 
 describe('encodeReceipts', () => {
-  it('confirms each event with its own event_receipt, one id each', () => {
+  it('confirms each event with its own event_receipt, answering that event', () => {
     const now = new Date('2026-12-07T15:00:01.000Z');
     const wires = encodeReceipts('line/v1', 'America/Chicago', ident, ['e-1', 'e-2'], now);
     const messages = wires.map((wire) => JSON.parse(wire.payload));
     expect(wires.map((wire) => wire.topic)).toEqual([COMMANDS_TOPIC, COMMANDS_TOPIC]);
-    expect(messages.map((message) => message.message_ids)).toEqual([['e-1'], ['e-2']]);
+    expect(messages.map((message) => message.responding_to_uuid)).toEqual(['e-1', 'e-2']);
     for (const message of messages) {
       expect(keysOf(message)).toEqual(specKeysOf(MESSAGE.EVENT_RECEIPT));
-      expect(message).toMatchObject({ committed_at: now.toISOString(), is_retry: false, responding_to_uuid: null });
+      expect(message).toMatchObject({ committed_at: now.toISOString(), retry_attempt_no: 0 });
+      expect(message).not.toHaveProperty('retry');
+      expect(message).not.toHaveProperty('message_ids');
     }
+  });
+
+  it('copies the attempt each event arrived as into retry_attempt_no', () => {
+    const attempts: Record<string, number> = { 'e-1': 0, 'e-2': 2 };
+    const wires = encodeReceipts('line/v1', 'UTC', ident, ['e-1', 'e-2'], new Date(), (id) => attempts[id]);
+    expect(wires.map((wire) => JSON.parse(wire.payload).retry_attempt_no)).toEqual([0, 2]);
+  });
+
+  it('keeps a receipt\'s message id the same however often it is written', () => {
+    const [a] = encodeReceipts('line/v1', 'UTC', ident, ['e-1'], new Date('2026-12-07T15:00:01.000Z'));
+    const [b] = encodeReceipts('line/v1', 'UTC', ident, ['e-1'], new Date('2026-12-07T15:00:09.000Z'));
+    expect(JSON.parse(a.payload).message_id).toBe(JSON.parse(b.payload).message_id);
   });
 });

@@ -1,6 +1,7 @@
 import { Machines, type MachineIdent } from '@hotmeshio/long-tail';
 
 import { ACK_RESULT, EXECUTION_STATUS, MESSAGE, PROCESS_OUTCOME, stableMessageId, type EventReader, type LineWriter, type SpecMessage } from '../spec';
+import { defectReason } from './catalog';
 import type { SentMoves } from './encode';
 
 const { CHANNEL, JOB_EVENT, JOB_RESULT, REPLY_STATUS } = Machines;
@@ -11,10 +12,11 @@ const { CHANNEL, JOB_EVENT, JOB_RESULT, REPLY_STATUS } = Machines;
  *
  *   gantry message                             line event                   on the action's handoff
  *   process_job_create_ack ACCEPTED        →   reply accepted               claimed; the ready it spent ends
+ *     (the ack answers the job's message id in responding_to_uuid, which names the command)
  *   process_job_create_ack REJECTED        →   reply refused, job withdrawn dispatch refused
  *   process_start (plate read at pick)     →   job started, carrierId       item started
  *   processing_event_occurred              →   job progress, stage          item stage:<event code>
- *   process_end COMPLETED PASS             →   job arrived, job finished    resolved: received
+ *   process_end COMPLETED PASS             →   job arrived, the seated plate resolved: received
  *   process_end otherwise                  →   job withdrawn, reason        resolved: withdrawn
  *   product_exit                           →   job released                 the printed plate is on the outfeed
  *   ready_for_work                         →   ready                        the next action may be sent
@@ -38,9 +40,9 @@ export function gantryEvents(sent: SentMoves): EventReader {
         return [job(JOB_EVENT.PROGRESS, { stage: String(msg.event_code), detail: { sequence: msg.event_sequence ?? null, carrierId: msg.carrier_id ?? null } })];
       case MESSAGE.PROCESS_END: {
         const passed = msg.execution_status === EXECUTION_STATUS.COMPLETED && msg.outcome === PROCESS_OUTCOME.PASS;
-        if (!passed) return [job(JOB_EVENT.WITHDRAWN, { reason: String(msg.fail_reason_code ?? msg.execution_status ?? 'failed') })];
+        if (!passed) return [job(JOB_EVENT.WITHDRAWN, { reason: msg.fail_reason_code ? defectReason(msg.fail_reason_code) : String(msg.execution_status ?? 'failed') })];
         const placed = msg.payload?.placed_carrier_id ?? null;
-        return [job(JOB_EVENT.ARRIVED, {}), job(JOB_EVENT.FINISHED, { result: JOB_RESULT.OK, detail: { placedCarrierId: placed } }, 'finished')];
+        return [job(JOB_EVENT.ARRIVED, { result: JOB_RESULT.OK, detail: { placedCarrierId: placed } })];
       }
       case MESSAGE.PRODUCT_EXIT:
         return [job(JOB_EVENT.RELEASED, {})];

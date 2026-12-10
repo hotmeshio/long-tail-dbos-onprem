@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Floor } from '../../../mock/floor';
 import { MockGantry } from '../../../mock/machines/gantry';
 import { SentMoves, encodeMove } from '../../../src/fleets/gantry/encode';
-import { FLEET, GANTRY_MOVE } from '../../../src/modules/constants';
+import { FLEET, GANTRY_MOVE, PROCESS } from '../../../src/modules/constants';
 import { spyOnLog } from '../../helpers/log-spy';
 import { TOPIC_ROOT, makePrinterHarness, projectFile } from '../../helpers/printer-harness';
 import { encodeReceipts } from '../../../src/fleets/spec/encode';
@@ -86,9 +86,11 @@ describe('the machine streams in docs/machine-streams', () => {
     const broker = new Machines.MemoryBroker();
     const fleet = floorFleet(FLEET.GANTRY);
     const plates = ['PL-004822', 'PL-004823'];
+    const floor = new Floor();
+    floor.join(PROCESS.EDGING, () => undefined, 'edge-01');
     const gantry = new MockGantry(fleet.machines[0], fleet, new Machines.MemoryMachineLink(broker), {
       topicRoot: STATION_TOPIC_ROOT, timezone: TIMEZONE, cycleMs: 3, heartbeats: false, mintPlate: () => plates.shift() ?? 'PL-000000',
-    }, new Floor());
+    }, floor);
     const stream = recordStream(broker, STATION_TOPIC_ROOT, fleet.siteId, fleet.fleetId);
     const ident = Machines.identOf(fleet, fleet.machines[0].machineId);
     broker.connect('site');
@@ -104,7 +106,10 @@ describe('the machine streams in docs/machine-streams', () => {
       { cmdId: 'cmd-load', jobId: 'job-load', move: GANTRY_MOVE.LOAD, printer: 'PRN-002', unit: { unitId: 'job-load', carrierId: null } },
     ];
     for (const action of actions) {
-      const args = { jobId: action.jobId, units: [action.unit], parameters: { action: action.move, targetMachineId: action.printer, plateType: 'textured-pei' } };
+      const args = {
+        jobId: action.jobId, orderRef: action.unit.unitId, recipe: { id: 'move-plate', version: '1' }, units: [action.unit],
+        parameters: { action: action.move, targetMachineId: action.printer, plateType: 'textured-pei' },
+      };
       for (const wire of encodeMove(STATION_TOPIC_ROOT, TIMEZONE, ident, { cmdId: action.cmdId, op: Machines.OP.DISPATCH, args }, sent)) broker.publish(wire.topic, wire.payload);
       await new Promise((done) => setTimeout(done, 20));
       await gantry.idle();

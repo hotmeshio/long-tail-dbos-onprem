@@ -4,7 +4,7 @@ import { Machines, type FleetDef, type MachineDef, type MachineLink } from '@hot
 
 import {
   ACK_RESULT, COMMUNICATION, DEPARTURE, EXECUTION_STATUS, HEARTBEAT_SECONDS, MESSAGE, PLC_CONNECTION, PROCESSING_MODE,
-  PROCESS_OUTCOME, PRODUCT_STATE, REASON_CODE, SCAN_STATUS, SEVERITY, SPEC_CHANNEL, STATUS_REASON, specTopic, stationMessage,
+  PROCESS_OUTCOME, REASON_CODE, SCAN_STATUS, SEVERITY, SPEC_CHANNEL, STATUS_REASON, specTopic, stationMessage,
   type StationScope,
 } from '../../src/fleets/spec';
 import type { JobBody } from '../../src/fleets/station/job';
@@ -261,7 +261,6 @@ export class MockStation {
     await this.event(MESSAGE.PROCESS_END, carrierId, {
       execution_status: EXECUTION_STATUS.COMPLETED,
       outcome: failed ? PROCESS_OUTCOME.FAIL : PROCESS_OUTCOME.PASS,
-      product_state: failed ? PRODUCT_STATE.HOLD : PRODUCT_STATE.COMPLETE,
       consumed_lots: typeof lot === 'string' ? [{ material_id: 'LENS-BLANK', lot_number: lot, quantity: 2, unit_of_measure: 'lenses' }] : [],
       artifacts: [],
       ...product,

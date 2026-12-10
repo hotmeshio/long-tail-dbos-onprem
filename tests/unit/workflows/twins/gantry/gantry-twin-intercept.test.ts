@@ -76,16 +76,16 @@ describe('a person steps in on the gantry', () => {
 });
 
 describe('the gantry works one action', () => {
-  const finished = (picked: string, placed: string) => ({
-    matched: 'on:finished',
+  const arrived = (picked: string, placed: string) => ({
+    matched: 'on:arrived',
     $accumulated: [
       { itemKey: 'started', payload: { kind: 'started', carrierId: picked } },
-      { itemKey: 'finished', payload: { kind: 'finished', detail: { placedCarrierId: placed } } },
+      { itemKey: 'arrived', payload: { kind: 'arrived', carrierId: picked, detail: { placedCarrierId: placed } } },
     ],
   });
 
-  it('a finished swap resolves the printer need with the plate seated and the plate it took away, then waits again', async () => {
-    scriptWaits(waits, { [`${ID}-1-waiting`]: SWAP_STOP, [`${ID}-2-working-watch`]: finished('PL-1', 'PL-NEW'), [`${ID}-3-waiting`]: null });
+  it('an arrived swap resolves the printer need with the plate seated and the plate it took away, then waits again', async () => {
+    scriptWaits(waits, { [`${ID}-1-waiting`]: SWAP_STOP, [`${ID}-2-working-watch`]: arrived('PL-1', 'PL-NEW'), [`${ID}-3-waiting`]: null });
     await gantryTwin(input);
     expect(needs.resolveNeedAs).toHaveBeenCalledWith('line-controller-site-1-gantry', 'n-1', { outcome: 'done', carrierId: 'PL-NEW', pickedCarrierId: 'PL-1', gantry: 'gantry-01' });
   });

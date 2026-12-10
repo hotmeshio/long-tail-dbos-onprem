@@ -11,7 +11,7 @@ const HARVEST: GantryStopJob = { needId: 'n-1', serialNumber: 'PRN-001', machine
 const PLATE: GantryStopJob = { ...HARVEST, kind: STOP_KIND.PLATE, move: GANTRY_MOVE.LOAD, carrierId: null, unitId: null };
 
 const item = (kind: string, fields: Record<string, unknown>) => ({ itemKey: kind, payload: { kind, ...fields } });
-const finished = (placed: string | null) => item('finished', { detail: { placedCarrierId: placed } });
+const arrived = (placed: string | null) => item('arrived', { detail: { placedCarrierId: placed } });
 
 describe('moveOf', () => {
   it('swaps on a harvest, loads a bare bed, and unloads when the harvest asks', () => {
@@ -48,35 +48,35 @@ describe('moveHandoff', () => {
 });
 
 describe('readMove', () => {
-  it('reads a finished swap: the plate seated, and the plate read at pick from the started item', () => {
-    const wake = { matched: 'on:finished', $accumulated: [item('started', { carrierId: 'PL-READ' }), finished('PL-NEW')] };
+  it('reads an arrived swap: the plate seated, and the plate read at pick from the started item', () => {
+    const wake = { matched: 'on:arrived', $accumulated: [item('started', { carrierId: 'PL-READ' }), arrived('PL-NEW')] };
     expect(readMove(wake, GANTRY_MOVE.SWAP, KEY)).toEqual({ ok: true, code: null, picked: 'PL-READ', placed: 'PL-NEW' });
   });
 
   it("reads the picked plate from the watch's seed when the start came before the watch opened", () => {
     const seed = item('seed', { lastJob: { jobId: KEY, event: 'started', carrierId: 'PL-SEED' } });
-    expect(readMove({ $accumulated: [seed, finished('PL-NEW')] }, GANTRY_MOVE.SWAP, KEY).picked).toBe('PL-SEED');
+    expect(readMove({ $accumulated: [seed, arrived('PL-NEW')] }, GANTRY_MOVE.SWAP, KEY).picked).toBe('PL-SEED');
   });
 
   it("leaves a seed of another job, or of another event, alone", () => {
     const otherJob = item('seed', { lastJob: { jobId: 'job-old', event: 'started', carrierId: 'PL-OLD' } });
     const otherEvent = item('seed', { lastJob: { jobId: KEY, event: 'finished', carrierId: 'PL-OLD' } });
-    expect(readMove({ $accumulated: [otherJob, finished('PL-NEW')] }, GANTRY_MOVE.SWAP, KEY).picked).toBeNull();
-    expect(readMove({ $accumulated: [otherEvent, finished('PL-NEW')] }, GANTRY_MOVE.SWAP, KEY).picked).toBeNull();
+    expect(readMove({ $accumulated: [otherJob, arrived('PL-NEW')] }, GANTRY_MOVE.SWAP, KEY).picked).toBeNull();
+    expect(readMove({ $accumulated: [otherEvent, arrived('PL-NEW')] }, GANTRY_MOVE.SWAP, KEY).picked).toBeNull();
   });
 
   it('falls back to the TRAY_PICKED stage for the picked plate', () => {
     const stage = item('stage', { stage: GANTRY_EVENT.TRAY_PICKED, detail: { carrierId: 'PL-TRAY' } });
-    expect(readMove({ $accumulated: [stage, finished('PL-NEW')] }, GANTRY_MOVE.SWAP, KEY).picked).toBe('PL-TRAY');
+    expect(readMove({ $accumulated: [stage, arrived('PL-NEW')] }, GANTRY_MOVE.SWAP, KEY).picked).toBe('PL-TRAY');
   });
 
-  it('fails a finished swap or load that names no seated plate', () => {
-    expect(readMove({ $accumulated: [finished(null)] }, GANTRY_MOVE.SWAP, KEY)).toMatchObject({ ok: false, code: GANTRY_FAIL.MOVE_FAILED, placed: null });
-    expect(readMove({ $accumulated: [finished(null)] }, GANTRY_MOVE.LOAD, KEY).ok).toBe(false);
+  it('fails an arrived swap or load that names no seated plate', () => {
+    expect(readMove({ $accumulated: [arrived(null)] }, GANTRY_MOVE.SWAP, KEY)).toMatchObject({ ok: false, code: GANTRY_FAIL.MOVE_FAILED, placed: null });
+    expect(readMove({ $accumulated: [arrived(null)] }, GANTRY_MOVE.LOAD, KEY).ok).toBe(false);
   });
 
-  it('passes a finished unload that seats nothing', () => {
-    expect(readMove({ $accumulated: [item('started', { carrierId: 'PL-1' }), finished(null)] }, GANTRY_MOVE.UNLOAD, KEY)).toEqual({ ok: true, code: null, picked: 'PL-1', placed: null });
+  it('passes an arrived unload that seats nothing', () => {
+    expect(readMove({ $accumulated: [item('started', { carrierId: 'PL-1' }), arrived(null)] }, GANTRY_MOVE.UNLOAD, KEY)).toEqual({ ok: true, code: null, picked: 'PL-1', placed: null });
   });
 
   it("fails a withdrawn action with the gantry's reason", () => {

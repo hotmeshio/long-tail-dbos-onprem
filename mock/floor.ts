@@ -35,6 +35,11 @@ export class Floor {
     return (next && this.stations.get(next)?.stationId) || null;
   }
 
+  /** The station a carrier coming onto the conveyor meets first. */
+  firstStation(): string | null {
+    return this.stations.get(CONVEYOR[0])?.stationId ?? null;
+  }
+
   /** A carrier comes onto the conveyor. */
   enter(carrierId: string): void {
     this.move(carrierId, null, CONVEYOR[0]);

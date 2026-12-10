@@ -29,11 +29,11 @@ afterEach(async () => {
 });
 
 describe('MockStation faults', () => {
-  it('fails a listed order with its defect code, holds the product and takes the carrier off the line', async () => {
+  it('fails a listed order with its defect code and takes the carrier off the line', async () => {
     await open({ failOrders: ['A-1042'] });
     expect(rig.names(EDGE)).toEqual([PRODUCT_ENTRY_SCAN, PROCESS_JOB_CREATE_ACK, PROCESS_START, PROCESS_END, PRODUCT_EXIT]);
     const [end] = rig.events(EDGE, PROCESS_END);
-    expect(end).toMatchObject({ outcome: PROCESS_OUTCOME.FAIL, product_state: 'HOLD', fail_reason_code: 101 });
+    expect(end).toMatchObject({ outcome: PROCESS_OUTCOME.FAIL, fail_reason_code: 101 });
     expect(end.payload.edge_diameter_mm).toMatchObject({ in_spec: false });
     expect(rig.events(EDGE, PRODUCT_EXIT)[0]).toMatchObject({ departure_reason: DEPARTURE.MANUAL_REMOVAL, destination_station_id: null });
     expect(rig.events(MOUNT, PRODUCT_ENTRY_SCAN)).toEqual([]);

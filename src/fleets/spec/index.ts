@@ -49,6 +49,6 @@ export function specCodec({ root, fleet, timezone, commands, events, encode }: S
     rowOps: commands.own.map((command) => ({ op: command.op, args: argsSchema(command), reply: false })),
     decode: (topic, payload, retained) => reader.decode(topic, payload, retained),
     encode: (ident, command) => (encode ? encode(ident, command) : encodeCommand(root, timezone, ident, command)),
-    receipt: (ident, messageIds) => encodeReceipts(root, timezone, ident, messageIds),
+    receipt: (ident, messageIds) => encodeReceipts(root, timezone, ident, messageIds, new Date(), reader.retryOf),
   };
 }
