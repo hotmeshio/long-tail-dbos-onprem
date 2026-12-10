@@ -23,7 +23,7 @@ A station asks before it works. The stations' codec ([`events.ts`](station/event
 | Message | Becomes | Handled by |
 |---|---|---|
 | `product_entry_scan` | A request the site answers with `process_job_create`, under the scan's `message_id` | The [`plateIn`](../workflows/plates/plate-in.ts) workflow |
-| `process_job_create_ack` with `result: ACCEPTED`, `process_start` | A notice kept on the carrier's need | The [`plateNote`](../workflows/plates/plate-note.ts) workflow |
+| `process_job_create_ack` with `result: ACCEPTED`, `process_start` | Kept on the line and receipted, with no row: the end carries the start time | Nothing |
 | `process_end`, `product_exit` | A notice that settles the carrier's need | The [`plateOut`](../workflows/plates/plate-out.ts) workflow |
 | `process_job_create_ack` with `result: REJECTED` | A notice that fails the need with its `reason_code` | The `plateOut` workflow |
 | `alarm_occurred`, `alarm_cleared` | An alarm raised and cleared, keyed by `alarm_uuid` | The station's twin |

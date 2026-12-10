@@ -67,11 +67,11 @@ function note(station: Station, needId: string, name: string, payload: Record<st
   return noteNeedAs(station.fleetAccount, needId, noteKey(station, name), { machineId: station.machineId, ...payload });
 }
 
-/** The message each report follows on the wire. */
+/** The note each kept report follows on the need: the job, then the end, then the exit. */
 const AFTER: Record<string, string> = {
   [MESSAGE.PROCESS_JOB_CREATE_ACK]: MESSAGE.PROCESS_JOB_CREATE,
-  [MESSAGE.PROCESS_START]: MESSAGE.PROCESS_JOB_CREATE_ACK,
-  [MESSAGE.PROCESS_END]: MESSAGE.PROCESS_START,
+  [MESSAGE.PROCESS_START]: MESSAGE.PROCESS_JOB_CREATE,
+  [MESSAGE.PROCESS_END]: MESSAGE.PROCESS_JOB_CREATE,
   [MESSAGE.PRODUCT_EXIT]: MESSAGE.PROCESS_END,
 };
 

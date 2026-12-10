@@ -32,12 +32,13 @@ describe('stationEvents', () => {
     expect(seen.notice).toBeUndefined();
   });
 
-  it('keeps the ack and the start on the need, and receipts the start alone', () => {
+  it('keeps an accepted ack and the start on the line with no row, and receipts the start alone', () => {
     const ack = decodeOne(fromEdge(MESSAGE.PROCESS_JOB_CREATE_ACK, { result: 'ACCEPTED' }));
     const start = decodeOne(fromEdge(MESSAGE.PROCESS_START));
-    expect(ack.notice).toMatchObject({ kind: MESSAGE.PROCESS_JOB_CREATE_ACK, workflow: { type: WORKFLOW.PLATE_NOTE } });
+    expect(ack.notice).toBeUndefined();
+    expect(ack.answer).toBeUndefined();
     expect(ack.receiptId).toBeUndefined();
-    expect(start.notice).toMatchObject({ kind: MESSAGE.PROCESS_START, workflow: { type: WORKFLOW.PLATE_NOTE } });
+    expect(start.notice).toBeUndefined();
     expect(start.receiptId).toEqual(expect.any(String));
   });
 

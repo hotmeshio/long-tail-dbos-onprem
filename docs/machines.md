@@ -158,8 +158,8 @@ The unit parks its need for the station before the carrier gets there: an unclai
 | 1 | `product_entry_scan` | events | `carrier_id`, `scan_data`, `scan_status: READ` | `plateIn` claims the parked need at that station by `carrierId` and keeps the scan on it |
 | 2 | `event_receipt` | commands | `responding_to_uuid`: the scan's `message_id`, `retry_attempt_no`, `committed_at` | The scan is saved |
 | 3 | `process_job_create` | commands | `retry`, `command_id`, `process_job_id` (`pj-<need key>`), `process_type`, `processing_mode: PROCESS`, `recipe` with `artifacts` (each file's UNC path on the share, `sha256`, `size_bytes`) and `process_parameters`, `units` with `product_id` (the order), `work_order_id`, `carrier_id`, `nest_id` | The job is kept on the need |
-| 4 | `process_job_create_ack` | events | `result: ACCEPTED`, `responding_to_uuid`: the job's `message_id`, `process_job_id`, `detail` | `plateNote` keeps it on the need. A station reads and checks every file before it acknowledges |
-| 5 | `process_start` | events | `process_job_id`, `product_id`, `carrier_id`, `recipe_id`, `recipe_version` | `plateNote` keeps it on the need |
+| 4 | `process_job_create_ack` | events | `result: ACCEPTED`, `responding_to_uuid`: the job's `message_id`, `process_job_id`, `detail` | Kept on the line; a refused job settles the need through `plateOut`. A station reads and checks every file before it acknowledges |
+| 5 | `process_start` | events | `process_job_id`, `product_id`, `carrier_id`, `recipe_id`, `recipe_version` | Kept on the line and receipted; the end carries the start time |
 | 6 | `event_receipt` | commands | `responding_to_uuid`: the start's `message_id` | |
 | 7 | `process_end` | events | `execution_status: COMPLETED`, `outcome: PASS` or `FAIL`, `fail_reason_code` (0 on a pass) with `defect_catalog_version`, `start_ts`, `stop_ts`, `duration_sec`, `consumed_lots`, `artifacts`, the value measured in `payload` | `plateOut` keeps it on the need; a `FAIL` resolves the need as failed |
 | 8 | `event_receipt` | commands | `responding_to_uuid`: the end's `message_id` | |
@@ -227,7 +227,7 @@ src/fleets/
     codec.ts            its actions as process_job_create, its reports as job events (encode.ts, events.ts)
   station/
     commands.ts         what a station may be sent: the job
-    codec.ts            the line spec, routing a station's events to plateIn, plateNote and plateOut (events.ts)
+    codec.ts            the line spec, routing a station's events to plateIn and plateOut (events.ts)
 src/types/fleet-commands.ts   the shape of a command
 mock/machines/printer.ts, gantry.ts, station.ts   the machine's side of each command
 docs/machine-streams/   the recorded stream of each lifecycle
