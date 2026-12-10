@@ -151,7 +151,7 @@ The three stations on `line-01` speak the line spec: the message definitions the
 | `events` | `line/v1/site-1/line-01/eqp-host/<uuid>/events` | A station's events: the scan, the ack, start, end, exit and alarms |
 | `telemetry` | `line/v1/site-1/line-01/eqp-host/<uuid>/telemetry` | `connection_status`, retained: BIRTH, a HEARTBEAT every 60 s, GRACEFUL_SHUTDOWN, and the Last Will (LWT) |
 
-The unit parks its need for the station before the carrier gets there. On the floor the carrier rides the conveyor for about ten minutes; the mock takes `CONVEYOR_SECONDS`. The station's scan claims that parked need, and every message after it is kept on the need, so the need's items read as the whole visit.
+The unit parks its need for the station before the carrier gets there: an unclaimed need names its carrier and means that carrier is on the conveyor heading into the station. The station starts its visit: its reader scans the carrier at the entry and the station sends `product_entry_scan`. That scan claims the parked need for the station's fleet account, and every message after it is kept on the need, so the need's items read as the whole visit. On the mock floor, the site's `conveyor` broker tells the station's mock when the carrier reaches its entry, once the need has waited `CONVEYOR_MIN_AGE_SECONDS` (30), and the mock station sends the scan ([The mock floor](../mock/README.md#stations)).
 
 | # | Message | Direction | Fields that matter | What the site does |
 |---|---|---|---|---|
@@ -174,7 +174,7 @@ A station takes one carrier at a time unless it has more places (`STATION_CAPACI
 
 **A carrier with no need at the station** gets a `BYPASS` job: `recipe` with null ids, no files and no settings. The station acknowledges and the carrier leaves untouched as `BYPASS_TRANSFER`.
 
-**A reviewer steps in.** A reviewer scans the plate and cancels the parked need, and the unit parks a `reviewer` row. The reviewer chooses the next state, sets the plate on the conveyor upstream of that station, and submits. The unit parks that station's need as before, and the station's scan claims it. On the mock floor, a carrier a station takes off the line (a fail leaves as `MANUAL_REMOVAL`, a refused job as `REJECTED_ENTRY`) goes to the bench and back on the conveyor upstream `BENCH_SECONDS` later, standing in for the reviewer's hands.
+**A reviewer steps in.** A failed or lost plate, a packaging rejection, or a reviewer who scans the plate and cancels its need sends the unit to a `reviewer` row. The reviewer chooses the next state and submits, which parks that station's need, then sets the plate on the conveyor. The station's scan claims the need when the plate reaches it. On the mock floor the conveyor broker brings the plate to that station, so a reviewer's choice is all it takes to send a plate anywhere on the line.
 
 **Alarms.** `alarm_occurred` and `alarm_cleared` carry `alarm_uuid`, `alarm_code`, `severity` (`WARNING` pauses, `CRITICAL` faults), `message` and `caused_stop`; the clear adds `triggered_ts` and `cleared_ts`. `STATION_FAILS=inspect-01:A-1043` fails one unit at one station, `STATION_PAUSES=mount-01:A-1042` holds one, and `STATION_FAULTS=edge-01:A-1042` faults the station while it holds the carrier.
 

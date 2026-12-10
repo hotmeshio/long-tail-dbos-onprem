@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MESSAGE } from '../../../../src/fleets/spec';
+import { PROCESS } from '../../../../src/modules/constants';
 import { spyOnLog } from '../../../helpers/log-spy';
 import { makeStationHarness, processJobFor, type StationHarness } from '../../../helpers/station-harness';
 
@@ -13,8 +14,8 @@ let rig: StationHarness;
 async function twoCarriers(capacity?: number): Promise<string[]> {
   rig = makeStationHarness({ cycleMs: 30, ...(capacity ? { capacity } : {}) });
   await rig.start();
-  rig.floor.enter('PL-1');
-  rig.floor.enter('PL-2');
+  rig.arrive(PROCESS.EDGING, 'PL-1');
+  rig.arrive(PROCESS.EDGING, 'PL-2');
   await rig.settle();
   rig.events(EDGE, PRODUCT_ENTRY_SCAN).forEach((scan, at) => rig.sendJob(EDGE, processJobFor(scan.carrier_id, `A-104${at}`)));
   await rig.settle();

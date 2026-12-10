@@ -9,7 +9,6 @@ import { MockGantry, MockPrinter, MockStation, cardTls, type MachineSettings, ty
 import type { CardTls } from './machines/printer-card';
 import { printErrorOf } from './machines/printer';
 import { shareLogin, smbReader, type ReadFile } from './machines/share';
-import { startHands } from './hands';
 
 type Played = MockPrinter | MockGantry | MockStation;
 
@@ -19,10 +18,6 @@ const MQTT_VERSION = 5;
 const DEFAULTS = { SITE_ID: 'site-1', TOPIC_ROOT: 'line/v1', TIMEZONE: 'America/Chicago' } as const;
 const SECONDS_ENV: Record<string, string> = { [PROCESS.PRINT]: 'PRINT_SECONDS', [PROCESS.MOVE]: 'GANTRY_SECONDS' };
 const STATION_SECONDS = 'STATION_SECONDS';
-/** How long a plate rides between machines. The floor takes about ten minutes; the sim stands in with seconds. */
-const DEFAULT_CONVEYOR_SECONDS = 6;
-/** How long a carrier taken off the line waits on the bench before a person sets it back upstream. */
-const DEFAULT_BENCH_SECONDS = 15;
 
 /** What the environment tells the mock machines to do wrong. */
 export interface Mischief {
@@ -34,13 +29,6 @@ export interface Mischief {
   stationFails: Record<string, string[]>;
   stationPauses: Record<string, string[]>;
   stationFaults: Record<string, string[]>;
-}
-
-/** Seconds of zero or more; unset reads as the default. */
-export function parseSeconds(name: string, raw: string | undefined, fallback: number): number {
-  const value = Number(raw === undefined || raw === '' ? fallback : raw);
-  if (!(value >= 0)) throw new Error(`${name} must be 0 or more seconds, got "${raw}"`);
-  return value;
 }
 
 function required(name: string): string {
@@ -169,10 +157,7 @@ async function main(): Promise<void> {
   };
   const fleets = floorFleets(process.env.SITE_ID || DEFAULTS.SITE_ID);
   const one = oneMachine(process.argv, fleets);
-  const floor = new Floor(
-    parseSeconds('CONVEYOR_SECONDS', process.env.CONVEYOR_SECONDS, DEFAULT_CONVEYOR_SECONDS) * 1000,
-    parseSeconds('BENCH_SECONDS', process.env.BENCH_SECONDS, DEFAULT_BENCH_SECONDS) * 1000,
-  );
+  const floor = new Floor();
   const stationCapacity = Math.max(1, parseCount('STATION_CAPACITY', process.env.STATION_CAPACITY));
   let made: CardTls | undefined;
   const tls = () => (made ??= cardTls());
@@ -180,10 +165,8 @@ async function main(): Promise<void> {
   const readFile = () => (reader ??= smbReader(shareLogin()));
   const machines = (one ? [one] : fleets).flatMap((fleet) => machinesOf(fleet, url, floor, mischief, stationCapacity, tls, readFile));
   for (const machine of machines) await machine.start();
-  const handsPort = parseCount('HANDS_PORT', process.env.HANDS_PORT);
-  const hands = handsPort ? startHands(floor, handsPort) : undefined;
 
-  const stop = () => void Promise.all(machines.map((machine) => machine.stop())).finally(() => { hands?.close(); process.exit(0); });
+  const stop = () => void Promise.all(machines.map((machine) => machine.stop())).finally(() => process.exit(0));
   process.once('SIGTERM', stop);
   process.once('SIGINT', stop);
 }

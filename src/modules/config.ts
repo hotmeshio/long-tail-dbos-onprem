@@ -45,6 +45,20 @@ export interface CloudConfig {
   retry: { retries: number; baseDelayMs: number; maxDelayMs: number };
 }
 
+/** The mock floor's conveyor: the broker its stations listen on, and how long a plate rides to its station. */
+export interface ConveyorConfig {
+  mqttUrl: string;
+  minAgeSeconds: number;
+}
+
+/** A site playing the mock floor delivers plates to its stations; a real site's plates ride a real conveyor. */
+function envConveyor(env: Env, floor: FloorName | undefined): ConveyorConfig | undefined {
+  if (!floor) return undefined;
+  const minAgeSeconds = envInt(env, 'CONVEYOR_MIN_AGE_SECONDS', 30);
+  if (minAgeSeconds < 0) throw new Error(`CONVEYOR_MIN_AGE_SECONDS must be 0 or more, got "${minAgeSeconds}"`);
+  return { mqttUrl: envRequired(env, 'MACHINE_MQTT_URL'), minAgeSeconds };
+}
+
 export interface AppConfig {
   port: number;
   admin: { user: string; password?: string; email?: string };
@@ -66,6 +80,8 @@ export interface AppConfig {
   lines: string[];
   /** The floor whose machines the site provisions at start. Unset, machines are provisioned on request. */
   floor?: FloorName;
+  /** The mock floor's conveyor, set with the floor. */
+  conveyor?: ConveyorConfig;
   /** What a print asks of a printer, and how long a print may take. */
   print: { model: string; filament: string; timeout: string };
   /** How long one gantry move may take. */
@@ -134,6 +150,7 @@ export function loadConfig(env: Env = process.env): AppConfig {
     },
     lines: envStr(env, 'LINES', LINE_DEFAULT).split(',').map((line) => line.trim()).filter(Boolean),
     floor: envFloor(env),
+    conveyor: envConveyor(env, envFloor(env)),
     print: {
       model: envStr(env, 'PRINT_MODEL', 'P1S'),
       filament: envStr(env, 'PRINT_FILAMENT', 'PLA'),

@@ -58,7 +58,7 @@ export const REVIEW_FORM = {
     next: {
       type: 'string',
       title: 'Next step',
-      description: 'For a station, set the plate on the conveyor upstream of it, then submit.',
+      description: 'For a station, submit, then set the plate on the conveyor.',
       'x-lt-options': [
         { value: ORDER_STEP.PRINTING, label: 'Print it again' },
         { value: ORDER_STEP.EDGING, label: 'Edging' },

@@ -8,6 +8,7 @@ import {
   type StationScope,
 } from '../../src/fleets/spec';
 import type { JobBody } from '../../src/fleets/station/job';
+import { conveyorTopic, type ConveyorArrival } from '../../src/floor/conveyor';
 import { log } from '../../src/lib/logger';
 import { LOG_EVENTS } from '../../src/modules/constants';
 import type { Floor } from '../floor';
@@ -21,6 +22,8 @@ const ALARM_CATALOG_VERSION = '1';
 const DEFECT_CATALOG_VERSION = '1';
 /** How long a passed carrier takes to leave the station after its end. */
 const EXIT_MS = 1000;
+/** How long a scanned carrier waits for its job before the station scans it again when it arrives. */
+const RESCAN_MS = 60_000;
 
 export interface StationSettings {
   topicRoot: string;
@@ -69,15 +72,16 @@ export function measured(process: string, failed: boolean): Record<string, unkno
 }
 
 /**
- * A station on the conveyor that speaks the line spec. It scans each carrier
- * that arrives and waits for the job. It reads the job's files from the
+ * A station on the conveyor that speaks the line spec. Its reader scans each
+ * carrier the conveyor brings to its entry, and it waits for the job. It reads the job's files from the
  * site's share and checks each hash, acknowledges, works the carrier, and
  * reports its start, its end and its exit. A BYPASS job passes the carrier on
  * untouched. A carrier that failed or was refused is taken off the line for a
  * person; one lost to a fault leaves the line.
  */
 export class MockStation {
-  private readonly waiting = new Set<string>();
+  private readonly waiting = new Map<string, number>();
+  private readonly working = new Set<string>();
   private readonly seen = new Set<string>();
   private readonly jobs = new Set<string>();
   private readonly places: Promise<void>[];
@@ -95,7 +99,7 @@ export class MockStation {
       siteId: fleet.siteId, lineId: fleet.fleetId, machineId: def.address ?? def.machineId,
       timezone: settings.timezone, stationId: def.machineId, recipeId: null,
     };
-    floor.join(def.process, (carrierId) => this.queue(() => this.scan(carrierId)), def.machineId);
+    floor.join(def.process, def.machineId);
   }
 
   get machineId(): string {
@@ -109,8 +113,9 @@ export class MockStation {
     const clientId = `${this.scope.siteId}-${this.scope.lineId}-${this.scope.machineId}`;
     await this.link.connect({ clientId, will, onRestored: () => void this.status(STATUS_REASON.BIRTH) });
 
-    // 2. Take the site's commands, then say it is here
+    // 2. Take the site's commands and the plates the conveyor brings, then say it is here
     await this.link.subscribe(this.topic(SPEC_CHANNEL.COMMANDS), (msg) => this.command(msg.payload));
+    await this.link.subscribe(conveyorTopic(this.scope.siteId, this.def.process), (msg) => this.arrive(msg.payload));
     await this.status(STATUS_REASON.BIRTH);
     if (this.settings.heartbeats) this.beat = setInterval(() => void this.status(STATUS_REASON.HEARTBEAT), HEARTBEAT_SECONDS * 1000);
     log(LOG_EVENTS.STATION_ONLINE, { machineId: this.def.machineId, address: this.scope.machineId });
@@ -174,7 +179,24 @@ export class MockStation {
     const job = msg as Job;
     const carrierId = job.units?.[0]?.carrier_id ?? '';
     if (!this.waiting.delete(carrierId)) return;
-    this.occupy(() => this.run(carrierId, job));
+    this.working.add(carrierId);
+    this.occupy(() => this.run(carrierId, job).finally(() => this.working.delete(carrierId)));
+  }
+
+  /** A carrier at the entry: the reader scans it, unless it is already inside or scanned and waiting for its job. */
+  private arrive(payload: Buffer | string): void {
+    let arrival: Partial<ConveyorArrival>;
+    try {
+      arrival = JSON.parse(payload.toString());
+    } catch {
+      return;
+    }
+    const carrierId = typeof arrival?.carrierId === 'string' ? arrival.carrierId : '';
+    if (!carrierId || this.working.has(carrierId)) return;
+    const scannedAt = this.waiting.get(carrierId);
+    if (scannedAt !== undefined && Date.now() - scannedAt < RESCAN_MS) return;
+    this.waiting.set(carrierId, Date.now());
+    this.queue(() => this.scan(carrierId));
   }
 
   private queue(step: () => Promise<void>): void {
@@ -193,7 +215,6 @@ export class MockStation {
   }
 
   private async scan(carrierId: string): Promise<void> {
-    this.waiting.add(carrierId);
     await this.event(MESSAGE.PRODUCT_ENTRY_SCAN, carrierId, { scan_data: carrierId, scan_status: SCAN_STATUS.READ });
   }
 
@@ -218,14 +239,14 @@ export class MockStation {
       this.event(MESSAGE.PRODUCT_EXIT, carrierId, { product_id: unit.product_id, ...tag, departure_reason: reason, destination_station_id: to });
     const takeOff = async (reason: string) => {
       await exit(reason, null);
-      this.floor.setAside(carrierId);
+      this.floor.leave(carrierId, this.def.process, false);
     };
 
     // 1. A BYPASS job: the carrier passes on untouched
     if (job.processing_mode === PROCESSING_MODE.BYPASS) {
       await ack(ACK_RESULT.ACCEPTED, null, 'Bypass recorded');
       await exit(DEPARTURE.BYPASS_TRANSFER, this.floor.nextStation(this.def.process));
-      this.floor.pass(carrierId, this.def.process, true);
+      this.floor.leave(carrierId, this.def.process);
       return;
     }
 
@@ -278,7 +299,7 @@ export class MockStation {
     await sleep(Math.min(this.settings.cycleMs, EXIT_MS));
     await exit(DEPARTURE.NORMAL_TRANSFER, this.floor.nextStation(this.def.process));
     log(LOG_EVENTS.STATION_JOB_DONE, { machineId: this.machineId, orderId });
-    this.floor.pass(carrierId, this.def.process);
+    this.floor.leave(carrierId, this.def.process);
   }
 
   /** Raise an alarm, hold for a cycle, and clear it. */

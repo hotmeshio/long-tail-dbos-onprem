@@ -3,6 +3,7 @@ import { Machines } from '@hotmeshio/long-tail';
 /** An escalation as a broker reads it. */
 export interface BrokerRow {
   id: string;
+  role?: string;
   priority?: number;
   created_at?: string;
   signal_key?: string | null;

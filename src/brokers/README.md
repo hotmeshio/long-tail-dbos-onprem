@@ -6,7 +6,7 @@ A broker is a function Long Tail runs when an escalation changes on the queues i
 2. **Decide** with a policy. The policy is a pure function in its own file, so it reads and tests on its own.
 3. **Act** in one atomic call: claim printers all or none, bind a need to an offer, or resolve a request.
 
-[`index.ts`](index.ts) declares the four brokers and what wakes each one. Long Tail runs them, and the dashboard's **Brokers** page shows each one's last pass and counts.
+[`index.ts`](index.ts) declares the brokers and what wakes each one. Long Tail runs them, and the dashboard's **Brokers** page shows each one's last pass and counts.
 
 | Folder | Broker | Wakes on | Reads | Policy | Acts |
 |---|---|---|---|---|---|
@@ -14,6 +14,7 @@ A broker is a function Long Tail runs when an escalation changes on the queues i
 | [`printing/`](printing/) | `printing` ([`match-printing.ts`](printing/match-printing.ts)) | `printing`, `printer` | Needs in `printing`, each naming its reserved printer; those printers `idling` in `printer` | None: the reservation decided | Binds the unit's need to its printer, with the frame file and its hash; ends a need whose printer did not come free in five minutes as `unreserved` |
 | [`gantry/`](gantry/) | `gantry` ([`sequence-gantry.ts`](gantry/sequence-gantry.ts)) | `harvesting`, `plating`, `gantry` | The gantry `waiting` in `gantry`; needs in `harvesting` and `plating` | [`next-stop.ts`](gantry/next-stop.ts): head for the printer waiting longest, and serve the nearest printer on the way | Binds the printer's need to the gantry, as one action: `SWAP` for a harvest, `LOAD` for a bare bed; the gantry's twin sends it once the gantry is ready for work |
 | [`cloud-intake/`](cloud-intake/) | `intake` ([`pull-orders.ts`](cloud-intake/pull-orders.ts)) | Every 15 seconds | The cloud's `manufacturing` queue, over HTTPS | One atomic claim per pass | Starts one `salesOrderPipeline` run per claimed sales order ([README](cloud-intake/README.md)) |
+| [`conveyor/`](conveyor/) | `conveyor` ([`move-conveyor.ts`](conveyor/move-conveyor.ts)), mock floor only | `edging`, `mounting`, `inspecting`, and every 5 seconds | Unclaimed needs in the station queues, oldest first | [`arrivals.ts`](conveyor/arrivals.ts): a need that has waited `CONVEYOR_MIN_AGE_SECONDS` (30) has its plate at the station | Publishes the arrival to that station's mock over MQTT ([`mqtt-publish.ts`](conveyor/mqtt-publish.ts)); the station scans the plate and its scan claims the need |
 
 The prioritizing and printing brokers act as the printer fleet's account (`executeAs`), the account its gateway uses. The reservation and the print are held by one account, so the gateway still ends a reserved printer's row when the printer raises an alarm or goes offline.
 

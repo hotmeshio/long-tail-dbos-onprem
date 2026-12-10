@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { STATION_ALARM } from '../../../../mock/machines/station';
 import { DEPARTURE, MESSAGE, PROCESS_OUTCOME, SEVERITY } from '../../../../src/fleets/spec';
+import { PROCESS } from '../../../../src/modules/constants';
 import { keysOf, specKeysOf } from '../../../fixtures/spec-keys';
 import { spyOnLog } from '../../../helpers/log-spy';
 import { makeStationHarness, type StationHarness } from '../../../helpers/station-harness';
@@ -15,7 +16,7 @@ let rig: StationHarness;
 async function open(trouble: Record<string, string[]>): Promise<void> {
   rig = makeStationHarness({}, { [EDGE]: trouble });
   await rig.start();
-  rig.floor.enter('PL-7');
+  rig.arrive(PROCESS.EDGING, 'PL-7');
   await rig.settle();
   await rig.answer(EDGE);
 }

@@ -7,6 +7,7 @@ import { MockStation, type StationSettings } from '../../mock/machines/station';
 import { encodeCommand } from '../../src/fleets/spec/encode';
 import { MESSAGE, PROCESSING_MODE, SPEC_CHANNEL, parseSpecTopic } from '../../src/fleets/spec';
 import type { Artifact, JobBody } from '../../src/fleets/station/job';
+import { conveyorTopic } from '../../src/floor/conveyor';
 import { tutorialFloor } from '../../src/floor/tutorial-floor';
 import { FLEET, type FleetId } from '../../src/modules/constants';
 
@@ -55,8 +56,7 @@ export function processJobFor(carrierId: string, orderId = 'A-1042', overrides: 
 export function makeStationHarness(settings: Partial<StationSettings> = {}, perMachine: Record<string, Partial<StationSettings>> = {}, files: Record<string, Buffer> = {}) {
   const broker = new Machines.MemoryBroker();
   const fleet = floorFleet(FLEET.STATION);
-  // A carrier taken off the line stays on the bench for the length of a test.
-  const floor = new Floor(0, 60_000);
+  const floor = new Floor();
   const readFile = async (path: string) => {
     const content = files[path];
     if (!content) throw new Error(`no such file ${path}`);
@@ -92,8 +92,13 @@ export function makeStationHarness(settings: Partial<StationSettings> = {}, perM
     return JSON.parse(wire.payload);
   };
 
+  /** The conveyor brings a carrier to a station's entry, as the site's conveyor broker says. */
+  const arrive = (process: string, carrierId: string, needId = `need-${carrierId}`): void => {
+    broker.publish(conveyorTopic(SITE_ID, process), JSON.stringify({ carrierId, needId }));
+  };
+
   return {
-    broker, fleet, floor, heard, settle, events, sendJob,
+    broker, fleet, floor, heard, settle, events, sendJob, arrive,
     station: (stationId: string) => stations.get(stationId)!,
     start: async () => { for (const each of stations.values()) await each.start(); },
     stop: async () => { for (const each of stations.values()) await each.stop(); },
