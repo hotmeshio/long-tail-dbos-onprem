@@ -108,10 +108,16 @@ describe('plate reports', () => {
     expect(await closePlate(report(STATION_MESSAGE.PRODUCT_EXIT))).toEqual({ needId: null, outcome: 'none' });
     expect(escalations.resolve).toHaveBeenCalledWith({ id: 'row-1', resolverPayload: { needId: null, outcome: 'none' } });
   });
-  it('keeps a start only once the ack is kept', async () => {
+  it('keeps a start a person sends only once the job is kept', async () => {
     needs.needHasNote.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     await notePlate(report(STATION_MESSAGE.PROCESS_START));
-    expect(needs.needHasNote.mock.calls).toEqual([['need-1', 'edge-01:process_job_create_ack'], ['need-1', 'edge-01:process_job_create_ack']]);
+    expect(needs.needHasNote.mock.calls).toEqual([['need-1', 'edge-01:process_job_create'], ['need-1', 'edge-01:process_job_create']]);
+  });
+
+  it('keeps an end only once the job is kept, as the start and ack stay on the line', async () => {
+    needs.needHasNote.mockResolvedValue(true);
+    await closePlate(report(STATION_MESSAGE.PROCESS_END, { outcome: PROCESS_OUTCOME.PASS }));
+    expect(needs.needHasNote.mock.calls[0]).toEqual(['need-1', 'edge-01:process_job_create']);
   });
 
   it('keeps an exit only once its end is kept, so the need reads in the order the station spoke', async () => {

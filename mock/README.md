@@ -89,7 +89,7 @@ A carrier that fails or is refused leaves the line as `MANUAL_REMOVAL` or `REJEC
 ```mermaid
 sequenceDiagram
   participant T as Mock station
-  participant S as Site (plateIn, plateNote, plateOut)
+  participant S as Site (plateIn, plateOut)
   participant C as Conveyor broker (site, mock floor only)
   Note over S: the unit parks its need for this station, unclaimed, naming its carrier
   C->>C: the need has waited CONVEYOR_MIN_AGE_SECONDS

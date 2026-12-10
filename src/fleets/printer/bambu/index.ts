@@ -66,6 +66,8 @@ export function bambuCodec({ root, fleet, commands }: BambuCodecOptions): FleetC
     unitsPerDispatch: 1,
     // A printer keeps no retained state on the broker: ask each for a full report on taking the fleet.
     snapshotOnStart: true,
+    // A gantry need empties the printer, so a finished print hands its unit to no machine handoff.
+    finishedHandsOff: false,
     vocabulary: { progress: [...PROGRESS_DETAIL] },
     controlOps: commands.controls.map(({ op }) => op as Machines.Op),
     rowOps: commands.own.map((command) => ({ op: command.op, args: argsSchema(command) })),

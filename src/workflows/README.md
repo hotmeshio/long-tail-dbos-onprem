@@ -10,7 +10,7 @@ Every workflow here is a DBOS workflow, registered under a name from `WORKFLOW` 
 | [`twins/gantry/`](twins/gantry/) | `gantryTwin` | `gantryTwin` | Its state in `gantry`, and while working, its action's handoff and watch | The gantry broker, the gantry over the line spec, a person |
 | [`twins/station/`](twins/station/) | `stationTwin` | `stationTwin` | Its state in `station`, and `station-servicing` after a fatal alarm | The station over MQTT, a person |
 | [`plates/`](plates/) | `plateIn` | `plateIn` | Nothing: it answers a station's entry scan by claiming the carrier's need | |
-| | `plateNote` | `plateNote` | Nothing: it keeps a station's ack or start on the carrier's need | |
+| | `plateNote` | `plateNote` | Nothing: a person keeps a note from a station on the carrier's need | |
 | | `plateOut` | `plateOut` | Nothing: it keeps a station's end or exit on the carrier's need and settles the need | |
 | [`provisioning/`](provisioning/) | `provisionMachine` | `provisionMachine` | Nothing: it adds the machine to its fleet and starts its twin | |
 | [`trial/`](trial/) | `floorTrial` | `floorTrial` | Its row in `trials`, holding the program | Its sales order's outcome |
@@ -65,7 +65,7 @@ A printer's twin, bound to a unit, puts the frame file on the printer's SD card 
 
 ## Plates
 
-A station asks before it works. Its entry scan reaches the site as a request (see [`fleets/station/spec/`](../fleets/station/spec/)). The unit has parked its need for that station long before the carrier arrives. [`plateIn`](plates/plate-in.ts) finds that need by `carrierId`, claims it for the station, keeps the scan and the job on it, and answers with the job (`process_job_create`). It asks again for twenty seconds when a carrier arrives ahead of its unit's need, then sends a `BYPASS` job. [`plateNote`](plates/plate-note.ts) keeps the station's ack and start on the need. [`plateOut`](plates/plate-out.ts) keeps the end and the exit: a fail or a refused job resolves the need as failed, and the exit down the line resolves it as done. Each finds the need by the message's `process_job_id`. A person can start any of them from the dashboard's Invoke page and speak for the station.
+A station asks before it works. Its entry scan reaches the site as a request (see [`fleets/station/spec/`](../fleets/station/spec/)). The unit has parked its need for that station long before the carrier arrives. [`plateIn`](plates/plate-in.ts) finds that need by `carrierId`, claims it for the station, keeps the scan and the job on it, and answers with the job (`process_job_create`). It asks again for twenty seconds when a carrier arrives ahead of its unit's need, then sends a `BYPASS` job. The station's accepted ack and its start stay on the line, so each visit writes three rows: the scan, the end and the exit. [`plateNote`](plates/plate-note.ts) lets a person keep a note on the need. [`plateOut`](plates/plate-out.ts) keeps the end and the exit: a fail or a refused job resolves the need as failed, and the exit down the line resolves it as done. Each finds the need by the message's `process_job_id`. A person can start any of them from the dashboard's Invoke page and speak for the station.
 
 A reviewer who scans the plate and cancels its need sends the unit to a `reviewer` row; the reviewer picks the next state and submits, the unit parks that station's need, and the reviewer sets the plate on the conveyor. The station's scan claims the need when the plate arrives.
 
