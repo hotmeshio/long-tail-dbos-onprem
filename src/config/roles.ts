@@ -134,12 +134,12 @@ const REJECT_REASONS = [
   { value: 'damaged', label: 'Damaged' },
 ];
 
-/** Final inspection's form: an accepted unit is scanned into its bag; this form turns a unit back. */
+/** Final inspection's form: an accepted unit is scanned into its bag; this form sends a unit to the reviewer. */
 export const PACKAGING_FORM = {
   title: 'Reject this unit',
   required: ['outcome', 'reason', 'returnTo'],
   'x-lt-order': ['unitId', 'salesOrderId', 'outcome', 'reason', 'returnTo', 'note'],
-  'x-lt-help': 'Accepted units go in the bag: scan the unit, then the bag **{{metadata.salesOrderId}}**. Reject a unit here to send it back.',
+  'x-lt-help': 'Accepted units go in the bag: scan the unit, then the bag **{{metadata.salesOrderId}}**. Reject a unit here: the reviewer decides where it goes, starting from the step you suggest.',
   properties: {
     unitId: { type: 'string', title: 'Unit', readOnly: true },
     salesOrderId: { type: 'string', title: 'Sales order', readOnly: true },
@@ -147,7 +147,7 @@ export const PACKAGING_FORM = {
     reason: { type: 'string', title: 'Reason', 'x-lt-options': REJECT_REASONS },
     returnTo: {
       type: 'string',
-      title: 'Send it back to',
+      title: 'Suggest a step',
       'x-lt-showIf': `resolver.outcome=${OUTCOME.REJECTED}`,
       'x-lt-options': [
         { value: ORDER_STEP.PRINTING, label: 'Print it again' },

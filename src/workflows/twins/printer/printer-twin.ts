@@ -184,7 +184,7 @@ async function failPrint(input: PrinterTwinInput, job: PrintJob, code: string): 
 /**
  * A person stepped in on a running print. Paused, the printer holds the print
  * and servicing decides whether it resumes. Sent home, the print stops, the
- * order prints again with the person's reason, and the printer goes to servicing.
+ * unit goes to the reviewer with the person's reason, and the printer goes to servicing.
  */
 async function interceptPrint(key: string, input: PrinterTwinInput, job: PrintJob, answer: PrinterIntercept): Promise<PrinterWake> {
   const code = actionCode(answer.action, answer.reason);
