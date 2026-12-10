@@ -26,8 +26,8 @@ describe('seedPeople', () => {
   it('names a person for every queue a person works', () => {
     const roles = people.flatMap((person) => person.roles);
     expect(roles).toEqual([
-      ROLE.HARVESTING, ROLE.PLATING, ROLE.PRINT_SERVICING, ROLE.GANTRY_SERVICING, ...REVIEWER_QUEUES,
-      ROLE.PACKAGING, ROLE.COLLATING, ROLE.SHIFT_LEAD, ROLE.REVIEWER,
+      ROLE.HARVESTING, ROLE.PLATING, ROLE.PRINT_SERVICING, ROLE.GANTRY_SERVICING, ROLE.STATION_SERVICING, ...REVIEWER_QUEUES,
+      ROLE.PACKAGING, ROLE.COLLATING, ROLE.SHIFT_LEAD, ROLE.REVIEWER, ROLE.TRIALS,
     ]);
     expect(new Set(people.map((person) => person.externalId)).size).toBe(people.length);
   });

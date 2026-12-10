@@ -27,13 +27,20 @@ describe('siteBrokers', () => {
     expect(byName(BROKER.GANTRY).roles).toEqual([ROLE.HARVESTING, ROLE.PLATING, ROLE.GANTRY]);
   });
 
-  it('runs the conveyor only for a site playing the mock floor, on the station queues and a timer', () => {
+  it('runs the conveyor and the crew only for a site playing the mock floor, each on its queues and a timer', () => {
     expect(siteBrokers(SITE).map((broker) => broker.name)).not.toContain(BROKER.CONVEYOR);
     const brokers = siteBrokers({ ...SITE, conveyor: { mqttUrl: 'mqtt://localhost:1883', minAgeSeconds: 30 } });
     const conveyor = brokers.find((broker) => broker.name === BROKER.CONVEYOR)!;
-    expect(brokers.map((broker) => broker.name)).toEqual([BROKER.PRIORITIZING, BROKER.PRINTING, BROKER.GANTRY, BROKER.INTAKE, BROKER.CONVEYOR]);
-    expect(conveyor).toMatchObject({ roles: [ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING], every: '5s' });
+    expect(brokers.map((broker) => broker.name)).toEqual([
+      BROKER.PRIORITIZING, BROKER.PRINTING, BROKER.GANTRY, BROKER.INTAKE, BROKER.CONVEYOR, BROKER.PACKING, BROKER.REVIEWING, BROKER.SERVICING,
+    ]);
+    expect(conveyor).toMatchObject({ roles: [ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.TRIALS], every: '5s' });
     expect(conveyor.executeAs).toBeUndefined();
+    const crew = (name: string) => brokers.find((broker) => broker.name === name)!;
+    expect(crew(BROKER.PACKING)).toMatchObject({ roles: [ROLE.PACKAGING, ROLE.COLLATING, ROLE.TRIALS], every: '5s' });
+    expect(crew(BROKER.REVIEWING)).toMatchObject({ roles: [ROLE.REVIEWER, ROLE.TRIALS], every: '5s' });
+    expect(crew(BROKER.SERVICING)).toMatchObject({ roles: [ROLE.PRINT_SERVICING, ROLE.GANTRY_SERVICING, ROLE.STATION_SERVICING, ROLE.TRIALS], every: '5s' });
+    expect(siteBrokers(SITE).map((broker) => broker.name)).not.toContain(BROKER.PACKING);
   });
 
   it('leaves the gantry and intake brokers on their own bots, intake on an interval', () => {

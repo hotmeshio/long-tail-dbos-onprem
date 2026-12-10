@@ -45,13 +45,17 @@ async function stageItem(workDir: string, runId: string, { orderId, quantity }: 
   };
 }
 
-/** Write a story sales order's files where a claimed sales order keeps them. */
-export async function stageStorySalesOrder(workDir: string, salesOrderId: string, items: StoryItem[]): Promise<SalesOrderInput> {
-  const runId = storyRunId(salesOrderId);
+/** Write a sales order's files under its run, where a claimed sales order keeps them. */
+export async function stageSalesOrder(workDir: string, runId: string, salesOrderId: string, items: StoryItem[]): Promise<SalesOrderInput> {
   await mkdir(orderDir(workDir, runId), { recursive: true });
   const staged: StagedItem[] = [];
   for (const item of items) staged.push(await stageItem(workDir, runId, item));
   return { salesOrderId, profile: PROFILE, signalKey: manufacturingKey(salesOrderId), escalationId: runId, items: staged };
+}
+
+/** Write a story sales order's files where a claimed sales order keeps them. */
+export function stageStorySalesOrder(workDir: string, salesOrderId: string, items: StoryItem[]): Promise<SalesOrderInput> {
+  return stageSalesOrder(workDir, storyRunId(salesOrderId), salesOrderId, items);
 }
 
 export interface StoryDeps {

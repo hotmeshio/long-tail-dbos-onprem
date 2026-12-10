@@ -5,6 +5,8 @@ import { dbosProvider } from '@hotmeshio/long-tail-dbos/provider';
 
 import { fleetRegistry } from './activities/machines/fleet';
 import { configureIntake, siteBrokers } from './brokers';
+import { mqttPublish } from './brokers/conveyor';
+import { configureTrials } from './activities/trials/program';
 import { dbosRuns } from './brokers/cloud-intake';
 import {
   WORKER_QUEUES, accountRegistry, people, roleRegistry, roles, scanSchemes, search, seedPeople, workers, workflowConnection,
@@ -22,6 +24,8 @@ import { holdTwinRestarts, provisionMachineWorkflow, salesOrderPipelineWorkflow 
 try { require('dotenv/config'); } catch { /* env comes from the platform */ }
 
 const SHUTDOWN_GRACE_MS = 8000;
+const TRIAL_MQTT_VERSION = 5;
+const TRIAL_CLIENT = 'trial-programs';
 
 async function main(): Promise<void> {
   // 1. Settings. The fleets are declared as machines are provisioned.
@@ -92,7 +96,13 @@ async function main(): Promise<void> {
     log(LOG_EVENTS.FLOOR_PROVISIONED, { floor: config.floor, machines });
   }
 
-  // 8. Intake: the broker claims cloud sales orders and starts a run for each
+  // 8. Trials publish their programs to the mock floor's machines
+  if (config.conveyor) {
+    const link = new Machines.MqttMachineLink({ url: config.conveyor.mqttUrl, protocolVersion: TRIAL_MQTT_VERSION });
+    configureTrials({ siteId: config.siteId, publish: mqttPublish(config.siteId, link, TRIAL_CLIENT) });
+  }
+
+  // 9. Intake: the broker claims cloud sales orders and starts a run for each
   configureIntake({
     cloud,
     runs: dbosRuns(salesOrderPipelineWorkflow),
@@ -105,7 +115,7 @@ async function main(): Promise<void> {
   log(LOG_EVENTS.INTAKE_STARTED, { role: config.intake.role });
   log(LOG_EVENTS.SITE_STARTED, { port: config.port, siteId: config.siteId, brokers: brokers.map((broker) => broker.name) });
 
-  // 9. Stop taking work, then close in reverse order
+  // 10. Stop taking work, then close in reverse order
   const closers: Array<[string, () => Promise<unknown> | unknown]> = [
     ['assets', () => assets.close()],
     ['dbos', () => DBOS.shutdown()],

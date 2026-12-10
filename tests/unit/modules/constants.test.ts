@@ -59,6 +59,7 @@ describe('constant groups', () => {
     expect(WORKFLOW).toEqual({
       SALES_ORDER_PIPELINE: 'salesOrderPipeline', ORDER_PIPELINE: 'orderPipeline', PROVISION_MACHINE: 'provisionMachine', PRINTER_TWIN: 'printerTwin',
       GANTRY_TWIN: 'gantryTwin', STATION_TWIN: 'stationTwin', PLATE_IN: 'plateIn', PLATE_OUT: 'plateOut', PLATE_NOTE: 'plateNote',
+      FLOOR_TRIAL: 'floorTrial', FLOOR_TRIAL_SUITE: 'floorTrialSuite',
     });
   });
 

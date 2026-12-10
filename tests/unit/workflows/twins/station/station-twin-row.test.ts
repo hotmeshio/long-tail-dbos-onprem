@@ -41,3 +41,30 @@ describe('a station watch row', () => {
     }
   });
 });
+
+describe('a station stopped on a fatal alarm', () => {
+  const INPUT = { siteId: 'site-1', fleetId: 'line-01', machineId: 'edge-01', process: 'edging', serialNumber: UUID };
+  const fatal = { matched: 'is:alarm=raised', $accumulated: [{ itemKey: 'alarm:STATION-FAULT:raised', payload: { kind: 'alarm', state: 'raised', level: 'critical', code: 'STATION-FAULT' } }] };
+
+  it('parks a station-servicing row, and runs again once a person signs it back', async () => {
+    scriptWaits(waits, {
+      'twin-edge-01-1-running': fatal,
+      'twin-edge-01-2-station-servicing': { note: 'cleared the jam' },
+      'twin-edge-01-3-running': null,
+    });
+    await stationTwin(INPUT);
+    expect(waits.mock.calls.map(([key]) => key)).toEqual(['twin-edge-01-1-running', 'twin-edge-01-2-station-servicing', 'twin-edge-01-3-running']);
+    expect(waitConfig(waits, 'twin-edge-01-2-station-servicing')).toMatchObject({
+      role: 'station-servicing',
+      type: 'machine-service',
+      subtype: STATION_STATE.FAULTED,
+      description: 'edge-01 needs servicing: STATION-FAULT',
+      metadata: { serialNumber: UUID, process: 'edging', code: 'STATION-FAULT', machineState: STATION_STATE.FAULTED },
+    });
+  });
+
+  it('asks again when the row expires, and ends when it is cancelled', async () => {
+    scriptWaits(waits, { 'twin-edge-01-1-running': fatal, 'twin-edge-01-2-station-servicing': false, 'twin-edge-01-3-station-servicing': null });
+    expect(await stationTwin(INPUT)).toEqual({ machineId: 'edge-01', stopped: true });
+  });
+});

@@ -40,6 +40,14 @@ describe('mqttPublish', () => {
     expect(link.publish).toHaveBeenCalledTimes(1);
   });
 
+  it('connects under its own name and retains when asked', async () => {
+    const link = fakeLink();
+    const publish = mqttPublish('site-1', link, 'trials');
+    await publish('sim/v1/site-1/trials/T-1', '{"trialId":"T-1"}', true);
+    expect(link.connect).toHaveBeenCalledWith({ clientId: 'site-1-trials', will: { topic: 'sim/v1/site-1/trials/status', payload: 'offline', retain: false } });
+    expect(link.publish).toHaveBeenCalledWith('sim/v1/site-1/trials/T-1', '{"trialId":"T-1"}', { qos: Machines.QOS.RELIABLE, retain: true });
+  });
+
   it('shares one connect between messages sent together', async () => {
     const link = fakeLink();
     const publish = mqttPublish('site-1', link);

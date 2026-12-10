@@ -9,9 +9,10 @@ export const CONVEYOR_TOPIC_ROOT = 'sim/v1';
 
 export const conveyorTopic = (siteId: string, process: string) => `${CONVEYOR_TOPIC_ROOT}/${siteId}/conveyor/${process}`;
 
-/** A plate at a station's entry: the need it heads for and the unit it carries. */
+/** A plate at a station's entry: the need it heads for, the unit it carries, and which print of the unit it is. */
 export interface ConveyorArrival {
   carrierId: string;
   needId: string;
   unitId?: string;
+  attempt?: number;
 }

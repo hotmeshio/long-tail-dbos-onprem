@@ -15,8 +15,9 @@ describe('nextStationState', () => {
     expect(nextStationState(state, 'offline')).toBe(OFFLINE);
   });
 
-  it.each(STATES)('goes to servicing from %s on an alarm', (state) => {
+  it.each(STATES)('goes to servicing from %s on an alarm, and stops for a person on a fatal one', (state) => {
     expect(nextStationState(state, 'alarm')).toBe(SERVICING);
+    expect(nextStationState(state, 'alarm', true)).toBe(STATION_STATE.FAULTED);
   });
 
   it('runs again when an offline station comes back', () => {

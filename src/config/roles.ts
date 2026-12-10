@@ -115,6 +115,17 @@ export const SERVICE_FORM = {
   },
 };
 
+/** What a person signs when a stopped station is serviced. */
+export const STATION_SERVICE_FORM = {
+  title: 'Sign the station back',
+  'x-lt-help': '**{{metadata.machineId}}** stopped on **{{metadata.code}}**. The plate it held went to the reviewer. Plates wait on the conveyor until the station is signed back.',
+  'x-lt-order': ['serialNumber', 'note'],
+  properties: {
+    serialNumber: { type: 'string', title: 'Station', readOnly: true },
+    note: { type: 'string', format: 'textarea', title: 'What was done' },
+  },
+};
+
 export const MACHINE_LIST = {
   'x-lt-layout': 'facet-table',
   'x-lt-columns': [
@@ -269,6 +280,7 @@ const cellRoles: LTRoleConfig[] = [
   },
   { role: ROLE.PRINT_SERVICING, title: 'Print servicing', form_schema: SERVICE_FORM, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
   { role: ROLE.GANTRY_SERVICING, title: 'Gantry servicing', form_schema: SERVICE_FORM, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
+  { role: ROLE.STATION_SERVICING, title: 'Station servicing', form_schema: STATION_SERVICE_FORM, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
 ];
 
 const packRoles: LTRoleConfig[] = [
@@ -294,8 +306,32 @@ const packRoles: LTRoleConfig[] = [
   { role: ROLE.SHIFT_LEAD, title: 'Shift leads' },
 ];
 
+export const TRIAL_LIST = {
+  'x-lt-layout': 'facet-table',
+  'x-lt-columns': [
+    { label: 'Trial', value: '{{metadata.salesOrderId}}', priority: 1 },
+    { label: 'Flavor', value: '{{metadata.flavor}}', priority: 1 },
+    { label: 'Units', value: '{{metadata.unitCount}}', priority: 2 },
+    { label: 'Crew', value: '{{metadata.crew}}', priority: 2 },
+    { label: 'Seed', value: '{{metadata.seed}}', priority: 2 },
+    { label: 'Running', value: '{{escalation.created_at}}', format: 'age' },
+  ],
+};
+
+/** Trials on the mock floor: each row holds its program until its sales order reports. */
+const trialRoles: LTRoleConfig[] = [
+  {
+    role: ROLE.TRIALS,
+    title: 'Trials',
+    list_schema: TRIAL_LIST,
+    entity_facet: 'salesOrderId',
+    entity_state_source: ENTITY.BY_ROLE,
+    properties: { on_cancel: 'The trial ends and reports what it saw; its sales order keeps running.' },
+  },
+];
+
 /** Every queue on the site. Each role owns the form and the list its rows show. */
-export const roles: LTRoleConfig[] = [...machineRoles, ...orderRoles, ...cellRoles, ...packRoles];
+export const roles: LTRoleConfig[] = [...machineRoles, ...orderRoles, ...cellRoles, ...packRoles, ...trialRoles];
 
 /** The roles a person works. */
 export const HUMAN_ROLES: string[] = [
@@ -303,8 +339,10 @@ export const HUMAN_ROLES: string[] = [
   ROLE.PLATING,
   ROLE.PRINT_SERVICING,
   ROLE.GANTRY_SERVICING,
+  ROLE.STATION_SERVICING,
   ROLE.REVIEWER,
   ROLE.PACKAGING,
   ROLE.COLLATING,
   ROLE.SHIFT_LEAD,
+  ROLE.TRIALS,
 ];

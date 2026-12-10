@@ -5,6 +5,9 @@ import type { BrokerRow } from '../../../../src/brokers/rows';
 import { conveyorTopic } from '../../../../src/floor/conveyor';
 import { ESCALATION_STATUS, ROLE, ROW_TYPE } from '../../../../src/modules/constants';
 import { fakeBrokerContext, page, refusedRead } from '../../../helpers/fake-broker-context';
+import { trialRow } from '../../../helpers/crew-rig';
+import { trialProgram } from '../../../helpers/trial-program';
+import { FAST_PACE } from '../../../../src/trials';
 
 const NOW = Date.parse('2026-12-10T12:01:00Z');
 
@@ -41,6 +44,18 @@ describe('moveConveyor', () => {
     expect(await run(ctx)).toEqual({ counts: { riding: 1, arrived: 1 } });
     expect(publish).toHaveBeenCalledTimes(1);
     expect(publish).toHaveBeenCalledWith(conveyorTopic('site-1', ROLE.MOUNTING), JSON.stringify({ carrierId: 'PL-1', needId: '1', unitId: 'A-1-1' }));
+  });
+
+  it("rides a trial's plate at its trial's pace, and other plates at the floor's", async () => {
+    const trial = trialRow({ ...trialProgram(), pace: FAST_PACE });
+    const rows = [
+      { ...need('1', ROLE.EDGING, '2026-12-10T12:00:56Z'), metadata: { carrierId: 'PL-1', unitId: 'T-1-A-1', salesOrderId: 'T-1' } },
+      { ...need('2', ROLE.EDGING, '2026-12-10T12:00:56Z'), metadata: { carrierId: 'PL-2', unitId: 'S-1-A-1', salesOrderId: 'S-1' } },
+      trial,
+    ];
+    const { run, ctx, publish } = rig(rows);
+    expect(await run(ctx)).toEqual({ counts: { riding: 1, arrived: 1 } });
+    expect(publish).toHaveBeenCalledWith(conveyorTopic('site-1', ROLE.EDGING), expect.stringContaining('PL-1'));
   });
 
   it('takes its minimum age from its settings', async () => {

@@ -8,11 +8,13 @@ Every workflow here is a DBOS workflow, registered under a name from `WORKFLOW` 
 | [`order/`](order/) | `orderPipeline` | `orderPipeline` | One wait at a time in `printing`, `edging`, `mounting`, `inspecting`, `packaging`, a `prioritizing` request before a later print, and a `reviewer` row when one is needed | The brokers, the printer, the station, the reviewer, the packer |
 | [`twins/printer/`](twins/printer/) | `printerTwin` | `printerTwin` | Its state in `printer`, plus `plating` and `harvesting` needs it posts | The printing broker, the printer over MQTT, the gantry, a person |
 | [`twins/gantry/`](twins/gantry/) | `gantryTwin` | `gantryTwin` | Its state in `gantry`, and while working, its action's handoff and watch | The gantry broker, the gantry over the line spec, a person |
-| [`twins/station/`](twins/station/) | `stationTwin` | `stationTwin` | Its state in `station` | The station over MQTT, a person |
+| [`twins/station/`](twins/station/) | `stationTwin` | `stationTwin` | Its state in `station`, and `station-servicing` after a fatal alarm | The station over MQTT, a person |
 | [`plates/`](plates/) | `plateIn` | `plateIn` | Nothing: it answers a station's entry scan by claiming the carrier's need | |
 | | `plateNote` | `plateNote` | Nothing: it keeps a station's ack or start on the carrier's need | |
 | | `plateOut` | `plateOut` | Nothing: it keeps a station's end or exit on the carrier's need and settles the need | |
 | [`provisioning/`](provisioning/) | `provisionMachine` | `provisionMachine` | Nothing: it adds the machine to its fleet and starts its twin | |
+| [`trial/`](trial/) | `floorTrial` | `floorTrial` | Its row in `trials`, holding the program | Its sales order's outcome |
+| | `floorTrialSuite` | `floorTrialSuite` | Each flavor's `floorTrial` | The last trial's report |
 
 ## The sales order
 
@@ -70,6 +72,10 @@ A reviewer who scans the plate and cancels its need sends the unit to a `reviewe
 ## Provisioning
 
 [`provisionMachine`](provisioning/provision-machine.ts) adds a machine to its fleet and starts its twin. A machine whose twin is running keeps it, so provisioning is safe to repeat. The site runs it once per machine of the tutorial floor at boot, and a person runs it from the Provision Machine form.
+
+## Trials
+
+[`floorTrial`](trial/floor-trial.ts) runs one sales order on the mock floor as a trial. It settles its program, retains it for the mock machines, stages the files and starts `salesOrderPipeline` the way intake does, then parks its row in `trials`. A trial's sales order reports its outcome to that row instead of the cloud. The trial then reads every row of its sales order and returns each unit's path. [`floorTrialSuite`](trial/floor-trial-suite.ts) runs several flavors, each as its own trial. See [Floor trials](../../docs/trials.md).
 
 ## Rules every workflow keeps
 

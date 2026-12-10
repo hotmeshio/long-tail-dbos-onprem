@@ -33,16 +33,21 @@ src/                         the site: Long Tail on DBOS
     twins/                   one never-ending workflow per machine: printer, gantry, station
     plates/                  a station asks about a plate, the site answers
     provisioning/            add a machine to its fleet and start its twin
+    trial/                   a floor trial: a sales order on the mock floor with programmed faults, and a suite of them
   activities/                the checkpointed steps the workflows call
     order/                   read the plan, verify and clean the order's files
     escalations/             find, resolve, release and cancel needs; plates
     cloud/                   report the outcome to the cloud
     machines/                add a machine to its fleet
+    trials/                  plan and stage a trial, retain its program, read its report
   brokers/                   read the queues, ask a policy, bind
     prioritizing/            reserve printers for sales orders and reprints, all or none on one line (policy: rank-demand)
     printing/                start each unit's print on the printer reserved for it
     gantry/                  the free gantry to the next printer (policy: next-stop)
     cloud-intake/            claim cloud sales orders on a loop, stage their files, start their runs
+    conveyor/                mock floor: bring each plate to its station
+    crew/                    mock floor: pack, review and service a trial's rows
+  trials/                    the trial program: flavors, the fault catalog, strikes(), the report
   fleets/                    each fleet's commands and codec: printer, gantry, station
   floor/                     the tutorial floor, and the requests a person makes for a machine or a plate
   config/                    roles, forms, scan schemes, search, people, workers, the workflow bot
@@ -52,12 +57,12 @@ src/                         the site: Long Tail on DBOS
   types/                     the sales order and outcome shapes shared with the cloud
 mock/                        the other side of the wire: printers, gantry, stations, conveyor
 scripts/                     npm run floor:provision, npm run seed:story
-docs/                        machines on the wire, recorded message streams, provisioning a host
+docs/                        machines on the wire, recorded message streams, floor trials, provisioning a host
 deploy/                      AWS (CDK) and the site machine's services
 tests/unit/                  one test file per module, mirroring src/ and mock/
 ```
 
-Each folder with a README tells its part: [workflows](src/workflows/README.md), [activities](src/activities/README.md), [brokers](src/brokers/README.md), [cloud intake](src/brokers/cloud-intake/README.md), [fleets](src/fleets/README.md), [mock floor](mock/README.md).
+Each folder with a README tells its part: [workflows](src/workflows/README.md), [activities](src/activities/README.md), [brokers](src/brokers/README.md), [cloud intake](src/brokers/cloud-intake/README.md), [fleets](src/fleets/README.md), [mock floor](mock/README.md), [floor trials](docs/trials.md).
 
 ## Every wait is an escalation
 
@@ -101,7 +106,8 @@ A sales order on this site is a DBOS workflow, [`salesOrderPipeline`](src/workfl
 | A station fails the plate | The unit goes to the `reviewer`, who chooses the next step: print again, a station, or final inspection |
 | The reviewer cancels a unit's need | The unit's workflow wakes and posts the unit for the `reviewer`; the reviewer chooses a station and submits, the unit parks that station's need, and the reviewer sets the plate on the conveyor |
 | The reviewer cancels a printer's `harvesting` need | The unit on the plate goes to the `reviewer` and the printer to `print-servicing` with `code: harvest-cancelled` |
-| A station faults while holding a plate | Its twin ends the need as lost and the unit goes to the `reviewer` |
+| A station faults while holding a plate | Its twin ends the need as lost, the unit goes to the `reviewer`, and the station waits in `station-servicing` for a person to sign it back; its plates wait on the conveyor meanwhile |
+| A station aborts a job or a plate is taken off by hand | The station gives the need back to its queue, and the conveyor brings the plate round again |
 | A printer raises an alarm or runs out of filament | Its twin moves to `print-servicing` with the alarm code; a person signs the machine back |
 | The gantry cannot move | Its twin moves to `gantry-servicing`; a person works the `harvesting` and `plating` needs meanwhile |
 | The gantry finds no part on the bed | The action fails with `code: no-part-on-bed`; the printer's `harvesting` need is posted again and the gantry's twin moves to `gantry-servicing` with that code |
@@ -121,11 +127,11 @@ A sales order on this site is a DBOS workflow, [`salesOrderPipeline`](src/workfl
 
 Every machine has a twin: a DBOS workflow in [`src/workflows/twins/`](src/workflows/twins/) that keeps one escalation open for the state the machine is in. The fleet's gateway hears the machine over MQTT and wakes the twin when the state ends. Every escalation carries the machine's `serialNumber`, so a machine's history is one facet search.
 
-The tutorial floor ([`src/floor/tutorial-floor.ts`](src/floor/tutorial-floor.ts)) is three printers in a row, a gantry over them and three stations on a conveyor, in three fleets:
+The tutorial floor ([`src/floor/tutorial-floor.ts`](src/floor/tutorial-floor.ts)) is four printers in a row, a gantry over them and three stations on a conveyor, in three fleets:
 
 | Fleet | Machines | Twin |
 |---|---|---|
-| `printer` | `p1s-01` to `p1s-03` (`PRN-001` to `PRN-003`) | `printerTwin` |
+| `printer` | `p1s-01` to `p1s-04` (`PRN-001` to `PRN-004`) | `printerTwin` |
 | `gantry` | `gantry-01` | `gantryTwin` |
 | `line-01` | `edge-01`, `mount-01`, `inspect-01`, each named on the wire by its UUID | `stationTwin` |
 
@@ -185,14 +191,14 @@ Each role owns its form and list schema. The workflow bot `dbos-workflows` opens
 |---|---|---|
 | `printer` | A printer's current state: `plating`, `idling`, `printing`, `harvesting`, `print-servicing` or `offline` | The printing broker, the printer over MQTT, or the gantry |
 | `gantry` | The gantry's current state: `waiting`, `working`, `gantry-servicing` or `offline`, and its one action at a time | The gantry broker, or the gantry over the line spec |
-| `station` | A station's current state: `running`, `servicing` or `offline` | The station over MQTT |
+| `station` | A station's current state: `running`, `servicing` (paused on an alarm that clears), `station-servicing` or `offline` | The station over MQTT, or a person in `station-servicing` |
 | `prioritizing` | A sales order's request for one printer per unit, or a unit's request for one printer on its line | The prioritizing broker, with the line and the printers |
 | `printing` | A unit that needs its frame printed on its reserved printer | The printer that printed it |
 | `edging`, `mounting`, `inspecting` | A unit whose plate waits for that station | The station that worked the plate |
 | `reviewer` | A unit that stopped, or that the reviewer stopped | Olive or Lee, with the next step |
 | `harvesting` | A printer whose printed plate waits to be lifted off, with the unit it printed | The gantry, Uma or Olive |
 | `plating` | A printer that needs a blank plate | The gantry, or Uma |
-| `print-servicing`, `gantry-servicing` | A machine a person looks at | Sam, signing the machine back |
+| `print-servicing`, `gantry-servicing`, `station-servicing` | A machine a person looks at | Sam, signing the machine back |
 | `packaging` | One unit at final inspection | Pat: a scan into the bag accepts it, the form rejects it |
 | `collating` | One sales order's bag | The last unit scanned into it |
 | `shift-lead` | A sales order the cloud stopped waiting for | Lee, with an acknowledgement |
@@ -254,7 +260,11 @@ With `SITE_FLOOR=tutorial`, the compose default, the site provisions the tutoria
 
 ### The mock floor
 
-The compose file includes a mock floor ([`mock/`](mock/README.md)) that plays every machine over MQTT: a printer finishes a job in `PRINT_SECONDS` (120), the gantry an action in `GANTRY_SECONDS`, and a station a job in `STATION_SECONDS`. `STATION_CAPACITY` lets each station work that many plates at once (1). The stations read each job's files over SMB from the `share` service. The site's `conveyor` broker plays the conveyor: once a station need has waited unclaimed `CONVEYOR_MIN_AGE_SECONDS` (30), it tells that station's mock the plate is at its entry, and the station scans it in. Each printer's spool lasts `SPOOL_PRINTS` prints (8), then the printer pauses with `07FF-8011` (out of filament) and waits in `print-servicing` for a person to resume it. Each of these raises trouble once: `PRINTER_ALARMS=p1s-02:0300-8008@40`, `GANTRY_REFUSES=1`, `GANTRY_EMPTY_BEDS=1`, `GANTRY_WRONG_TRAYS=1`, `STATION_FAILS=inspect-01:A-1043`, `STATION_PAUSES=mount-01:A-1042`, `STATION_FAULTS=edge-01:A-1042`.
+The compose file includes a mock floor ([`mock/`](mock/README.md)) that plays every machine over MQTT: a printer finishes a job in `PRINT_SECONDS` (120), the gantry an action in `GANTRY_SECONDS`, and a station a job in `STATION_SECONDS`. `STATION_CAPACITY` lets each station work that many plates at once (1). The stations read each job's files over SMB from the `share` service. The site's `conveyor` broker plays the conveyor: once a station need has waited unclaimed `CONVEYOR_MIN_AGE_SECONDS` (30), it tells that station's mock the plate is at its entry, and the station scans it in. A cloud order runs clean on the mock floor.
+
+### Floor trials
+
+A floor trial runs one sales order on the mock floor with the faults its flavor programs: golden path, a reprint, a plate sent back from mounting to edging, printer, gantry, station or packer trouble, custom rates, or chaos. The mock machines read the trial's program and send the fault's messages themselves; the `packing`, `reviewing` and `servicing` brokers stand in for the people on the trial's rows. Every fault strikes only on a unit's first tries, so every trial ends with the bag closed, and the trial returns each unit's path. On the dashboard, invoke **floorTrial** or **floorTrialSuite**; over MCP, `invoke_workflow` with `{ "flavor": "custom", "printerRate": 50, "packagingRate": 25 }`. See [Floor trials](docs/trials.md).
 
 ### Sales orders
 

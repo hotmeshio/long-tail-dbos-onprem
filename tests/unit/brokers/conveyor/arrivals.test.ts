@@ -19,6 +19,11 @@ describe('arrivals', () => {
     ]);
   });
 
+  it("tells the station which print of the unit the plate carries", () => {
+    const row = need('1', '2026-12-10T12:00:00Z', { carrierId: 'PL-1', unitId: 'A-1-1', attempt: 2 });
+    expect(arrivals([row], NOW, MIN_AGE_MS)).toEqual([{ process: ROLE.MOUNTING, carrierId: 'PL-1', needId: '1', unitId: 'A-1-1', attempt: 2 }]);
+  });
+
   it('holds a need younger than the minimum age', () => {
     expect(arrivals([need('1', '2026-12-10T12:00:01Z')], NOW, MIN_AGE_MS)).toEqual([]);
     expect(arrivals([need('1', '2026-12-10T12:00:01Z')], NOW, 0)).toHaveLength(1);

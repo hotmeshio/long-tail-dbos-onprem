@@ -55,6 +55,8 @@ export interface StagedItem extends Omit<SalesOrderItem, 'assets'> {
 export interface SalesOrderInput extends Omit<SalesOrder, 'items'> {
   escalationId: string;
   items: StagedItem[];
+  /** A trial's sales order: its outcome goes to the trial's row on the site, not to the cloud. */
+  trial?: boolean;
 }
 
 /** What `orderPipeline` starts with: one physical unit, its files, and where its sales order waits. */

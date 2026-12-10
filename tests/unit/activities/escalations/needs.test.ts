@@ -7,7 +7,7 @@ const bot = vi.hoisted(() => ({ workflowBotId: vi.fn() }));
 vi.mock('@hotmeshio/long-tail', () => ({ api: { botAccounts: bots }, createClient }));
 vi.mock('../../../../src/config/workflow-bot', () => bot);
 
-import { cancelNeedOf, findNeed, loseNeedsOf, needHasNote, noteNeedAs, releaseNeedOf, resolveNeedAs } from '../../../../src/activities/escalations/needs';
+import { cancelNeedOf, findNeed, loseNeedsOf, needHasNote, noteNeedAs, releaseNeedAs, resolveNeedAs } from '../../../../src/activities/escalations/needs';
 import { ESCALATION_STATUS, OUTCOME, ROLE } from '../../../../src/modules/constants';
 
 const WORKFLOW_BOT = 'workflow-bot-id';
@@ -75,10 +75,12 @@ describe('needs', () => {
     expect(await resolveNeedAs('bot-prn-001', 'need-1', { outcome: OUTCOME.DONE })).toBe(false);
   });
 
-  it('gives a claimed need back to its queue', async () => {
+  it('gives a claimed need back to its queue as the fleet that holds it', async () => {
     escalations.release.mockResolvedValue({ status: 200 });
-    expect(await releaseNeedOf('need-1')).toBe(true);
+    expect(await releaseNeedAs('bot-prn-001', 'need-1')).toBe(true);
     expect(escalations.release).toHaveBeenCalledWith({ id: 'need-1', quiet: true });
+    escalations.release.mockResolvedValue({ status: 409 });
+    expect(await releaseNeedAs('bot-prn-001', 'need-1')).toBe(false);
   });
 
   it('ends every need a faulted machine holds as lost', async () => {

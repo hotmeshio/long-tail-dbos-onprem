@@ -3,7 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ACK_RESULT, EXECUTION_STATUS, MESSAGE, PROCESS_OUTCOME, REASON_CODE } from '../../../../src/fleets/spec';
 import { GANTRY_DEFECT } from '../../../../src/fleets/gantry/catalog';
 import { GANTRY_EVENT, GANTRY_FAIL, LOG_EVENTS } from '../../../../src/modules/constants';
+import { AREA, GANTRY_ALARM_CODE, GANTRY_FAULT } from '../../../../src/trials';
 import { makeGantryHarness as rig } from '../../../helpers/gantry-harness';
+import { programsOf, striking } from '../../../helpers/trial-program';
+
+const programmed = (kind: string) => programsOf(striking(AREA.GANTRY, kind));
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -21,8 +25,8 @@ describe('MockGantry trouble', () => {
     expect(events(MESSAGE.PROCESS_START)).toHaveLength(1);
   });
 
-  it('rejects as many actions as it is set to refuse, then takes the next', async () => {
-    const { sendMove, settle, acks, events, logged } = await rig({ refuses: 1 });
+  it("refuses a trial unit's first move, then takes the next", async () => {
+    const { sendMove, settle, acks, events, logged } = await rig({ programs: programmed(GANTRY_FAULT.REFUSED) });
     const first = sendMove({}, 'cmd-1');
     await settle();
     const second = sendMove({}, 'cmd-2');
@@ -43,7 +47,7 @@ describe('MockGantry trouble', () => {
   });
 
   it('ends a pickup that finds no plate as failed, sends nothing to the outfeed, and is ready again', async () => {
-    const { sendMove, settle, events, entered, names } = await rig({ emptyBeds: 1 });
+    const { sendMove, settle, events, entered, names } = await rig({ programs: programmed(GANTRY_FAULT.EMPTY_BED) });
     sendMove();
     await settle();
     expect(events(MESSAGE.PROCESS_END)[0]).toMatchObject({
@@ -56,9 +60,31 @@ describe('MockGantry trouble', () => {
     expect(names().at(-1)).toBe(MESSAGE.READY_FOR_WORK);
   });
 
-  it('reads a different plate at pick when set to misread, and sends that plate on', async () => {
+  it('jams mid-move under a CRITICAL alarm it clears, ends nothing and sends nothing on', async () => {
+    const { sendMove, settle, events, entered, names } = await rig({ programs: programmed(GANTRY_FAULT.ALARM) });
+    sendMove();
+    await settle();
+    expect(events(MESSAGE.ALARM_OCCURRED)[0]).toMatchObject({ alarm_code: GANTRY_ALARM_CODE, severity: 'CRITICAL', active: true, caused_stop: true, carrier_id: 'PL-7' });
+    expect(events(MESSAGE.ALARM_CLEARED)[0]).toMatchObject({ alarm_code: GANTRY_ALARM_CODE, active: false });
+    expect(events(MESSAGE.PROCESS_END)).toEqual([]);
+    expect(entered).toEqual([]);
+    expect(names().at(-1)).toBe(MESSAGE.READY_FOR_WORK);
+  });
+
+  it("runs a trial unit's second move clean, and a unit no trial names", async () => {
+    const { sendMove, settle, events } = await rig({ programs: programmed(GANTRY_FAULT.EMPTY_BED) });
+    sendMove({ unitId: 'A-1042-1' });
+    await settle();
+    sendMove({ unitId: 'A-1042-1' });
+    await settle();
+    sendMove({ unitId: 'B-9-1' });
+    await settle();
+    expect(events(MESSAGE.PROCESS_END).map((end) => end.outcome)).toEqual([PROCESS_OUTCOME.FAIL, PROCESS_OUTCOME.PASS, PROCESS_OUTCOME.PASS]);
+  });
+
+  it('reads a different plate at pick when the trial says, and sends that plate on', async () => {
     const plates = ['PL-READ', 'PL-NEW'];
-    const { sendMove, settle, events, entered } = await rig({ wrongTrays: 1, mintPlate: () => plates.shift() ?? 'PL-X' });
+    const { sendMove, settle, events, entered } = await rig({ programs: programmed(GANTRY_FAULT.WRONG_TRAY), mintPlate: () => plates.shift() ?? 'PL-X' });
     sendMove({ carrierId: 'PL-7' });
     await settle();
     expect(events(MESSAGE.PROCESS_START)[0].carrier_id).toBe('PL-READ');

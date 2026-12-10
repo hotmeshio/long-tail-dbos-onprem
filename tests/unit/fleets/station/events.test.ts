@@ -25,6 +25,13 @@ describe('stationEvents', () => {
     expect(seen.body?.body).toEqual(scan);
   });
 
+  it('keeps a missed read on the line and asks for no job', () => {
+    const seen = decodeOne(fromEdge(MESSAGE.PRODUCT_ENTRY_SCAN, { carrier_id: null, scan_data: '', scan_status: 'NO_READ' }));
+    expect(seen.parsed).toMatchObject({ kind: 'report', key: MESSAGE.PRODUCT_ENTRY_SCAN });
+    expect(seen.answer).toBeUndefined();
+    expect(seen.notice).toBeUndefined();
+  });
+
   it('keeps the ack and the start on the need, and receipts the start alone', () => {
     const ack = decodeOne(fromEdge(MESSAGE.PROCESS_JOB_CREATE_ACK, { result: 'ACCEPTED' }));
     const start = decodeOne(fromEdge(MESSAGE.PROCESS_START));

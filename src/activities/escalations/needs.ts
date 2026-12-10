@@ -61,9 +61,9 @@ export async function needHasNote(needId: string, itemKey: string): Promise<bool
   return result.status < 400 && items.some((item) => item.itemKey === itemKey);
 }
 
-/** Give a claimed need back to its queue. */
-export async function releaseNeedOf(needId: string): Promise<boolean> {
-  const lt = clientFor(await workflowBotId());
+/** Give a claimed need back to its queue, as the fleet that holds it: only the holder may release. */
+export async function releaseNeedAs(fleetAccount: string, needId: string): Promise<boolean> {
+  const lt = await fleetClient(fleetAccount);
   const result: Result = await lt.escalations.release({ id: needId, quiet: true });
   return result.status < 400;
 }

@@ -20,11 +20,10 @@ const MOCK_FLOOR = {
   COMMAND: ['node', 'build/mock/main.js'],
   MEMORY_MIB: 128,
   FLOOR: 'tutorial',
-  SPOOL_PRINTS: '8',
   STATION_SECONDS: '3',
   /** Each mock printer serves its SD card on its own port of the machine; the access code is the mock's, not a real printer's. */
   PRINTER_HOSTS: '*:127.0.0.1',
-  PRINTER_FTPS_PORTS: 'p1s-01:9901,p1s-02:9902,p1s-03:9903',
+  PRINTER_FTPS_PORTS: 'p1s-01:9901,p1s-02:9902,p1s-03:9903,p1s-04:9904',
   PRINTER_CODES: '*:mock-printer',
   /** The stations read job files from the share in site-services on the same machine; the login is the mock\'s. */
   SHARE_HOSTS: '*:127.0.0.1',
@@ -151,7 +150,6 @@ export class SiteStack extends cdk.Stack {
           SITE_ID: config.siteId,
           MACHINE_MQTT_URL: config.mqttUrl,
           PRINT_SECONDS: String(config.mockPrintSeconds),
-          SPOOL_PRINTS: MOCK_FLOOR.SPOOL_PRINTS,
           STATION_SECONDS: MOCK_FLOOR.STATION_SECONDS,
           BAMBU_FTPS_PORTS: MOCK_FLOOR.PRINTER_FTPS_PORTS,
           BAMBU_ACCESS_CODES: MOCK_FLOOR.PRINTER_CODES,

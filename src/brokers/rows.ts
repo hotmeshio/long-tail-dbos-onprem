@@ -8,6 +8,8 @@ export interface BrokerRow {
   created_at?: string;
   signal_key?: string | null;
   metadata?: Record<string, unknown> | null;
+  /** The data the wait was opened with, as JSON. */
+  escalation_payload?: string | null;
 }
 
 /** The rows in a list or search result. A failed read is an error. */

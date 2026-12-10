@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const escalations = vi.hoisted(() => ({ resolve: vi.fn(), claimByMetadata: vi.fn(), accumulate: vi.fn() }));
+const escalations = vi.hoisted(() => ({ resolve: vi.fn(), claimByMetadata: vi.fn(), accumulate: vi.fn(), searchByFacets: vi.fn() }));
 const createClient = vi.hoisted(() => vi.fn());
 const machines = vi.hoisted(() => ({
   MAX_MACHINE_PAGE: 500,
@@ -8,7 +8,7 @@ const machines = vi.hoisted(() => ({
   controllerName: (siteId: string, lineId: string) => `line-controller-${siteId}-${lineId}`,
   answerItem: (args: Record<string, unknown>, op?: string) => ({ itemKey: 'answer', payload: { args, op } }),
 }));
-const needs = vi.hoisted(() => ({ findNeed: vi.fn(), needHasNote: vi.fn(), noteNeedAs: vi.fn(), releaseNeedOf: vi.fn(), resolveNeedAs: vi.fn() }));
+const needs = vi.hoisted(() => ({ findNeed: vi.fn(), needHasNote: vi.fn(), noteNeedAs: vi.fn(), releaseNeedAs: vi.fn(), resolveNeedAs: vi.fn() }));
 const bot = vi.hoisted(() => ({ workflowBotId: vi.fn() }));
 vi.mock('@hotmeshio/long-tail', () => ({ api: {}, Machines: machines, createClient }));
 vi.mock('../../../../src/config/workflow-bot', () => bot);
@@ -31,6 +31,7 @@ describe('plate reports', () => {
     for (const fn of [...Object.values(escalations), ...Object.values(needs)]) fn.mockReset();
     escalations.resolve.mockResolvedValue({ status: 200 });
     escalations.accumulate.mockResolvedValue({ status: 200 });
+    escalations.searchByFacets.mockResolvedValue({ status: 200, data: [] });
     needs.findNeed.mockResolvedValue('need-1');
     needs.noteNeedAs.mockResolvedValue(true);
     needs.needHasNote.mockResolvedValue(true);
@@ -94,7 +95,7 @@ describe('plate reports', () => {
 
   it('gives the need back when a carrier is taken off by hand', async () => {
     await closePlate(report(STATION_MESSAGE.PRODUCT_EXIT, { departure_reason: DEPARTURE.MANUAL_REMOVAL }));
-    expect(needs.releaseNeedOf.mock.calls).toEqual([['need-1']]);
+    expect(needs.releaseNeedAs.mock.calls).toEqual([[FLEET_ACCOUNT, 'need-1']]);
   });
 
   it('finds a report\'s need by its job id before its carrier', async () => {
