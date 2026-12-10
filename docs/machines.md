@@ -98,7 +98,7 @@ The twin embeds a printer form on its row in each state it waits in (`printing`,
 
 A broker's bind carries no `action`, so it still binds an idle printer to an order.
 
-Every mock printer has a spool. `SPOOL_PRINTS` sets how many prints one spool lasts (8 on the mock floor; 0 is an endless spool), and the print after the last runs out at half way. `PRINTER_ALARMS=p1s-02:0300-8008@40` pauses one printer's next print at 40 percent with that `print_error`.
+On the mock floor, a [floor trial](trials.md) has a printer pause with `0300-8008`, run out of filament with `07FF-8011`, or fail its print, for the units the trial names.
 
 ## A machine drops off the network
 
@@ -139,7 +139,7 @@ The blank plate is seated before the printed one goes to the outfeed, since the 
 | The gantry rejects the action | The handoff is refused, the need is posted again, and the gantry goes to `gantry-servicing` with the reason code |
 | The gantry raises an alarm during an action | The action fails with the alarm's code and the gantry goes to `gantry-servicing` |
 
-On the mock floor, `GANTRY_WRONG_TRAYS=1` has the gantry misread its next pickup, `GANTRY_EMPTY_BEDS=1` find its next pickup empty, and `GANTRY_REFUSES=1` reject its next action.
+On the mock floor, a [floor trial](trials.md) has the gantry misread a pickup, find the bed empty, reject the action, or jam under a `CRITICAL` alarm.
 
 ## A station works a carrier
 
@@ -168,7 +168,7 @@ The unit parks its need for the station before the carrier gets there: an unclai
 
 Each receipt confirms one event, as soon as the site has saved it (`MACHINE_RECEIPT_DELAY_MS=0`). The spec receipts the scan, the start, the end, the exit and both alarm events; the ack and `connection_status` go at QoS 1 with no receipt. Messages from a station are found by `process_job_id`, and by `carrier_id` when a message has none.
 
-A station takes one carrier at a time unless it has more places (`STATION_CAPACITY` on the mock). Each carrier is its own need, claimed at its own scan and resolved at its own exit, all under the station's fleet account with `serialNumber` naming the station. A fatal station alarm ends every need the station holds as lost.
+A station takes one carrier at a time unless it has more places (`STATION_CAPACITY` on the mock). Each carrier is its own need, claimed at its own scan and resolved at its own exit, all under the station's fleet account with `serialNumber` naming the station. A fatal station alarm ends every need the station holds as lost, so each unit goes to the reviewer, and the station's twin opens a `station-servicing` row. Until a person signs the station back, the site answers no scan from it and its plates wait on the conveyor. A station that gives a carrier back (an abort, or a carrier taken off by hand) has its need released by the station's fleet account, which holds the claim, and the conveyor brings the plate round again.
 
 **Files.** The site serves each sales order's files over SMB from a read-only share, `\\site-1\manufacturing`, run beside the broker. A job names each file as `\\site-1\manufacturing\<order dir>\<file>` with its `sha256`; the edger reads the frame and the prescription, the others the prescription. A station that cannot read a file, or reads one whose hash differs, acknowledges `REJECTED` with `reason_code: RECIPE_UNAVAILABLE` and lets the carrier go as `REJECTED_ENTRY`; the need fails with that code.
 
@@ -176,7 +176,7 @@ A station takes one carrier at a time unless it has more places (`STATION_CAPACI
 
 **A reviewer steps in.** A failed or lost plate, a packaging rejection, or a reviewer who scans the plate and cancels its need sends the unit to a `reviewer` row. The reviewer chooses the next state and submits, which parks that station's need, then sets the plate on the conveyor. The station's scan claims the need when the plate reaches it. On the mock floor the conveyor broker brings the plate to that station, so a reviewer's choice is all it takes to send a plate anywhere on the line.
 
-**Alarms.** `alarm_occurred` and `alarm_cleared` carry `alarm_uuid`, `alarm_code`, `severity` (`WARNING` pauses, `CRITICAL` faults), `message` and `caused_stop`; the clear adds `triggered_ts` and `cleared_ts`. `STATION_FAILS=inspect-01:A-1043` fails one unit at one station, `STATION_PAUSES=mount-01:A-1042` holds one, and `STATION_FAULTS=edge-01:A-1042` faults the station while it holds the carrier.
+**Alarms.** `alarm_occurred` and `alarm_cleared` carry `alarm_uuid`, `alarm_code`, `severity` (`WARNING` pauses, `CRITICAL` faults), `message` and `caused_stop`; the clear adds `triggered_ts` and `cleared_ts`. On the mock floor, a [floor trial](trials.md) has a station miss a read (`NO_READ`, which the site keeps on the line and asks no job for), refuse a job, pause, fault, fail a plate, or abort a job, which gives the need back so the plate rides round again.
 
 ## Commands sent by hand
 

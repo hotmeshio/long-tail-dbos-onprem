@@ -10,10 +10,10 @@ const MACHINE_QUEUES = [ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.PLATING, ROLE.HAR
 /** A member for every queue a person works, so each queue has someone to sign in as. */
 export const people: Person[] = [
   { externalId: 'uma-unload', displayName: 'Uma (plates)', roles: [ROLE.HARVESTING, ROLE.PLATING] },
-  { externalId: 'sam-servicing', displayName: 'Sam (servicing)', roles: [ROLE.PRINT_SERVICING, ROLE.GANTRY_SERVICING] },
+  { externalId: 'sam-servicing', displayName: 'Sam (servicing)', roles: [ROLE.PRINT_SERVICING, ROLE.GANTRY_SERVICING, ROLE.STATION_SERVICING] },
   { externalId: 'olive-operator', displayName: 'Olive (reviewer)', roles: [ROLE.REVIEWER, ...MACHINE_QUEUES] },
   { externalId: 'pat-packer', displayName: 'Pat (packer)', roles: [ROLE.PACKAGING, ROLE.COLLATING] },
-  { externalId: 'lee-shift-lead', displayName: 'Lee (shift lead)', roles: [ROLE.SHIFT_LEAD, ROLE.REVIEWER] },
+  { externalId: 'lee-shift-lead', displayName: 'Lee (shift lead)', roles: [ROLE.SHIFT_LEAD, ROLE.REVIEWER, ROLE.TRIALS] },
 ];
 
 const CONFLICT = 409;

@@ -5,10 +5,10 @@ import { log } from '../src/lib/logger';
 import { LOG_EVENTS, PROCESS } from '../src/modules/constants';
 import { Floor } from './floor';
 import { printerLogin } from '../src/floor/printer-access';
-import { MockGantry, MockPrinter, MockStation, cardTls, type MachineSettings, type PrinterAlarm } from './machines';
+import { MockGantry, MockPrinter, MockStation, cardTls, type MachineSettings } from './machines';
 import type { CardTls } from './machines/printer-card';
-import { printErrorOf } from './machines/printer';
 import { shareLogin, smbReader, type ReadFile } from './machines/share';
+import { Programs } from './program';
 
 type Played = MockPrinter | MockGantry | MockStation;
 
@@ -18,18 +18,6 @@ const MQTT_VERSION = 5;
 const DEFAULTS = { SITE_ID: 'site-1', TOPIC_ROOT: 'line/v1', TIMEZONE: 'America/Chicago' } as const;
 const SECONDS_ENV: Record<string, string> = { [PROCESS.PRINT]: 'PRINT_SECONDS', [PROCESS.MOVE]: 'GANTRY_SECONDS' };
 const STATION_SECONDS = 'STATION_SECONDS';
-
-/** What the environment tells the mock machines to do wrong. */
-export interface Mischief {
-  printerAlarms: Record<string, PrinterAlarm>;
-  spoolPrints: number;
-  gantryRefuses: number;
-  gantryEmptyBeds: number;
-  gantryWrongTrays: number;
-  stationFails: Record<string, string[]>;
-  stationPauses: Record<string, string[]>;
-  stationFaults: Record<string, string[]>;
-}
 
 function required(name: string): string {
   const value = process.env[name];
@@ -44,47 +32,11 @@ function seconds(name: string, def: MachineDef): number {
   return value;
 }
 
-const entries = (raw: string | undefined) => (raw ?? '').split(',').map((entry) => entry.trim()).filter(Boolean);
-
-/** `STATION_FAILS=inspect-01:A-1043,edge-01:A-1042` lists orders per machine. */
-export function parseOrders(name: string, raw: string | undefined): Record<string, string[]> {
-  const orders: Record<string, string[]> = {};
-  for (const pair of entries(raw)) {
-    const [machineId, orderId] = pair.split(':');
-    if (!machineId || !orderId) throw new Error(`${name} entries read machine:order, got "${pair}"`);
-    (orders[machineId] ??= []).push(orderId);
-  }
-  return orders;
-}
-
-/** `PRINTER_ALARMS=p1s-02:0300-8008@40` names, per printer, the error it pauses on (`filament-out` or a code) and the percent it strikes at. */
-export function parsePrinterAlarms(raw: string | undefined): Record<string, PrinterAlarm> {
-  const alarms: Record<string, PrinterAlarm> = {};
-  for (const entry of entries(raw)) {
-    const [machineId, rest = ''] = entry.split(':');
-    const [code, at] = rest.split('@');
-    const percent = Number(at);
-    if (!machineId || !code || !at || !(percent >= 0 && percent <= 100)) throw new Error(`PRINTER_ALARMS entries read machine:code@percent, got "${entry}"`);
-    printErrorOf(code);
-    alarms[machineId] = { code, percent };
-  }
-  return alarms;
-}
-
 /** A whole count of zero or more; unset reads as zero. */
 export function parseCount(name: string, raw: string | undefined): number {
   const count = Number(raw || 0);
   if (!Number.isInteger(count) || count < 0) throw new Error(`${name} must be a whole number of 0 or more, got "${raw}"`);
   return count;
-}
-
-/**
- * `SPOOL_PRINTS=8` gives every printer a spool that lasts that many prints.
- * Each printer starts one print further into its spool than the one before it,
- * so the fleet runs out one printer at a time. Zero is an endless spool.
- */
-export function spoolOf(spoolPrints: number, index: number): { spoolPrints?: number; spoolLeft?: number } {
-  return spoolPrints ? { spoolPrints, spoolLeft: spoolPrints - (index % spoolPrints) } : {};
 }
 
 /** The tutorial floor's machines, one fleet per fleet id. */
@@ -119,8 +71,8 @@ export function oneMachine(argv: string[], fleets: FleetDef[]): FleetDef | null 
   return { ...fleet, machines: [def] };
 }
 
-function machinesOf(fleet: FleetDef, url: string, floor: Floor, mischief: Mischief, stationCapacity: number, tls: () => CardTls, readFile: () => ReadFile): Played[] {
-  return fleet.machines.map((def, index) => {
+function machinesOf(fleet: FleetDef, url: string, floor: Floor, programs: Programs, stationCapacity: number, tls: () => CardTls, readFile: () => ReadFile): Played[] {
+  return fleet.machines.map((def) => {
     const id = def.machineId;
     const settings: MachineSettings = {
       topicRoot: process.env.MACHINE_TOPIC_ROOT || DEFAULTS.TOPIC_ROOT,
@@ -130,32 +82,22 @@ function machinesOf(fleet: FleetDef, url: string, floor: Floor, mischief: Mischi
     const link = new Machines.MqttMachineLink({ url, protocolVersion: MQTT_VERSION });
     if (def.process === PROCESS.PRINT) {
       const card = { ...printerLogin(id), tls: tls() };
-      return new MockPrinter(def, fleet, link, { topicRoot: settings.topicRoot, cycleMs: settings.cycleMs, heartbeats: settings.heartbeats, alarm: mischief.printerAlarms[id], ...spoolOf(mischief.spoolPrints, index), card });
+      return new MockPrinter(def, fleet, link, { topicRoot: settings.topicRoot, cycleMs: settings.cycleMs, heartbeats: settings.heartbeats, programs, card });
     }
     const timezone = process.env.SITE_TIMEZONE || DEFAULTS.TIMEZONE;
     if (def.process === PROCESS.MOVE) {
-      return new MockGantry(def, fleet, link, {
-        ...settings, timezone, refuses: mischief.gantryRefuses, emptyBeds: mischief.gantryEmptyBeds, wrongTrays: mischief.gantryWrongTrays,
-      }, floor);
+      return new MockGantry(def, fleet, link, { ...settings, timezone, programs }, floor);
     }
-    const orders = { failOrders: mischief.stationFails[id], pauseOrders: mischief.stationPauses[id], faultOrders: mischief.stationFaults[id] };
-    return new MockStation(def, fleet, link, { ...settings, ...orders, timezone, readFile: readFile(), capacity: stationCapacity }, floor);
+    return new MockStation(def, fleet, link, { ...settings, programs, timezone, readFile: readFile(), capacity: stationCapacity }, floor);
   });
 }
 
 async function main(): Promise<void> {
   const url = required('MACHINE_MQTT_URL');
-  const mischief: Mischief = {
-    printerAlarms: parsePrinterAlarms(process.env.PRINTER_ALARMS),
-    spoolPrints: parseCount('SPOOL_PRINTS', process.env.SPOOL_PRINTS),
-    gantryRefuses: parseCount('GANTRY_REFUSES', process.env.GANTRY_REFUSES),
-    gantryEmptyBeds: parseCount('GANTRY_EMPTY_BEDS', process.env.GANTRY_EMPTY_BEDS),
-    gantryWrongTrays: parseCount('GANTRY_WRONG_TRAYS', process.env.GANTRY_WRONG_TRAYS),
-    stationFails: parseOrders('STATION_FAILS', process.env.STATION_FAILS),
-    stationPauses: parseOrders('STATION_PAUSES', process.env.STATION_PAUSES),
-    stationFaults: parseOrders('STATION_FAULTS', process.env.STATION_FAULTS),
-  };
-  const fleets = floorFleets(process.env.SITE_ID || DEFAULTS.SITE_ID);
+  const siteId = process.env.SITE_ID || DEFAULTS.SITE_ID;
+  const programs = new Programs(siteId);
+  await programs.start(new Machines.MqttMachineLink({ url, protocolVersion: MQTT_VERSION }));
+  const fleets = floorFleets(siteId);
   const one = oneMachine(process.argv, fleets);
   const floor = new Floor();
   const stationCapacity = Math.max(1, parseCount('STATION_CAPACITY', process.env.STATION_CAPACITY));
@@ -163,7 +105,7 @@ async function main(): Promise<void> {
   const tls = () => (made ??= cardTls());
   let reader: ReadFile | undefined;
   const readFile = () => (reader ??= smbReader(shareLogin()));
-  const machines = (one ? [one] : fleets).flatMap((fleet) => machinesOf(fleet, url, floor, mischief, stationCapacity, tls, readFile));
+  const machines = (one ? [one] : fleets).flatMap((fleet) => machinesOf(fleet, url, floor, programs, stationCapacity, tls, readFile));
   for (const machine of machines) await machine.start();
 
   const stop = () => void Promise.all(machines.map((machine) => machine.stop())).finally(() => process.exit(0));

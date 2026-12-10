@@ -18,13 +18,14 @@ export const tutorialMachines: MachineRequest[] = [
   printer(1),
   printer(2),
   printer(3),
+  printer(4),
   { fleetId: FLEET.GANTRY, machineId: 'gantry-01' },
   station('edge-01', 'c709ebb8-f0d3-4313-a781-b455b29d5db0', PROCESS.EDGING, 'REC-EDGE-STD', 'Lens edger'),
   station('mount-01', '448d15be-e04b-4cdc-9900-043b21b634b3', PROCESS.MOUNTING, 'REC-MOUNT-STD', 'Lens mounter'),
   station('inspect-01', 'f7a17f67-15f4-422f-a12e-ee91119604d3', PROCESS.INSPECTING, 'REC-INSPECT-STD', 'Final inspection'),
 ];
 
-/** The same machines, fully defined: three printers in a row, the gantry over them, three stations on a conveyor, line-01. */
+/** The same machines, fully defined: four printers in a row, the gantry over them, three stations on a conveyor, line-01. */
 export const tutorialFloor: FloorMachine[] = tutorialMachines.map(defineMachine);
 
 /** The order queues each fleet's machines take work from. */

@@ -4,13 +4,15 @@ import { Machines, type FleetDef, type MachineDef, type MachineIdent, type Machi
 
 import { log } from '../../src/lib/logger';
 import { BAMBU_CHANNEL, PRINTER_COMMAND, PRINT_STATE } from '../../src/fleets/printer/bambu';
+import { jobOf } from '../../src/fleets/printer/bambu/protocol';
 import { LOG_EVENTS } from '../../src/modules/constants';
+import { AREA, PRINTER_CODE, PRINTER_FAULT } from '../../src/trials';
+import type { Programs } from '../program';
 import { fullReport } from './full-report';
 import { serveCard, type CardTls, type StoredFile } from './printer-card';
 
 const { QOS } = Machines;
 
-export const FILAMENT_OUT = 'filament-out';
 /** `print_error` for the external spool running out (07FF-8011). */
 export const RUNOUT = 134184977;
 /** `err_code` for a print the printer refuses while busy. */
@@ -20,22 +22,18 @@ const BUSY_STATES: readonly string[] = [PRINT_STATE.PREPARE, PRINT_STATE.RUNNING
 const PREP_STAGES = [2, 1, 7];
 const IDLE_STAGE = 255;
 const LAYERS = 8;
-const RUNOUT_PERCENT = 50;
+/** Where each programmed fault strikes, in percent of the print. */
+const STRIKE_PERCENT: Record<string, number> = { [PRINTER_FAULT.PAUSED]: 40, [PRINTER_FAULT.FILAMENT_OUT]: 50, [PRINTER_FAULT.FAILED]: 60 };
 const ACK_OK = { reason: 'success', result: 'success' };
 /** A P1S keeps reporting its temperatures; the mock sends them this often when nothing else changed. */
 const HEARTBEAT_MS = 30_000;
-
-/** The error a printer raises partway through its first print: `filament-out`, or a code such as `0300-8008`. */
-export interface PrinterAlarm { code: string; percent: number }
 
 export interface PrinterSettings {
   topicRoot: string;
   /** How long one print takes, preparation included. */
   cycleMs: number;
-  alarm?: PrinterAlarm;
-  /** Prints one spool lasts; the print after the last runs out partway. Unset, the spool never ends. */
-  spoolPrints?: number;
-  spoolLeft?: number;
+  /** The trials on the floor: a print for a trial's unit may fail as the trial says, at the trial's pace. */
+  programs?: Programs;
   /** The printer's SD card over FTPS. */
   card: { port: number; code: string; tls: CardTls };
   /** Temperatures on a timer; tests turn it off. */
@@ -44,9 +42,8 @@ export interface PrinterSettings {
 
 /** A `print_error` from its written form: `07FF-8011` → 134184977. */
 export function printErrorOf(code: string): number {
-  if (code === FILAMENT_OUT) return RUNOUT;
   const hex = code.replace('-', '');
-  if (!/^[0-9A-Fa-f]{8}$/.test(hex)) throw new Error(`a printer alarm is filament-out or a code such as 0300-8008, got "${code}"`);
+  if (!/^[0-9A-Fa-f]{8}$/.test(hex)) throw new Error(`a printer error reads like 0300-8008, got "${code}"`);
   return parseInt(hex, 16);
 }
 
@@ -57,7 +54,8 @@ export function printErrorOf(code: string): number {
  * print request names a file on the card; the printer acks it, names the job,
  * heats and levels (`stg_cur`), lays its layers, and finishes. Between full
  * reports it sends only what changed. An error pauses the print until it is
- * resumed or stopped. After long-tail-mqtt-printer (src/sim/printer.ts).
+ * resumed or stopped. A print for a trial's unit fails as the trial says.
+ * After long-tail-mqtt-printer (src/sim/printer.ts).
  */
 export class MockPrinter {
   readonly ident: MachineIdent;
@@ -65,15 +63,14 @@ export class MockPrinter {
   private report: Record<string, any> = { gcode_state: PRINT_STATE.IDLE, stg_cur: IDLE_STAGE, mc_percent: 0, mc_remaining_time: 0, layer_num: 0, total_layer_num: LAYERS, subtask_name: '', gcode_file: '', print_error: 0, nozzle_temper: 24, nozzle_target_temper: 0, bed_temper: 22, bed_target_temper: 0 };
   private seq = 1_000;
   private timer?: NodeJS.Timeout;
-  private alarmed = false;
-  private spoolLeft: number | undefined;
+  /** The fault this print is programmed to meet, until it strikes. */
+  private fault: string | null = null;
   private server?: Server;
   private work: Promise<void> = Promise.resolve();
   private beat?: NodeJS.Timeout;
 
   constructor(private readonly def: MachineDef, fleet: FleetDef, private readonly link: MachineLink, private readonly settings: PrinterSettings) {
     this.ident = Machines.identOf(fleet, def.machineId);
-    this.spoolLeft = settings.spoolLeft ?? settings.spoolPrints;
   }
 
   get machineId(): string {
@@ -139,7 +136,6 @@ export class MockPrinter {
         return this.change({ gcode_state: PRINT_STATE.PAUSE });
       case PRINTER_COMMAND.RESUME:
         await this.ack(p);
-        if (this.report.print_error === RUNOUT) this.spoolLeft = this.settings.spoolPrints;
         return this.change({ gcode_state: PRINT_STATE.RUNNING, print_error: 0 });
       case PRINTER_COMMAND.STOP:
         await this.ack(p);
@@ -165,8 +161,13 @@ export class MockPrinter {
     await this.ack(p);
     log(LOG_EVENTS.PRINTER_JOB_QUEUED, { machineId: this.machineId, job: p.subtask_name, file: name });
     await this.change({ subtask_name: p.subtask_name, gcode_file: name });
+    const unitId = jobOf(p.subtask_name)?.unitId ?? null;
+    const { programs } = this.settings;
+    this.fault = programs && unitId ? programs.strike(AREA.PRINTER, { unitId, attempt: programs.next(AREA.PRINTER, unitId) }) : null;
+    const pace = programs?.pace(unitId);
+    const cycleMs = pace ? pace.printSeconds * 1000 : this.settings.cycleMs;
     const prep = PREP_STAGES.filter((stage) => stage !== 1 || p.bed_levelling !== false);
-    const tickMs = Math.max(20, Math.round(this.settings.cycleMs / (PREP_STAGES.length + LAYERS)));
+    const tickMs = Math.max(20, Math.round(cycleMs / (PREP_STAGES.length + LAYERS)));
     const minutesLeft = (layers: number) => Math.ceil((layers * tickMs) / 60_000);
     await this.change({ gcode_state: PRINT_STATE.RUNNING, stg_cur: prep.shift(), mc_percent: 0, mc_remaining_time: minutesLeft(LAYERS), layer_num: 0, total_layer_num: LAYERS, print_error: 0 });
 
@@ -177,22 +178,28 @@ export class MockPrinter {
       if (this.report.gcode_state !== PRINT_STATE.RUNNING) return;
       if (prep.length) return void this.change({ stg_cur: prep.shift() });
       const percent = Math.round(((layer + 1) / LAYERS) * 100);
-      const error = this.errorAt(percent);
-      if (error) return void this.raise(error);
+      const fault = this.faultAt(percent);
+      if (fault === PRINTER_FAULT.FAILED) return void this.fail();
+      if (fault) return void this.raise(printErrorOf(fault === PRINTER_FAULT.FILAMENT_OUT ? PRINTER_CODE.FILAMENT_OUT : PRINTER_CODE.NOZZLE_TEMPERATURE));
       layer += 1;
       if (layer >= LAYERS) return void this.finish();
       void this.change({ stg_cur: 0, mc_percent: percent, mc_remaining_time: minutesLeft(LAYERS - layer), layer_num: layer });
     }, tickMs);
   }
 
-  /** The error that strikes at this percent, or null: the configured alarm once, or the spool's end. */
-  private errorAt(percent: number): number | null {
-    const { alarm } = this.settings;
-    if (alarm && !this.alarmed && percent >= alarm.percent) {
-      this.alarmed = true;
-      return printErrorOf(alarm.code);
-    }
-    return this.spoolLeft === 0 && percent >= RUNOUT_PERCENT ? RUNOUT : null;
+  /** The programmed fault, once, when the print reaches its percent. */
+  private faultAt(percent: number): string | null {
+    const fault = this.fault;
+    if (!fault || percent < (STRIKE_PERCENT[fault] ?? 0)) return null;
+    this.fault = null;
+    return fault;
+  }
+
+  /** The print fails where it stands. */
+  private async fail(): Promise<void> {
+    if (this.timer) clearInterval(this.timer);
+    log(LOG_EVENTS.PRINTER_JOB_FAILED, { machineId: this.machineId, job: this.report.subtask_name, reason: PRINTER_FAULT.FAILED });
+    await this.change({ gcode_state: PRINT_STATE.FAILED, stg_cur: IDLE_STAGE, print_error: 0 });
   }
 
   private async raise(error: number): Promise<void> {
@@ -202,7 +209,6 @@ export class MockPrinter {
 
   private async finish(): Promise<void> {
     if (this.timer) clearInterval(this.timer);
-    if (this.spoolLeft !== undefined) this.spoolLeft -= 1;
     await this.change({ gcode_state: PRINT_STATE.FINISH, stg_cur: IDLE_STAGE, mc_percent: 100, mc_remaining_time: 0, layer_num: LAYERS });
     log(LOG_EVENTS.PRINTER_JOB_DONE, { machineId: this.machineId, job: this.report.subtask_name });
   }

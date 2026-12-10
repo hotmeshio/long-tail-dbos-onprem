@@ -3,11 +3,11 @@ import { Machines, createClient, type LTClient } from '@hotmeshio/long-tail';
 import { workflowBotId } from '../../config/workflow-bot';
 import { ACK_RESULT, DEPARTURE, MESSAGE, PROCESSING_MODE, PROCESS_OUTCOME } from '../../fleets/spec/protocol';
 import { PROCESS_TYPE, type JobBody } from '../../fleets/station/job';
-import { ESCALATION_STATUS, OUTCOME, STATION_CLAIM_MINUTES } from '../../modules/constants';
+import { ESCALATION_STATUS, OUTCOME, ROLE, STATION_CLAIM_MINUTES } from '../../modules/constants';
 import type { StationMessage } from '../../floor/plate-request';
 import type { StationJob } from '../order/station-job';
 import { loadConfig } from '../../modules/config';
-import { findNeed, needHasNote, noteNeedAs, releaseNeedOf, resolveNeedAs } from './needs';
+import { findNeed, needHasNote, noteNeedAs, releaseNeedAs, resolveNeedAs } from './needs';
 
 type Result = { status: number; data?: unknown; error?: string };
 
@@ -120,22 +120,42 @@ export function bypassJob(station: Station, carrierId: string, scanId: string, o
   };
 }
 
-/** The order riding a carrier, from whichever need it waits in. */
+/** The queues a carrier's unit can wait in while the carrier is on the line. */
+const CARRIER_QUEUES = [ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.REVIEWER, ROLE.PACKAGING];
+
+/** The order riding a carrier, from whichever need it waits in. A facet search reads one queue at a time. */
 async function orderOn(lt: LTClient, carrierId: string): Promise<{ orderId?: string; workOrderId?: string } | undefined> {
-  const found: Result = await lt.escalations.searchByFacets({ status: ESCALATION_STATUS.PENDING, facets: { carrierId }, limit: 1 });
-  const rows = (Array.isArray(found.data) ? found.data : (found.data as { escalations?: Need[] } | undefined)?.escalations) as Need[] | undefined;
-  const meta = rows?.[0]?.metadata;
-  return meta ? { orderId: meta.orderId, workOrderId: meta.job?.workOrderId } : undefined;
+  for (const role of CARRIER_QUEUES) {
+    const found: Result = await lt.escalations.searchByFacets({ role, status: ESCALATION_STATUS.PENDING, facets: { carrierId }, limit: 1 });
+    const rows = (Array.isArray(found.data) ? found.data : (found.data as { escalations?: Need[] } | undefined)?.escalations) as Need[] | undefined;
+    const meta = rows?.[0]?.metadata;
+    if (meta) return { orderId: meta.orderId, workOrderId: meta.job?.workOrderId };
+  }
+  return undefined;
+}
+
+/** Whether the station is stopped for a person in station servicing. */
+async function inService(lt: LTClient, station: Station): Promise<boolean> {
+  const found: Result = await lt.escalations.searchByFacets({
+    role: ROLE.STATION_SERVICING, status: ESCALATION_STATUS.PENDING, facets: { serialNumber: station.serialNumber }, limit: 1,
+  });
+  const rows = Array.isArray(found.data) ? found.data : (found.data as { escalations?: unknown[] } | undefined)?.escalations;
+  return Boolean(rows?.length);
 }
 
 /**
  * A carrier arrived at a station. The station claims the carrier's need on its
  * own queue and is sent the job. A carrier with no need there is sent a
- * BYPASS job, or left unanswered when the caller will ask again.
+ * BYPASS job, or left unanswered when the caller will ask again. A station in
+ * station servicing is sent nothing: the plate waits on the conveyor.
  */
-export async function admitPlate(message: StationMessage, bypass = true): Promise<{ accepted: boolean; needId?: string }> {
+export async function admitPlate(message: StationMessage, bypass = true): Promise<{ accepted: boolean; needId?: string; held?: boolean }> {
   const lt = await siteClient();
   const station = await stationOf(message);
+  if (await inService(lt, station)) {
+    if (message.rowId) await lt.escalations.resolve({ id: message.rowId, resolverPayload: { held: true, reason: `${station.machineId} is in station servicing` } });
+    return { accepted: false, held: true };
+  }
   const carrierId = carrierOf(message.event);
   const claimed: Result = await lt.escalations.claimByMetadata({
     key: 'carrierId',
@@ -193,7 +213,7 @@ async function settle(station: Station, needId: string, event: Record<string, un
   if (name === MESSAGE.PROCESS_JOB_CREATE_ACK && event.result === ACK_RESULT.REJECTED) return failed(String(event.reason_code ?? 'job-refused'));
   if (event.outcome === PROCESS_OUTCOME.PASS) return name ? 'noted' : done();
   if (name === MESSAGE.PRODUCT_EXIT && event.departure_reason === DEPARTURE.NORMAL_TRANSFER) return done();
-  await releaseNeedOf(needId);
+  await releaseNeedAs(station.fleetAccount, needId);
   return 'released';
 }
 

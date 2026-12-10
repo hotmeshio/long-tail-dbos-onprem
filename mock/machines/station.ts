@@ -11,7 +11,9 @@ import type { JobBody } from '../../src/fleets/station/job';
 import { conveyorTopic, type ConveyorArrival } from '../../src/floor/conveyor';
 import { log } from '../../src/lib/logger';
 import { LOG_EVENTS } from '../../src/modules/constants';
+import { AREA, STATION_FAULT } from '../../src/trials';
 import type { Floor } from '../floor';
+import type { Programs } from '../program';
 import { sleep } from './machine';
 import type { ReadFile } from './share';
 
@@ -33,17 +35,15 @@ export interface StationSettings {
   heartbeats: boolean;
   /** Reads a job's files from the site's share. */
   readFile: ReadFile;
-  /** Orders the station fails once. */
-  failOrders?: string[];
-  /** Orders the station pauses on once, then finishes. */
-  pauseOrders?: string[];
-  /** Orders the station faults on once, mid-job. */
-  faultOrders?: string[];
+  /** The trials on the floor: a visit by a trial's unit may go wrong as the trial says, at the trial's pace. */
+  programs?: Programs;
   /** Carriers the station works at once; one when unset. */
   capacity?: number;
 }
 
 interface Job extends JobBody { message_id: string }
+/** A plate scanned at the entry and waiting for its job: when it was scanned, its unit, and the fault its trial programs for this visit. */
+interface Visit { scannedAt: number; unitId: string | null; fault: string | null }
 interface Measure { name: string; unit: string; setpoint: number; tolerance: number; drift: number }
 interface EventOptions { respondingTo?: string; recipeId?: string | null; payload?: Record<string, unknown> }
 
@@ -77,12 +77,12 @@ export function measured(process: string, failed: boolean): Record<string, unkno
  * site's share and checks each hash, acknowledges, works the carrier, and
  * reports its start, its end and its exit. A BYPASS job passes the carrier on
  * untouched. A carrier that failed or was refused is taken off the line for a
- * person; one lost to a fault leaves the line.
+ * person; one lost to a fault leaves the line. A visit by a trial's unit goes
+ * wrong as the trial says.
  */
 export class MockStation {
-  private readonly waiting = new Map<string, number>();
+  private readonly waiting = new Map<string, Visit>();
   private readonly working = new Set<string>();
-  private readonly seen = new Set<string>();
   private readonly jobs = new Set<string>();
   private readonly places: Promise<void>[];
   private readonly load: number[];
@@ -178,9 +178,11 @@ export class MockStation {
     this.jobs.add(msg.message_id);
     const job = msg as Job;
     const carrierId = job.units?.[0]?.carrier_id ?? '';
-    if (!this.waiting.delete(carrierId)) return;
+    const visit = this.waiting.get(carrierId);
+    if (!visit) return;
+    this.waiting.delete(carrierId);
     this.working.add(carrierId);
-    this.occupy(() => this.run(carrierId, job).finally(() => this.working.delete(carrierId)));
+    this.occupy(() => this.run(carrierId, job, visit).finally(() => this.working.delete(carrierId)));
   }
 
   /** A carrier at the entry: the reader scans it, unless it is already inside or scanned and waiting for its job. */
@@ -193,10 +195,26 @@ export class MockStation {
     }
     const carrierId = typeof arrival?.carrierId === 'string' ? arrival.carrierId : '';
     if (!carrierId || this.working.has(carrierId)) return;
-    const scannedAt = this.waiting.get(carrierId);
-    if (scannedAt !== undefined && Date.now() - scannedAt < RESCAN_MS) return;
-    this.waiting.set(carrierId, Date.now());
-    this.queue(() => this.scan(carrierId));
+    const waiting = this.waiting.get(carrierId);
+    if (waiting && Date.now() - waiting.scannedAt < RESCAN_MS) return;
+    const unitId = typeof arrival.unitId === 'string' ? arrival.unitId : null;
+    const visit: Visit = { scannedAt: Date.now(), unitId, fault: waiting?.fault ?? this.programmed(unitId, carrierId, arrival.attempt) };
+    this.waiting.set(carrierId, visit);
+    this.queue(() => this.scan(carrierId, visit));
+  }
+
+  /** The fault a trial programs for this visit of its unit's plate; a plate's later visits run clean. */
+  private programmed(unitId: string | null, carrierId: string, attempt: unknown): string | null {
+    const { programs } = this.settings;
+    if (!programs || !unitId || !programs.of(unitId)) return null;
+    const visit = programs.next(AREA.STATION, this.def.process, carrierId);
+    return programs.strike(AREA.STATION, { unitId, attempt: typeof attempt === 'number' ? attempt : 1, visit, process: this.def.process });
+  }
+
+  /** How long one cycle takes for this unit: its trial's pace, else the station's own. */
+  private cycleOf(unitId: string | null): number {
+    const pace = this.settings.programs?.pace(unitId);
+    return pace ? pace.stationSeconds * 1000 : this.settings.cycleMs;
   }
 
   private queue(step: () => Promise<void>): void {
@@ -214,7 +232,13 @@ export class MockStation {
     }).finally(() => { this.load[at] -= 1; });
   }
 
-  private async scan(carrierId: string): Promise<void> {
+  /** The reader at the entry; a missed read is tried again a cycle later. */
+  private async scan(carrierId: string, visit: Visit): Promise<void> {
+    if (visit.fault === STATION_FAULT.SCAN_MISSED) {
+      visit.fault = null;
+      await this.event(MESSAGE.PRODUCT_ENTRY_SCAN, carrierId, { carrier_id: null, scan_data: '', scan_status: SCAN_STATUS.NO_READ });
+      await sleep(this.cycleOf(visit.unitId));
+    }
     await this.event(MESSAGE.PRODUCT_ENTRY_SCAN, carrierId, { scan_data: carrierId, scan_status: SCAN_STATUS.READ });
   }
 
@@ -230,8 +254,10 @@ export class MockStation {
     return null;
   }
 
-  private async run(carrierId: string, job: Job): Promise<void> {
+  private async run(carrierId: string, job: Job, visit: Visit): Promise<void> {
     const unit = job.units[0];
+    const { fault } = visit;
+    const cycleMs = this.cycleOf(visit.unitId);
     const tag = { process_job_id: job.process_job_id };
     const ack = (result: string, reason: string | null, detail: string) =>
       this.event(MESSAGE.PROCESS_JOB_CREATE_ACK, carrierId, { result, reason_code: reason, detail, ...tag }, { respondingTo: job.message_id });
@@ -251,7 +277,7 @@ export class MockStation {
     }
 
     // 2. Read and check the job's files, then acknowledge
-    const problem = await this.unreadable(job);
+    const problem = fault === STATION_FAULT.RECIPE_UNAVAILABLE ? `the recipe for ${unit.product_id} is not on the station` : await this.unreadable(job);
     if (problem) {
       log(LOG_EVENTS.STATION_JOB_FAILED, { machineId: this.machineId, carrierId, reason: problem });
       await ack(ACK_RESULT.REJECTED, REASON_CODE.RECIPE_UNAVAILABLE, problem);
@@ -259,29 +285,30 @@ export class MockStation {
     }
     await ack(ACK_RESULT.ACCEPTED, null, 'Job saved; files verified');
 
-    // 3. Work the carrier, pausing or faulting where told to
+    // 3. Work the carrier, pausing or faulting where the trial says
     const orderId = unit.product_id;
     const recipe = { recipeId: job.recipe.recipe_id };
     const product = { ...tag, product_id: orderId };
     const startTs = new Date();
     log(LOG_EVENTS.STATION_JOB_QUEUED, { machineId: this.machineId, orderId, carrierId });
     await this.event(MESSAGE.PROCESS_START, carrierId, { ...product, recipe_version: job.recipe.recipe_version }, recipe);
-    if (this.once(STATION_ALARM.PAUSED, this.settings.pauseOrders, orderId)) await this.alarm(STATION_ALARM.PAUSED, SEVERITY.WARNING, false, carrierId, orderId);
-    await sleep(this.settings.cycleMs);
-    if (this.once(STATION_ALARM.FAULT, this.settings.faultOrders, orderId)) {
+    if (fault === STATION_FAULT.PAUSED) await this.alarm(STATION_ALARM.PAUSED, SEVERITY.WARNING, false, carrierId, orderId, cycleMs);
+    await sleep(cycleMs);
+    if (fault === STATION_FAULT.FAULT) {
       log(LOG_EVENTS.STATION_JOB_FAILED, { machineId: this.machineId, orderId, reason: STATION_ALARM.FAULT });
-      await this.alarm(STATION_ALARM.FAULT, SEVERITY.CRITICAL, true, carrierId, orderId);
+      await this.alarm(STATION_ALARM.FAULT, SEVERITY.CRITICAL, true, carrierId, orderId, cycleMs);
       await exit(DEPARTURE.MANUAL_REMOVAL, null);
       return;
     }
 
-    // 4. Report the end; a passed carrier moves on, a failed one is taken off for a person
-    const failed = this.once(PROCESS_OUTCOME.FAIL, this.settings.failOrders, orderId);
+    // 4. Report the end; a passed carrier moves on, a failed one is taken off for a person, an aborted one goes round again
+    const failed = fault === STATION_FAULT.QUALITY_FAIL;
+    const aborted = fault === STATION_FAULT.ABORTED;
     const stopTs = new Date();
     const lot = unit.process_parameters?.lot_number;
     await this.event(MESSAGE.PROCESS_END, carrierId, {
-      execution_status: EXECUTION_STATUS.COMPLETED,
-      outcome: failed ? PROCESS_OUTCOME.FAIL : PROCESS_OUTCOME.PASS,
+      execution_status: aborted ? EXECUTION_STATUS.ABORTED : EXECUTION_STATUS.COMPLETED,
+      outcome: failed ? PROCESS_OUTCOME.FAIL : aborted ? PROCESS_OUTCOME.PENDING : PROCESS_OUTCOME.PASS,
       consumed_lots: typeof lot === 'string' ? [{ material_id: 'LENS-BLANK', lot_number: lot, quantity: 2, unit_of_measure: 'lenses' }] : [],
       artifacts: [],
       ...product,
@@ -296,28 +323,26 @@ export class MockStation {
       log(LOG_EVENTS.STATION_JOB_FAILED, { machineId: this.machineId, orderId, reason: DEFECT[this.def.process] });
       return takeOff(DEPARTURE.MANUAL_REMOVAL);
     }
-    await sleep(Math.min(this.settings.cycleMs, EXIT_MS));
+    if (aborted) {
+      log(LOG_EVENTS.STATION_JOB_FAILED, { machineId: this.machineId, orderId, reason: STATION_FAULT.ABORTED });
+      await exit(DEPARTURE.MANUAL_REMOVAL, null);
+      this.floor.leave(carrierId, this.def.process);
+      return;
+    }
+    await sleep(Math.min(cycleMs, EXIT_MS));
     await exit(DEPARTURE.NORMAL_TRANSFER, this.floor.nextStation(this.def.process));
     log(LOG_EVENTS.STATION_JOB_DONE, { machineId: this.machineId, orderId });
     this.floor.leave(carrierId, this.def.process);
   }
 
   /** Raise an alarm, hold for a cycle, and clear it. */
-  private async alarm(code: string, severity: string, causedStop: boolean, carrierId: string, orderId: string): Promise<void> {
+  private async alarm(code: string, severity: string, causedStop: boolean, carrierId: string, orderId: string, cycleMs: number): Promise<void> {
     const text = `${code === STATION_ALARM.FAULT ? 'Station fault' : 'Station paused'} on ${orderId}`;
     const fields = { alarm_uuid: randomUUID(), alarm_code: code, alarm_catalog_version: ALARM_CATALOG_VERSION, severity, message: text, caused_stop: causedStop };
     const raisedAt = new Date().toISOString();
     await this.event(MESSAGE.ALARM_OCCURRED, carrierId, { ...fields, active: true });
-    await sleep(this.settings.cycleMs);
+    await sleep(cycleMs);
     const cleared = { active: false, cleared_ts: new Date().toISOString(), triggered_ts: raisedAt, ack_ts: null, downtime_event_id: null };
     await this.event(MESSAGE.ALARM_CLEARED, carrierId, { ...fields, ...cleared });
-  }
-
-  /** Whether an order is listed and this is the first time it is asked about. */
-  private once(trouble: string, orders: string[] | undefined, orderId: string): boolean {
-    const key = `${trouble}:${orderId}`;
-    if (!orders?.includes(orderId) || this.seen.has(key)) return false;
-    this.seen.add(key);
-    return true;
   }
 }

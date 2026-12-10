@@ -92,9 +92,9 @@ export function makeStationHarness(settings: Partial<StationSettings> = {}, perM
     return JSON.parse(wire.payload);
   };
 
-  /** The conveyor brings a carrier to a station's entry, as the site's conveyor broker says. */
-  const arrive = (process: string, carrierId: string, needId = `need-${carrierId}`): void => {
-    broker.publish(conveyorTopic(SITE_ID, process), JSON.stringify({ carrierId, needId }));
+  /** The conveyor brings a carrier to a station's entry, as the site's conveyor broker says, with the unit it carries when given. */
+  const arrive = (process: string, carrierId: string, needId = `need-${carrierId}`, unit: { unitId?: string; attempt?: number } = {}): void => {
+    broker.publish(conveyorTopic(SITE_ID, process), JSON.stringify({ carrierId, needId, ...unit }));
   };
 
   return {

@@ -12,6 +12,8 @@ import { RECEIPTED, parseSpecTopic } from '../../../src/fleets/spec';
 import { EDGE_UUID } from '../../helpers/spec-messages';
 import { floorFleet, makeStationHarness, shareFile, STATION_TOPIC_ROOT, TIMEZONE, type StationHarness } from '../../helpers/station-harness';
 import { recordStream } from '../../helpers/stream-recorder';
+import { programsOf, striking } from '../../helpers/trial-program';
+import { AREA, PRINTER_FAULT } from '../../../src/trials';
 
 const STREAMS = '../../../docs/machine-streams';
 
@@ -61,7 +63,7 @@ describe('the machine streams in docs/machine-streams', () => {
   });
 
   it('printer: runs out of filament partway, pauses, and finishes once resumed', async () => {
-    const json = await printerStream({ spoolPrints: 1, spoolLeft: 0 }, async (rig) => {
+    const json = await printerStream({ programs: programsOf(striking(AREA.PRINTER, PRINTER_FAULT.FILAMENT_OUT)) }, async (rig) => {
       rig.ask(projectFile());
       await rig.until('PAUSE');
       rig.ask(resume);

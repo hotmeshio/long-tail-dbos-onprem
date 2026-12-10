@@ -27,12 +27,16 @@ export const ROLE = {
   PRINT_SERVICING: 'print-servicing',
   /** The gantry, when a person services it. */
   GANTRY_SERVICING: 'gantry-servicing',
+  /** A station stopped on a fatal alarm, until a person signs it back. */
+  STATION_SERVICING: 'station-servicing',
   /** One unit at final inspection: scanned into its sales order's bag, or rejected back upstream. */
   PACKAGING: 'packaging',
   /** One sales order's bag, collecting its accepted units. */
   COLLATING: 'collating',
   /** People who decide a sales order the cloud stopped waiting for. */
   SHIFT_LEAD: 'shift-lead',
+  /** Trials running on the mock floor: each holds its program until its sales order is bagged. */
+  TRIALS: 'trials',
 } as const;
 
 /** The cloud queue this site claims its orders from. */
@@ -45,6 +49,7 @@ export const ESCALATION_TYPE = {
   ROLLUP: 'rollup',
   DEMAND: 'demand',
   REPORT_CLOSED: 'report-closed',
+  TRIAL: 'trial',
 } as const;
 
 export const ESCALATION_SUBTYPE = {
@@ -85,6 +90,8 @@ export const WORKFLOW = {
   PLATE_IN: 'plateIn',
   PLATE_OUT: 'plateOut',
   PLATE_NOTE: 'plateNote',
+  FLOOR_TRIAL: 'floorTrial',
+  FLOOR_TRIAL_SUITE: 'floorTrialSuite',
 } as const;
 
 /**
@@ -162,7 +169,10 @@ export type PrinterState = typeof PRINTER_STATE[keyof typeof PRINTER_STATE];
 /** The states a station's twin watches it in: the gantry, the gluers, the trimmers. */
 export const STATION_STATE = {
   RUNNING: 'running',
+  /** Paused on an alarm that clears on its own. */
   SERVICING: 'servicing',
+  /** Stopped on a fatal alarm: a person services it and signs it back. */
+  FAULTED: 'station-servicing',
   OFFLINE: 'offline',
 } as const;
 export type StationState = typeof STATION_STATE[keyof typeof STATION_STATE];
@@ -182,6 +192,8 @@ export type ReportState = typeof REPORT_STATE[keyof typeof REPORT_STATE];
 export const ORDER_STATUS = {
   REPORTED: 'reported',
   CLOSED: 'closed',
+  /** A trial's sales order told its trial. */
+  TRIAL: 'trial',
 } as const;
 export type OrderStatus = typeof ORDER_STATUS[keyof typeof ORDER_STATUS];
 
@@ -227,6 +239,10 @@ export const manufacturingKey = (salesOrderId: string) => `manufacturing-${sales
 /** The job id a station reports one need's work under. */
 export const processJobId = (needKey: string) => `pj-${needKey}`;
 export const reportClosedKey = (escalationId: string) => `report-closed-${escalationId}`;
+/** The run a trial's sales order is started under. */
+export const trialRunId = (salesOrderId: string) => `trial-${salesOrderId}`;
+/** The trial's own row, which its sales order resolves with its outcome. */
+export const trialKey = (salesOrderId: string) => `trial-${salesOrderId}`;
 
 export const LOG_EVENTS = {
   SITE_STARTED: 'site.started',
@@ -278,6 +294,12 @@ export const LOG_EVENTS = {
   STORY_ORDER_FINISHED: 'story.order.finished',
   STORY_DONE: 'story.done',
   STORY_FAILED: 'story.failed',
+  TRIAL_STARTED: 'trial.started',
+  TRIAL_FINISHED: 'trial.finished',
+  TRIAL_PROGRAM_TAKEN: 'trial.program.taken',
+  TRIAL_FAULT_STRUCK: 'trial.fault.struck',
+  CREW_ACTED: 'trial.crew.acted',
+  CREW_FAILED: 'trial.crew.failed',
 } as const;
 export type LogEvent = typeof LOG_EVENTS[keyof typeof LOG_EVENTS];
 
@@ -350,7 +372,17 @@ export const STATION_REPORT_EVERY = '1h';
 
 export const ALARM_LEVEL = { PAUSED: 'warning', FATAL: 'critical' } as const;
 
-export const BROKER = { PRIORITIZING: 'prioritizing', PRINTING: 'printing', GANTRY: 'gantry', INTAKE: 'intake', CONVEYOR: 'conveyor' } as const;
+export const BROKER = {
+  PRIORITIZING: 'prioritizing',
+  PRINTING: 'printing',
+  GANTRY: 'gantry',
+  INTAKE: 'intake',
+  CONVEYOR: 'conveyor',
+  /** The mock floor's crew: they pack, review and service for trials. */
+  PACKING: 'packing',
+  REVIEWING: 'reviewing',
+  SERVICING: 'servicing',
+} as const;
 
 export const twinWorkflowId = (machineId: string, generation = 0) => `twin-${machineId}${generation ? `-g${generation}` : ''}`;
 

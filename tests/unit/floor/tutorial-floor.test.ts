@@ -8,9 +8,9 @@ const printers = inFleet(FLEET.PRINTER);
 const stations = inFleet(FLEET.STATION);
 
 describe('tutorialFloor', () => {
-  it('runs three printers, one gantry and three stations', () => {
+  it('runs four printers, one gantry and three stations', () => {
     expect(tutorialFloor.map((entry) => entry.machine.machineId)).toEqual([
-      'p1s-01', 'p1s-02', 'p1s-03', 'gantry-01', 'edge-01', 'mount-01', 'inspect-01',
+      'p1s-01', 'p1s-02', 'p1s-03', 'p1s-04', 'gantry-01', 'edge-01', 'mount-01', 'inspect-01',
     ]);
   });
 
@@ -20,14 +20,14 @@ describe('tutorialFloor', () => {
   });
 
   it('puts each machine in the role of its fleet', () => {
-    expect(printers.map((machine) => machine.role)).toEqual([ROLE.PRINTER, ROLE.PRINTER, ROLE.PRINTER]);
+    expect(printers.map((machine) => machine.role)).toEqual([ROLE.PRINTER, ROLE.PRINTER, ROLE.PRINTER, ROLE.PRINTER]);
     expect(inFleet(FLEET.GANTRY).map((machine) => machine.role)).toEqual([ROLE.GANTRY]);
     expect(stations.map((machine) => machine.role)).toEqual([ROLE.STATION, ROLE.STATION, ROLE.STATION]);
   });
 
   it('sets the printers in a row, each at its own position with its own serial', () => {
-    expect(printers.map((machine) => machine.address)).toEqual(['PRN-001', 'PRN-002', 'PRN-003']);
-    expect(printers.map((machine) => machine.attributes?.position)).toEqual([1, 2, 3]);
+    expect(printers.map((machine) => machine.address)).toEqual(['PRN-001', 'PRN-002', 'PRN-003', 'PRN-004']);
+    expect(printers.map((machine) => machine.attributes?.position)).toEqual([1, 2, 3, 4]);
   });
 
   it('names each station on the wire by its own UUID', () => {

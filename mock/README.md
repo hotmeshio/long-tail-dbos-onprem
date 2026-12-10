@@ -28,7 +28,7 @@ mock/
 | `print.pause`, `print.resume`, `print.stop` | `PAUSE`; `RUNNING` with `print_error` cleared; `FAILED` |
 | `print.print_speed`, `system.ledctrl` | Acks, as a P1S does |
 
-A print runs `PRINT_SECONDS`. Each printer's spool lasts `SPOOL_PRINTS` prints; the print after the last one pauses at half way with `print_error` 134184977 (`07FF-8011`), and a resume reloads the spool. Between changes it sends only the fields that changed, and its temperatures every 30 seconds, as a P1S keeps reporting.
+A print runs `PRINT_SECONDS`, or its trial's pace. A trial's print may pause with `print_error` `0300-8008` at 40%, run out of filament with `07FF-8011` at half way, or fail at 60%, as its program says. Between changes it sends only the fields that changed, and its temperatures every 30 seconds, as a P1S keeps reporting.
 
 ```mermaid
 sequenceDiagram
@@ -114,32 +114,30 @@ sequenceDiagram
 
 The share login comes from `SHARE_USER` and `SHARE_PASSWORD`, and `SHARE_HOSTS` maps the host a UNC path names to the address the mock reaches (`*:share` in compose, `*:127.0.0.1` on a deployed site).
 
-## Mischief
+## Trials
 
-Each of these makes one thing go wrong once, so every exception path of the site can be watched on a laptop. Set them in `.env` or on the `machines` service.
+A floor trial programs what goes wrong ([Floor trials](../docs/trials.md)). The trial retains its program on `sim/v1/<site>/trials/<salesOrderId>`, and [`program.ts`](program.ts) follows every trial's program for all the machines. Each machine asks it, by the unit in front of it, whether a fault strikes and how fast to work:
 
-| Variable | Example | What happens |
+| Machine | Knows the unit by | Counts its try by | Faults |
+|---|---|---|---|
+| Printer | `subtask_name` (`<job>~<unit>`) | The unit's prints | `print-paused`, `filament-out`, `print-failed` |
+| Gantry | `product_id` of a pickup | The unit's pickups | `move-refused`, `empty-bed`, `wrong-tray`, `gantry-alarm` |
+| Station | The conveyor's arrival (`unitId`, `attempt`) | The unit's print, and the plate's visits to the station | `scan-missed`, `recipe-unavailable`, `station-paused`, `station-fault`, `quality-fail`, `aborted` |
+
+A unit no trial names runs clean. The decision is [`strikes()`](../src/trials/strikes.ts), so a seed replays a trial.
+
+| Variable | Example | What it sets |
 |---|---|---|
-| `PRINT_SECONDS`, `GANTRY_SECONDS`, `STATION_SECONDS` | `120`, `2`, `3` | How long a print, a move and a station job take |
+| `PRINT_SECONDS`, `GANTRY_SECONDS`, `STATION_SECONDS` | `120`, `2`, `3` | How long a print, a move and a station job take outside a trial's pace |
 | `CONVEYOR_MIN_AGE_SECONDS` (on the app) | `30` | How long a station need waits unclaimed before the conveyor brings its plate to the station |
 | `STATION_CAPACITY` | `2` | Carriers each station works at once (1 by default) |
-| `SPOOL_PRINTS` | `8` | Prints per spool before `filament-out`; `0` is an endless spool |
-| `PRINTER_ALARMS` | `p1s-02:0300-8008@40` | That printer pauses its first print at 40 percent with that `print_error` (or `filament-out`) |
-| `GANTRY_REFUSES` | `1` | The gantry refuses that many moves before it takes one |
-| `GANTRY_EMPTY_BEDS` | `1` | That many pickups fail with `no-part-on-bed` |
-| `GANTRY_WRONG_TRAYS` | `1` | That many pickups read a different plate than the site expected |
-| `STATION_FAILS` | `inspect-01:A-1043` | That station fails the carrier of that order's first unit once, with its defect code |
-| `STATION_PAUSES` | `mount-01:A-1042` | That station pauses on that order's first unit once, under a `WARNING` alarm, then finishes |
-| `STATION_FAULTS` | `edge-01:A-1042` | That station faults mid-job on that order's first unit once, under a `CRITICAL` alarm, and the carrier is lost |
-
-[`main.ts`](main.ts) parses each one and fails at start on a malformed entry.
 
 ## Play one more machine
 
 A machine provisioned from the dashboard needs a player. `--machine` names it and `--address` gives its serial number; the mock copies the first machine of the same process (`--process`, `print` by default):
 
 ```bash
-docker compose run -d --no-deps machines npx tsx mock/main.ts --machine p1s-04 --address PRN-004
+docker compose run -d --no-deps machines npx tsx mock/main.ts --machine p1s-05 --address PRN-005
 ```
 
 ## Read more

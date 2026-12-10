@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { printErrorOf, RUNOUT } from '../../../../mock/machines/printer';
+import { AREA, PRINTER_FAULT } from '../../../../src/trials';
 import { spyOnLog } from '../../../helpers/log-spy';
 import { makePrinterHarness, projectFile, type PrinterHarness } from '../../../helpers/printer-harness';
+import { programsOf, striking } from '../../../helpers/trial-program';
+
+const programmed = (kind: string) => ({ programs: programsOf(striking(AREA.PRINTER, kind)) });
 
 let rig: PrinterHarness;
 
@@ -99,9 +103,9 @@ describe('MockPrinter', () => {
   });
 });
 
-describe('MockPrinter errors', () => {
-  it('pauses with the configured error partway through its first print, and finishes once resumed', async () => {
-    await open({ alarm: { code: '0300-8008', percent: 40 } });
+describe('MockPrinter faults a trial programs', () => {
+  it('pauses with an error partway through the print, and finishes once resumed', async () => {
+    await open(programmed(PRINTER_FAULT.PAUSED));
     rig.stage();
     rig.ask(projectFile());
     await rig.until('PAUSE');
@@ -111,8 +115,8 @@ describe('MockPrinter errors', () => {
     expect(rig.printer.state.print_error).toBe(0);
   });
 
-  it('runs out of filament on the print after its spool ends, and reloads the spool when resumed', async () => {
-    await open({ spoolPrints: 2, spoolLeft: 0 });
+  it('runs out of filament half way, and finishes once resumed', async () => {
+    await open(programmed(PRINTER_FAULT.FILAMENT_OUT));
     rig.stage();
     rig.ask(projectFile());
     await rig.until('PAUSE');
@@ -122,10 +126,28 @@ describe('MockPrinter errors', () => {
     expect(rig.statuses().filter((s) => s.print_error === RUNOUT)).toHaveLength(1);
   });
 
-  it('reads an error as filament-out or a written code, and refuses anything else', () => {
-    expect(printErrorOf('filament-out')).toBe(134184977);
+  it('fails the print partway', async () => {
+    await open(programmed(PRINTER_FAULT.FAILED));
+    rig.stage();
+    rig.ask(projectFile());
+    await rig.until('FAILED');
+    expect(rig.printer.state).toMatchObject({ gcode_state: 'FAILED', print_error: 0, stg_cur: 255 });
+    expect(rig.statuses().filter((s) => s.stg_cur === 0).map((s) => s.mc_percent)).toEqual([13, 25, 38, 50]);
+  });
+
+  it('prints clean on the unit\'s second print, and for a unit no trial names', async () => {
+    await open(programmed(PRINTER_FAULT.FAILED));
+    rig.stage();
+    rig.ask(projectFile());
+    await rig.until('FAILED');
+    rig.ask(projectFile());
+    await rig.until('FINISH');
+    expect(rig.statuses().filter((s) => s.gcode_state === 'FAILED')).toHaveLength(1);
+  });
+
+  it('reads an error from its written code, and refuses anything else', () => {
     expect(printErrorOf('07FF-8011')).toBe(134184977);
     expect(printErrorOf('0300-8008')).toBe(0x03008008);
-    expect(() => printErrorOf('nozzle-clog')).toThrow('a printer alarm is filament-out or a code such as 0300-8008, got "nozzle-clog"');
+    expect(() => printErrorOf('nozzle-clog')).toThrow('a printer error reads like 0300-8008, got "nozzle-clog"');
   });
 });

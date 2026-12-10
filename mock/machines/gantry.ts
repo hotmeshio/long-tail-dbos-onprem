@@ -4,15 +4,18 @@ import { Machines, type FleetDef, type MachineDef, type MachineLink } from '@hot
 
 import {
   ACK_RESULT, COMMUNICATION, DEPARTURE, EXECUTION_STATUS, HEARTBEAT_SECONDS, MACHINE_STATE, MESSAGE, PLC_CONNECTION, PROCESS_OUTCOME,
-  REASON_CODE, SAFETY_STATE, SPEC_CHANNEL, STATE_MODEL, STATUS_REASON, UNIT_MODE, specTopic, stationMessage, type StationScope,
+  REASON_CODE, SAFETY_STATE, SEVERITY, SPEC_CHANNEL, STATE_MODEL, STATUS_REASON, UNIT_MODE, specTopic, stationMessage, type StationScope,
 } from '../../src/fleets/spec';
 import { GANTRY_DEFECT, GANTRY_DEFECT_CATALOG, GANTRY_EVENT_CATALOG } from '../../src/fleets/gantry/catalog';
 import { log } from '../../src/lib/logger';
 import { GANTRY_EVENT, GANTRY_FAIL, GANTRY_MOVE, LOG_EVENTS } from '../../src/modules/constants';
+import { AREA, GANTRY_ALARM_CODE, GANTRY_FAULT } from '../../src/trials';
+import type { Floor } from '../floor';
+import type { Programs } from '../program';
+import { sleep } from './machine';
 
 const STATE_REASON_CATALOG = 'gantry-1';
-import type { Floor } from '../floor';
-import { sleep } from './machine';
+const ALARM_CATALOG_VERSION = '1';
 
 const { QOS } = Machines;
 const PLATE_PREFIX = 'PL-';
@@ -24,12 +27,8 @@ export interface GantrySettings {
   cycleMs: number;
   /** connection_status and ready_for_work on a timer; tests turn it off. */
   heartbeats: boolean;
-  /** How many actions it rejects before it takes one. */
-  refuses?: number;
-  /** How many pickups find no plate on the bed before one finds a plate. */
-  emptyBeds?: number;
-  /** How many pickups read a different plate than the site expected. */
-  wrongTrays?: number;
+  /** The trials on the floor: a move for a trial's unit may go wrong as the trial says, at the trial's pace. */
+  programs?: Programs;
   /** The serial of the next blank plate. */
   mintPlate?: () => string;
 }
@@ -45,6 +44,8 @@ interface Action {
   expected: string | null;
   recipeId: string | null;
   recipeVersion: string | null;
+  /** The fault the trial programs for this move, if any. */
+  fault: string | null;
 }
 
 const mintPlate = () => `${PLATE_PREFIX}${randomBytes(3).toString('hex').toUpperCase()}`;
@@ -56,6 +57,7 @@ const mintPlate = () => `${PLATE_PREFIX}${randomBytes(3).toString('hex').toUpper
  * pick, each event (the blank plate is seated before the printed one goes to
  * the outfeed), the end with the plate it seated, and the printed plate's exit.
  * A repeated job gets its stored acknowledgement again and nothing moves twice.
+ * A move for a trial's unit goes wrong as the trial says.
  */
 export class MockGantry {
   private readonly scope: StationScope;
@@ -63,9 +65,6 @@ export class MockGantry {
   private connectionId = randomUUID();
   private work: Promise<void> = Promise.resolve();
   private busy = 0;
-  private refused = 0;
-  private emptied = 0;
-  private misread = 0;
   private at: string | null = null;
   private beat?: NodeJS.Timeout;
 
@@ -183,11 +182,14 @@ export class MockGantry {
     }
     const parameters = msg.recipe?.process_parameters ?? {};
     const unit = Array.isArray(msg.units) ? msg.units[0] ?? {} : {};
+    const move = String(parameters.action ?? '');
+    const productId = String(unit.product_id ?? '');
     const action: Action = {
       messageId: String(msg.message_id), jobId: String(msg.process_job_id ?? ''),
-      action: String(parameters.action ?? ''), printer: String(parameters.target_machine_id ?? ''),
-      productId: String(unit.product_id ?? ''), workOrderId: String(unit.work_order_id ?? ''), expected: unit.carrier_id ?? null,
+      action: move, printer: String(parameters.target_machine_id ?? ''),
+      productId, workOrderId: String(unit.work_order_id ?? ''), expected: unit.carrier_id ?? null,
       recipeId: msg.recipe?.recipe_id ?? null, recipeVersion: msg.recipe?.recipe_version ?? null,
+      fault: this.programmed(move, productId),
     };
     const reason = this.refusal(action);
     const ack = {
@@ -207,22 +209,34 @@ export class MockGantry {
     }).finally(() => this.release());
   }
 
+  /** The fault a trial programs for a pickup of its unit; a load picks nothing up and runs clean. */
+  private programmed(move: string, unitId: string): string | null {
+    const { programs } = this.settings;
+    if (!programs || move === GANTRY_MOVE.LOAD || !programs.of(unitId)) return null;
+    return programs.strike(AREA.GANTRY, { unitId, attempt: programs.next(AREA.GANTRY, unitId) });
+  }
+
   /** Why an action is turned down; null when it is taken. */
   private refusal(action: Action): string | null {
     const picks = action.action !== GANTRY_MOVE.LOAD;
     if (!Object.values(GANTRY_MOVE).includes(action.action as never) || !action.printer || !action.jobId || (picks && !action.expected)) return REASON_CODE.INVALID_PAYLOAD;
-    if (this.refused < (this.settings.refuses ?? 0)) {
-      this.refused += 1;
-      return REASON_CODE.INVALID_PAYLOAD;
-    }
-    return null;
+    return action.fault === GANTRY_FAULT.REFUSED ? REASON_CODE.INVALID_PAYLOAD : null;
   }
 
-  /** The plate read at pick: the one expected, unless this pickup is set to misread. */
-  private read(expected: string): string {
-    if (this.misread >= (this.settings.wrongTrays ?? 0)) return expected;
-    this.misread += 1;
-    return (this.settings.mintPlate ?? mintPlate)();
+  /** The plate read at pick: the one expected, unless the trial has this pickup misread. */
+  private read(action: Action): string {
+    return action.fault === GANTRY_FAULT.WRONG_TRAY ? (this.settings.mintPlate ?? mintPlate)() : action.expected!;
+  }
+
+  /** A jam: raised and cleared mid-move, so the action fails. */
+  private async jam(action: Action, carrierId: string | null): Promise<void> {
+    const fields = {
+      alarm_uuid: randomUUID(), alarm_code: GANTRY_ALARM_CODE, alarm_catalog_version: ALARM_CATALOG_VERSION, severity: SEVERITY.CRITICAL,
+      message: `Gantry jammed at ${action.printer}`, caused_stop: true, carrier_id: carrierId,
+    };
+    const raisedAt = new Date().toISOString();
+    await this.event(MESSAGE.ALARM_OCCURRED, { ...fields, active: true });
+    await this.event(MESSAGE.ALARM_CLEARED, { ...fields, active: false, cleared_ts: new Date().toISOString(), triggered_ts: raisedAt, ack_ts: null, downtime_event_id: null });
   }
 
   private async run(action: Action): Promise<void> {
@@ -231,7 +245,8 @@ export class MockGantry {
     const places = move !== GANTRY_MOVE.UNLOAD;
     const unit = { process_job_id: jobId, product_id: productId };
     const steps = (picks ? 2 : 0) + (places ? 1 : 0);
-    const step = this.settings.cycleMs / Math.max(1, steps);
+    const pace = this.settings.programs?.pace(productId);
+    const step = (pace ? pace.gantrySeconds * 1000 : this.settings.cycleMs) / Math.max(1, steps);
     const startTs = new Date();
     const timing = () => {
       const stop = new Date();
@@ -240,11 +255,18 @@ export class MockGantry {
     log(LOG_EVENTS.GANTRY_MOVE_STARTED, { action: move, printer });
 
     // 1. Out to the printer; the plate is identified at pick
-    const picked = picks ? this.read(action.expected!) : null;
+    const picked = picks ? this.read(action) : null;
     await this.state(MACHINE_STATE.IDLE, MACHINE_STATE.EXECUTE, move);
     await this.event(MESSAGE.PROCESS_START, { ...unit, carrier_id: picked, recipe_version: recipeVersion }, {}, null, recipeId);
-    if (picks && this.emptied < (this.settings.emptyBeds ?? 0)) {
-      this.emptied += 1;
+    if (action.fault === GANTRY_FAULT.ALARM) {
+      await sleep(step);
+      this.at = printer;
+      await this.jam(action, picked);
+      await this.state(MACHINE_STATE.EXECUTE, MACHINE_STATE.IDLE, GANTRY_FAIL.MOVE_FAILED);
+      log(LOG_EVENTS.GANTRY_MOVE_FAILED, { action: move, printer, reason: GANTRY_ALARM_CODE });
+      return;
+    }
+    if (action.fault === GANTRY_FAULT.EMPTY_BED) {
       await sleep(step);
       this.at = printer;
       await this.event(MESSAGE.PROCESS_END, {

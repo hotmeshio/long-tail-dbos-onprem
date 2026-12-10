@@ -11,7 +11,7 @@ import {
 import type { ManufacturingOutcome, OrderPipelineInput, SalesOrderInput, StagedItem } from '../../types/manufacturing';
 import { prioritize, type Reservation } from '../demand';
 import { orderPipelineWorkflow } from '../order/order-pipeline';
-import { reportToCloud } from './report';
+import { reportToCloud, reportToTrial } from './report';
 
 const { planSalesOrder } = proxySteps(planActivities);
 const { verifyAssets, cleanWorkDir } = proxySteps(assetActivities);
@@ -101,7 +101,8 @@ async function manufacture(input: SalesOrderInput, site: string): Promise<Manufa
 /**
  * Make one claimed cloud sales order on the site. The sales order reserves its
  * printers, starts one run per unit, and is the only thing that reports the
- * cloud's manufacturing row, once its bag is collated.
+ * cloud's manufacturing row, once its bag is collated. A trial's sales order
+ * reports to its trial instead.
  */
 export async function salesOrderPipeline(input: SalesOrderInput): Promise<SalesOrderPipelineResult> {
   const { salesOrderId, escalationId } = input;
@@ -112,8 +113,8 @@ export async function salesOrderPipeline(input: SalesOrderInput): Promise<SalesO
   // 2. Reserve, make and bag every unit
   const outcome = await manufacture(input, plan.site);
 
-  // 3. Report the outcome to the cloud
-  const status = await reportToCloud(input, plan, outcome);
+  // 3. Report the outcome to the cloud, or to the trial that started it
+  const status = input.trial ? await reportToTrial(salesOrderId, plan, outcome) : await reportToCloud(input, plan, outcome);
 
   // 4. Release the disk
   await cleanWorkDir(escalationId);

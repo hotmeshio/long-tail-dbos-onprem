@@ -22,6 +22,7 @@ export function fakeBrokerContext(reads: Record<string, Read> = {}, bound: boole
     claimByFacets: vi.fn(async (_input: Record<string, unknown>): Promise<Read> => ({ status: 200, data: { claimed: [] } })),
     resolve: vi.fn(async (_input: { id: string; resolverPayload?: Record<string, unknown> }): Promise<Read> => ({ status: 200, data: {} })),
     release: vi.fn(async (_input: { id: string; quiet?: boolean }): Promise<Read> => ({ status: 200, data: {} })),
+    accumulateByMetadata: vi.fn(async (_input: Record<string, unknown>): Promise<Read> => ({ status: 200, data: {} })),
   };
   const controller = new AbortController();
   const ctx = { name: 'test', lt: { escalations }, signal: controller.signal } as unknown as BrokerContext;
