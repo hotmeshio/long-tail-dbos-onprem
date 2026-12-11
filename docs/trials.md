@@ -30,7 +30,7 @@ Trials need a site that plays the mock floor (`SITE_FLOOR`), locally in compose 
 | `reprint` | Reprint | Every unit's first print fails. The reviewer prints it again, and the second print goes on to the bag. |
 | `station-return` | Back from edging to mounting | Edging fails every plate on its first visit. The reviewer sends it back to mounting, and it rides mounting, edging and inspecting again. |
 | `printers` | Printer trouble | Printers pause, run out of filament, or fail. The crew services them; lost prints are printed again. |
-| `gantry` | Gantry trouble | The gantry refuses moves, finds empty beds, reads the wrong plate, or jams. The crew signs it back and the printer asks for its harvest again. |
+| `gantry` | Gantry trouble | The gantry refuses moves, finds empty beds, reads the wrong plate, or jams. A bare bed sends the printer to servicing and the unit to print again; anything else the gantry caused sends the gantry to servicing until the crew signs it back. |
 | `stations` | Station trouble | Stations miss scans, refuse jobs, pause, fault, fail plates, or abort. The reviewer routes each stopped unit. |
 | `packaging` | Packer rejects | The packer turns units back with a reason and a suggested step. The reviewer follows the suggestion. |
 | `custom` | Custom | Every area opens at 0%. Set the rates you want, for example printers at 50% and the packer at 25%. |
@@ -104,40 +104,40 @@ The catalog lives in [`src/trials/faults/`](../src/trials/faults/), one file per
 
 ### Printers (Bambu P1S)
 
-| Fault | Kind | The machine sends | Long Tail | Recovery |
-|---|---|---|---|---|
-| Paused by an error | `print-paused` | `print_error` 0300-8008 at 40%, `gcode_state` PAUSE | The printer goes to print servicing with the print aboard | The crew resumes the print, or calls it lost: then the unit goes to the reviewer and prints again |
-| Filament runs out | `filament-out` | `print_error` 07FF-8011 at 50%, `gcode_state` PAUSE | The printer goes to print servicing with the print aboard | The crew loads a spool and resumes, or calls the print lost |
-| Print fails | `print-failed` | `gcode_state` FAILED at 60% | The print is withdrawn: the unit goes to the reviewer, the printer to print servicing | The reviewer prints it again; the crew cleans the plate and signs the printer back |
+| Fault | Kind | The machine sends | What it means | Long Tail | Recovery |
+|---|---|---|---|---|---|
+| Paused by an error | `print-paused` | `print_error` 0300-8008 at 40%, `gcode_state` PAUSE | The printer stops part way with the print on its plate; the print can carry on once the nozzle is back in range | The printer goes to print servicing with the print aboard | The crew resumes the print, or calls it lost: then the unit goes to the reviewer and prints again |
+| Filament runs out | `filament-out` | `print_error` 07FF-8011 at 50%, `gcode_state` PAUSE | The printer stops part way with the print on its plate; a new spool lets it carry on | The printer goes to print servicing with the print aboard | The crew loads a spool and resumes, or calls the print lost |
+| Print fails | `print-failed` | `gcode_state` FAILED at 60% | The print is ruined on its plate: scrap, and the plate needs cleaning before it prints again | The print is withdrawn: the unit goes to the reviewer, the printer to print servicing | The reviewer prints it again; the crew cleans the plate and signs the printer back |
 
 ### Gantry (line spec)
 
-| Fault | Kind | The machine sends | Long Tail | Recovery |
-|---|---|---|---|---|
-| Refuses the move | `move-refused` | `process_job_create_ack` REJECTED, `reason_code` INVALID_PAYLOAD | The printer's harvest fails and the gantry goes to gantry servicing | The crew signs the gantry back and the printer asks for its harvest again |
-| Finds no plate | `empty-bed` | `process_end` FAILED, `outcome` FAIL, `fail_reason_code` 2001 | The printer's harvest fails and the gantry goes to gantry servicing | The crew signs the gantry back and the printer asks for its harvest again |
-| Reads another plate | `wrong-tray` | `process_start` and `TRAY_PICKED` with a plate the site did not expect | The harvest completes; the unit carries on with the plate the gantry read | Nothing to do: the stations find the unit by the plate read at pick |
-| Jams mid-move | `gantry-alarm` | `alarm_occurred` CRITICAL GANTRY-JAM, then `alarm_cleared` | The printer's harvest fails and the gantry goes to gantry servicing | The crew signs the gantry back and the printer asks for its harvest again |
+| Fault | Kind | The machine sends | What it means | Long Tail | Recovery |
+|---|---|---|---|---|---|
+| Refuses the move | `move-refused` | `process_job_create_ack` REJECTED, `reason_code` INVALID_PAYLOAD | Nothing moved: the print stays on the bed, sound. The gantry cannot take the job until a person sees why | The harvest is asked again and the gantry goes to gantry servicing, so the same job is not sent again meanwhile | The crew signs the gantry back and it harvests the printer |
+| Finds no plate | `empty-bed` | `process_start` with no plate read, then `process_end` FAILED, `outcome` FAIL, `fail_reason_code` 2001 | The printer's fault: it printed on the plate's underside or not at all, so the print is scrap. The gantry did its part | The print fails: the unit goes to the reviewer and the printer to print servicing. The gantry goes back to waiting | The crew clears the bed and signs the printer back with its plate; the reviewer prints the unit again |
+| Reads another plate | `wrong-tray` | `process_start` and `TRAY_PICKED` with a plate the site did not expect | The plate on the outfeed is the printed one; only its label differs from the site's record | The harvest completes; the unit carries on with the plate the gantry read | Nothing to do: the stations find the unit by the plate read at pick |
+| Jams mid-move | `gantry-alarm` | `process_start` with the plate read at pick, `alarm_occurred` CRITICAL GANTRY-JAM, `process_end` FAILED, then `alarm_cleared` | The gantry's fault: it stopped holding the printed plate, so the bed is bare and the print's state is unknown until a person sees it | The print is lost: the unit goes to the reviewer, the gantry to gantry servicing, and the bare printer asks for a blank plate | The crew clears the gantry and signs it back, then loads the printer; the reviewer sends a sound plate on or prints the unit again |
 
 ### Stations (line spec)
 
-| Fault | Kind | The machine sends | Long Tail | Recovery |
-|---|---|---|---|---|
-| Cannot read the label | `scan-missed` | 3 `product_entry_scan` NO_READ, then `alarm_occurred` WARNING 10111 QR code not found while it holds the plate, then a READ and `alarm_cleared` | The station goes to servicing until its alarm clears; the read starts the visit | A person cleans or replaces the label and the station reads it |
-| Cannot use its files | `recipe-unavailable` | `process_job_create_ack` REJECTED, `reason_code` RECIPE_UNAVAILABLE (edging: cut path could not be generated from the outline file; mounting: roller path could not be generated from the outline file), exit REJECTED_ENTRY | The need fails: the unit goes to the reviewer | The reviewer routes the unit per the trial |
-| Pauses | `station-paused` | `alarm_occurred` WARNING (edging 10102 Vision result out of range, mounting 10201 Cover material low), then `alarm_cleared` | The station goes to servicing until its alarm clears | The station finishes the plate on its own |
-| Faults | `station-fault` | `alarm_occurred` CRITICAL (edging 1002 Safety guard open, mounting 3004 Vacuum not achieved), `process_end` FAILED, exit MANUAL_REMOVAL | The need is lost: the unit goes to the reviewer, and the station to station servicing, holding its plates on the conveyor | The crew signs the station back; the reviewer routes the unit per the trial |
-| Fails the plate | `quality-fail` | `process_end` COMPLETED, `outcome` FAIL, defect 101 (trim_offset_mm), 201 (cover_temp_c) or 301 out of tolerance, exit MANUAL_REMOVAL | The need fails: the unit goes to the reviewer | The reviewer routes the unit per the trial |
-| Aborts the job | `aborted` | `process_end` ABORTED, `outcome` PENDING with no defect code, exit MANUAL_REMOVAL | The need goes back to its queue | The plate rides the conveyor back in and the station runs it again |
+| Fault | Kind | The machine sends | What it means | Long Tail | Recovery |
+|---|---|---|---|---|---|
+| Cannot read the label | `scan-missed` | 3 `product_entry_scan` NO_READ, then `alarm_occurred` WARNING 10111 QR code not found while it holds the plate, then a READ and `alarm_cleared` | The plate is sound; only its label cannot be read, and the station holds it at the entry | The station goes to servicing until its alarm clears; the read starts the visit | A person cleans or replaces the label and the station reads it |
+| Cannot use its files | `recipe-unavailable` | `process_job_create_ack` REJECTED, `reason_code` RECIPE_UNAVAILABLE (edging: cut path could not be generated from the outline file; mounting: roller path could not be generated from the outline file), exit REJECTED_ENTRY | The station never touched the plate; it cannot work from the job's files. The station itself is sound | The need fails: the unit goes to the reviewer | The reviewer routes the unit per the trial |
+| Pauses | `station-paused` | `alarm_occurred` WARNING (edging 10102 Vision result out of range, mounting 10201 Cover material low), then `alarm_cleared` | The station waits mid-cycle with the plate inside; nothing is lost | The station goes to servicing until its alarm clears | The station finishes the plate on its own |
+| Faults | `station-fault` | `alarm_occurred` CRITICAL (edging 1002 Safety guard open, mounting 3004 Vacuum not achieved), `process_end` FAILED, exit MANUAL_REMOVAL | The cycle stopped part way (edging's guard opened mid-cut, mounting lost its vacuum), so the plate may be partly worked. The station needs a person | The need is lost: the unit goes to the reviewer, and the station to station servicing, holding its plates on the conveyor | The crew signs the station back; the reviewer routes the unit per the trial |
+| Fails the plate | `quality-fail` | `process_end` COMPLETED, `outcome` FAIL, defect 101 (trim_offset_mm), 201 (cover_temp_c) or 301 out of tolerance, exit MANUAL_REMOVAL | The work is out of tolerance; the station is sound. The plate may be reworked or printed again | The need fails: the unit goes to the reviewer | The reviewer routes the unit per the trial |
+| Aborts the job | `aborted` | `process_end` ABORTED, `outcome` PENDING with no defect code, exit MANUAL_REMOVAL | The station stopped before working the plate; the plate is sound | The need goes back to its queue | The plate rides the conveyor back in and the station runs it again |
 
 ### Final inspection (the packer)
 
-| Fault | Kind | The machine sends | Long Tail | Recovery |
-|---|---|---|---|---|
-| Cosmetic defect | `cosmetic` | The packing crew rejects the unit and suggests edging | The unit goes to the reviewer with edging suggested | The reviewer follows the suggestion |
-| Lens fit | `fit` | The packing crew rejects the unit and suggests mounting | The unit goes to the reviewer with mounting suggested | The reviewer follows the suggestion |
-| Prescription out of tolerance | `prescription` | The packing crew rejects the unit and suggests a new print | The unit goes to the reviewer with printing suggested | The reviewer prints it again |
-| Damaged | `damaged` | The packing crew rejects the unit and suggests a new print | The unit goes to the reviewer with printing suggested | The reviewer prints it again |
+| Fault | Kind | The machine sends | What it means | Long Tail | Recovery |
+|---|---|---|---|---|---|
+| Cosmetic defect | `cosmetic` | The packing crew rejects the unit and suggests edging | The unit is sound but marked; another pass at edging can clean it up | The unit goes to the reviewer with edging suggested | The reviewer follows the suggestion |
+| Lens fit | `fit` | The packing crew rejects the unit and suggests mounting | The lens does not sit in its frame; mounting can seat it again | The unit goes to the reviewer with mounting suggested | The reviewer follows the suggestion |
+| Prescription out of tolerance | `prescription` | The packing crew rejects the unit and suggests a new print | The print itself is out of tolerance: scrap, so the unit prints again | The unit goes to the reviewer with printing suggested | The reviewer prints it again |
+| Damaged | `damaged` | The packing crew rejects the unit and suggests a new print | The unit was damaged on the line: scrap, so the unit prints again | The unit goes to the reviewer with printing suggested | The reviewer prints it again |
 
 ## Reading a report
 

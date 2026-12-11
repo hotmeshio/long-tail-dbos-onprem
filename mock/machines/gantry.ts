@@ -255,8 +255,8 @@ export class MockGantry {
     };
     log(LOG_EVENTS.GANTRY_MOVE_STARTED, { action: move, printer });
 
-    // 1. Out to the printer; the plate is identified at pick
-    const picked = picks ? this.read(action) : null;
+    // 1. Out to the printer; the plate is identified at pick, and a bare bed gives nothing to read
+    const picked = picks && action.fault !== GANTRY_FAULT.EMPTY_BED ? this.read(action) : null;
     await this.state(MACHINE_STATE.IDLE, MACHINE_STATE.EXECUTE, move);
     await this.event(MESSAGE.PROCESS_START, { ...unit, carrier_id: picked, recipe_version: recipeVersion }, {}, null, recipeId);
     if (action.fault === GANTRY_FAULT.ALARM) {

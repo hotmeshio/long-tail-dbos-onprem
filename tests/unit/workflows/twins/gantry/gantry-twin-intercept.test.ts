@@ -95,12 +95,23 @@ describe('the gantry works one action', () => {
   it('a withdrawn action fails the need with the gantry reason and sends the gantry to servicing', async () => {
     scriptWaits(waits, {
       [`${ID}-1-waiting`]: SWAP_STOP,
-      [`${ID}-2-working-watch`]: { matched: 'on:withdrawn', $accumulated: [{ itemKey: 'withdrawn', payload: { kind: 'withdrawn', reason: 'no-part-on-bed' } }] },
+      [`${ID}-2-working-watch`]: { matched: 'on:withdrawn', $accumulated: [{ itemKey: 'withdrawn', payload: { kind: 'withdrawn', reason: 'INVALID_PAYLOAD' } }] },
       [`${ID}-3-${GANTRY_STATE.SERVICING}`]: null,
     });
     await gantryTwin(input);
+    expect(needs.resolveNeedAs).toHaveBeenCalledWith(expect.any(String), 'n-1', { outcome: 'failed', code: 'INVALID_PAYLOAD', gantry: 'gantry-01' });
+    expect(waitConfig(waits, `${ID}-3-${GANTRY_STATE.SERVICING}`).metadata).toMatchObject({ code: 'INVALID_PAYLOAD' });
+  });
+
+  it('a bed with no part fails the need and the gantry goes back to waiting', async () => {
+    scriptWaits(waits, {
+      [`${ID}-1-waiting`]: SWAP_STOP,
+      [`${ID}-2-working-watch`]: { matched: 'on:withdrawn', $accumulated: [{ itemKey: 'withdrawn', payload: { kind: 'withdrawn', reason: 'no-part-on-bed' } }] },
+      [`${ID}-3-waiting`]: null,
+    });
+    await gantryTwin(input);
     expect(needs.resolveNeedAs).toHaveBeenCalledWith(expect.any(String), 'n-1', { outcome: 'failed', code: 'no-part-on-bed', gantry: 'gantry-01' });
-    expect(waitConfig(waits, `${ID}-3-${GANTRY_STATE.SERVICING}`).metadata).toMatchObject({ code: 'no-part-on-bed' });
+    expect(waits).toHaveBeenCalledWith(`${ID}-3-waiting`, expect.anything());
   });
 
   it('an alarm during the action fails the need with the alarm code', async () => {
@@ -112,6 +123,22 @@ describe('the gantry works one action', () => {
     await gantryTwin(input);
     expect(needs.resolveNeedAs).toHaveBeenCalledWith(expect.any(String), 'n-1', { outcome: 'failed', code: 'BAY-OCCUPIED', gantry: 'gantry-01' });
     expect(handoff.withdrawHandoff).toHaveBeenCalledWith('h-1');
+  });
+
+  it('an alarm after the pick names the plate it took off the bed', async () => {
+    scriptWaits(waits, {
+      [`${ID}-1-waiting`]: SWAP_STOP,
+      [`${ID}-2-working-watch`]: {
+        matched: 'is:alarm=raised',
+        $accumulated: [
+          { itemKey: 'started', payload: { kind: 'started', carrierId: 'PL-1' } },
+          { itemKey: 'alarm:a', payload: { kind: 'alarm', code: 'GANTRY-JAM' } },
+        ],
+      },
+      [`${ID}-3-${GANTRY_STATE.SERVICING}`]: null,
+    });
+    await gantryTwin(input);
+    expect(needs.resolveNeedAs).toHaveBeenCalledWith(expect.any(String), 'n-1', { outcome: 'failed', code: 'GANTRY-JAM', gantry: 'gantry-01', pickedCarrierId: 'PL-1' });
   });
 
   it('withdraws the action it gave up on before the need is resolved, so no handoff is left open', async () => {

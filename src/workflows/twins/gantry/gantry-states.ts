@@ -1,4 +1,4 @@
-import { GANTRY_STATE, type GantryMove, type STOP_KIND } from '../../../modules/constants';
+import { GANTRY_STATE, isFaultAtPrinter, type GantryMove, type STOP_KIND } from '../../../modules/constants';
 
 export type GantryState = typeof GANTRY_STATE[keyof typeof GANTRY_STATE];
 export type StopKind = typeof STOP_KIND[keyof typeof STOP_KIND];
@@ -52,14 +52,17 @@ export function nextGantryState(twin: GantryTwinState, wake: GantryWake): Gantry
       return { ...twin, state: GANTRY_STATE.SERVICING, stop: null, code: wake.code ?? null, note: wake.note ?? null };
     case 'bound':
       return twin.state === GANTRY_STATE.WAITING ? { ...twin, state: GANTRY_STATE.WORKING, stop: wake.stop } : twin;
-    case 'moved':
+    case 'moved': {
+      // A bed with no part is the printer's fault: the gantry did its part and waits for the next stop.
+      const sound = wake.ok || isFaultAtPrinter(wake.code);
       return {
-        state: wake.ok ? GANTRY_STATE.WAITING : GANTRY_STATE.SERVICING,
+        state: sound ? GANTRY_STATE.WAITING : GANTRY_STATE.SERVICING,
         position: twin.stop?.position ?? twin.position,
         stop: null,
-        code: wake.ok ? null : wake.code ?? null,
+        code: sound ? null : wake.code ?? null,
         note: null,
       };
+    }
     case 'serviced':
       return { ...twin, state: GANTRY_STATE.WAITING, stop: null, code: null, note: null };
   }

@@ -40,10 +40,10 @@ const kind = (area: Area, title: string) => ({
   'x-lt-showIf': showFor(area),
 });
 
-/** The area's faults as a table: what the machine sends and what brings the unit back. */
+/** The area's faults as a table: what each means on the floor and what brings the unit back. */
 function faultTable(area: Area): string {
-  const row = (fault: Fault) => `| **${fault.label}** | ${fault.emits} | ${fault.recovery} |`;
-  return ['| Fault | The machine sends | Recovery |', '|---|---|---|', ...faultsOf(area).map(row)].join('\n');
+  const row = (fault: Fault) => `| **${fault.label}** | ${fault.impact} | ${fault.recovery} |`;
+  return ['| Fault | What it means | Recovery |', '|---|---|---|', ...faultsOf(area).map(row)].join('\n');
 }
 
 const notes = (area: Area) => ({

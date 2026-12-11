@@ -2,7 +2,8 @@ import { conditional } from '@hotmeshio/long-tail-dbos';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import * as needs from '../../../../../src/activities/escalations/needs';
-import { GANTRY_MOVE, OUTCOME, PRINTER_STATE, STOP_KIND } from '../../../../../src/modules/constants';
+import * as files from '../../../../../src/activities/machines/printer-files';
+import { GANTRY_FAIL, GANTRY_MOVE, OUTCOME, PRINTER_STATE, STOP_KIND } from '../../../../../src/modules/constants';
 import { printerTwin, type PrinterTwinInput } from '../../../../../src/workflows/twins/printer/printer-twin';
 import { scriptWaits, waitConfig } from '../../../../helpers/wait-script';
 
@@ -74,5 +75,42 @@ describe('a harvest ends the unit\'s print', () => {
     scriptWaits(waits, { [`${ID}-1-harvesting`]: { outcome: OUTCOME.DONE, carrierId: 'PL-NEW' }, [`${ID}-2-idling`]: null });
     await printerTwin(harvesting());
     expect(needs.resolveNeedAs).toHaveBeenCalledWith(expect.any(String), 'need-1', { outcome: OUTCOME.DONE, carrierId: 'PL-1', serialNumber: 'PRN-001' });
+  });
+});
+
+describe('a harvest the gantry could not finish', () => {
+  const FILE = { name: 'T-9001-1-1.gcode.3mf', url: 'u' };
+  const aboard = () => input({ state: PRINTER_STATE.HARVESTING, carrierId: 'PL-1', job: { ...JOB, file: FILE }, unitId: 'T-9001-1' });
+
+  it('a bed with no part scraps the print and sends the printer to servicing with the code', async () => {
+    scriptWaits(waits, {
+      [`${ID}-1-harvesting`]: { outcome: OUTCOME.FAILED, code: GANTRY_FAIL.NO_PART_ON_BED },
+      [`${ID}-2-${PRINTER_STATE.SERVICING}`]: null,
+    });
+    await printerTwin(aboard());
+    expect(needs.resolveNeedAs).toHaveBeenCalledWith(expect.any(String), 'need-1', { outcome: OUTCOME.FAILED, code: GANTRY_FAIL.NO_PART_ON_BED, serialNumber: 'PRN-001' });
+    expect(files.clearFromPrinter).toHaveBeenCalledWith('p1s-01', FILE.name);
+    expect(waitConfig(waits, `${ID}-2-${PRINTER_STATE.SERVICING}`).metadata).toMatchObject({ code: GANTRY_FAIL.NO_PART_ON_BED, unitId: 'T-9001-1', carrierId: 'PL-1' });
+  });
+
+  it('a plate the gantry picked before it failed is lost, and the bare printer asks for a blank', async () => {
+    scriptWaits(waits, {
+      [`${ID}-1-harvesting`]: { outcome: OUTCOME.FAILED, code: 'GANTRY-JAM', pickedCarrierId: 'PL-1' },
+      [`${ID}-2-plating`]: null,
+    });
+    await printerTwin(aboard());
+    expect(needs.resolveNeedAs).toHaveBeenCalledWith(expect.any(String), 'need-1', { outcome: OUTCOME.LOST, code: 'GANTRY-JAM', serialNumber: 'PRN-001' });
+    expect(waitConfig(waits, `${ID}-2-plating`).metadata).toMatchObject({ kind: STOP_KIND.PLATE });
+  });
+
+  it('a failure before any pick leaves the plate aboard, and the printer asks again', async () => {
+    scriptWaits(waits, {
+      [`${ID}-1-harvesting`]: { outcome: OUTCOME.FAILED, code: 'INVALID_PAYLOAD' },
+      [`${ID}-2-harvesting`]: null,
+      [`${ID}-3-${PRINTER_STATE.SERVICING}`]: null,
+    });
+    await printerTwin(aboard());
+    expect(needs.resolveNeedAs).not.toHaveBeenCalled();
+    expect(waitConfig(waits, `${ID}-2-harvesting`).metadata).toMatchObject({ carrierId: 'PL-1', unitId: 'T-9001-1' });
   });
 });

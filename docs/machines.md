@@ -135,9 +135,9 @@ The blank plate is seated before the printed one goes to the outfeed, since the 
 | What happens | On the site |
 |---|---|
 | The gantry reads a different plate at pick than the site expected | The plate it read is the truth: the unit's `printing` need resolves with it and keeps `expectedCarrierId`, the stations admit the unit by the plate they scan, and the handoff records `carrier-mismatch` |
-| The bed is empty at pick (`process_end` `FAILED`, `fail_reason_code: 2001`, read as `no-part-on-bed`) | The action is withdrawn; the printer's `harvesting` need is posted again and the gantry goes to `gantry-servicing` with that code until a person signs it back |
-| The gantry rejects the action | The handoff is refused, the need is posted again, and the gantry goes to `gantry-servicing` with the reason code |
-| The gantry raises an alarm during an action | The action fails with the alarm's code and the gantry goes to `gantry-servicing` |
+| The bed has no part at pick (`process_end` `FAILED`, `fail_reason_code: 2001`, read as `no-part-on-bed`) | The printer's fault: it printed on the plate's underside or not at all. The unit's `printing` need fails with that code and the unit goes to the reviewer; the printer goes to `print-servicing` with that code, and the gantry goes back to `waiting` |
+| The gantry rejects the action | Nothing moved. The handoff is refused, the need is posted again, and the gantry goes to `gantry-servicing` with the reason code, so the same job waits for a person |
+| The gantry raises an alarm during an action | The action fails with the alarm's code and the gantry goes to `gantry-servicing`. When the gantry had already picked the plate, the bed is bare: the unit's `printing` need is lost, so the unit goes to the reviewer, and the printer asks for a blank in `plating`. Before a pick, the plate is still aboard and the need is posted again |
 
 On the mock floor, a [floor trial](trials.md) has the gantry misread a pickup, find the bed empty, reject the action, or jam under a `CRITICAL` alarm.
 

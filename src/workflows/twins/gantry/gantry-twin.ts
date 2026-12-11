@@ -10,7 +10,7 @@ import { nextGantryState, type GantryState, type GantryStopJob, type GantryTwinS
 import { registerTwin } from '../twin-restart';
 import { ALARM, ALARM_ITEM, OFFLINE, PRESENCE_ITEM, RECONNECT, latestAlarm, wakeKind, type WatchWake } from '../twin-watch';
 import { GANTRY_FORM, gantryInterceptNote, gantryInterceptOf } from './gantry-form';
-import { MOVE_WATCH, moveDescription, moveHandoff, moveOf, readMove, type MoveOutcome } from './gantry-move';
+import { MOVE_WATCH, moveDescription, moveHandoff, moveOf, pickedOf, readMove, type MoveOutcome } from './gantry-move';
 
 const { resolveNeedAs } = proxySteps(needActivities);
 const { openHandoff, withdrawHandoff } = proxySteps(handoffActivities);
@@ -107,11 +107,11 @@ async function watchMove(key: string, input: GantryTwinInput, stop: GantryStopJo
   });
 }
 
-/** The printer's need, as the gantry left it: the plate seated, and the plate it took away. */
+/** The printer's need, as the gantry left it: the plate seated, and the plate it took away, even from a failed action. */
 function needResolution(input: GantryTwinInput, outcome: MoveOutcome) {
   return outcome.ok
     ? { outcome: OUTCOME.DONE, carrierId: outcome.placed, pickedCarrierId: outcome.picked, gantry: input.serialNumber }
-    : { outcome: OUTCOME.FAILED, code: outcome.code, gantry: input.serialNumber };
+    : { outcome: OUTCOME.FAILED, code: outcome.code, gantry: input.serialNumber, ...(outcome.picked ? { pickedCarrierId: outcome.picked } : {}) };
 }
 
 /**
@@ -132,7 +132,7 @@ async function awaitMoves(key: string, input: GantryTwinInput, twin: GantryTwinS
   const wake = await watchMove(key, input, stop);
   if (wake === null) return { kind: 'stop' };
   const alarm = wake && wakeKind(wake) === 'alarm' ? latestAlarm(wake).code ?? GANTRY_FAIL.MOVE_FAILED : null;
-  const outcome: MoveOutcome = alarm ? { ok: false, code: alarm, picked: null, placed: null } : readMove(wake, move, key);
+  const outcome: MoveOutcome = alarm ? { ok: false, code: alarm, picked: pickedOf(wake, key), placed: null } : readMove(wake, move, key);
 
   // 3. An action that did not finish is withdrawn, whether or not the gantry ended it
   if (!outcome.ok) await withdrawHandoff(handoff.id);

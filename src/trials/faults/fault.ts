@@ -11,6 +11,8 @@ export interface Fault {
   label: string;
   /** What the machine sends, in its own protocol. */
   emits: string;
+  /** What it means on the floor: which machine is at fault, and what became of the plate and its print. */
+  impact: string;
   /** What Long Tail does with it. */
   route: string;
   /** What brings the unit back on its way. */

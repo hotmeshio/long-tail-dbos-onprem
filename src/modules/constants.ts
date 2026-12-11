@@ -105,6 +105,8 @@ export type GantryMove = typeof GANTRY_MOVE[keyof typeof GANTRY_MOVE];
 export const GANTRY_EVENT = { TRAY_PICKED: 'TRAY_PICKED', EMPTY_TRAY_PLACED: 'EMPTY_TRAY_PLACED', TRAY_ON_OUTFEED: 'TRAY_ON_OUTFEED' } as const;
 /** Why an action failed: no plate where one was to be picked, or the gantry gave no code. */
 export const GANTRY_FAIL = { NO_PART_ON_BED: 'no-part-on-bed', MOVE_FAILED: 'gantry-move-failed' } as const;
+/** A failure the gantry found at the printer: the printer needs a person and the gantry carries on. */
+export const isFaultAtPrinter = (code: string | null | undefined): boolean => code === GANTRY_FAIL.NO_PART_ON_BED;
 /** The plate type a gantry handles when its definition names none: one plate type per gantry. */
 export const PLATE_TYPE_DEFAULT = 'textured-pei';
 /** The recipe a gantry action is sent under. */

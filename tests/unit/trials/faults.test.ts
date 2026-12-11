@@ -17,7 +17,7 @@ describe('the fault catalog', () => {
     expect(new Set(FAULTS.map((fault) => `${fault.area}:${fault.id}`)).size).toBe(FAULTS.length);
     for (const fault of FAULTS) {
       expect(AREAS).toContain(fault.area);
-      for (const field of [fault.label, fault.emits, fault.route, fault.recovery]) expect(field).toBeTruthy();
+      for (const field of [fault.label, fault.emits, fault.impact, fault.route, fault.recovery]) expect(field).toBeTruthy();
     }
     for (const area of AREAS) expect(faultsOf(area).length).toBeGreaterThan(0);
   });
