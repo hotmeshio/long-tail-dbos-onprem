@@ -5,7 +5,7 @@ import { ROLE, ROLE_SCOPE, ROLE_TYPE } from '../modules/constants';
 export interface Person { externalId: string; displayName: string; roles: string[] }
 
 /** Every queue a machine works. The reviewer holds each one, to step in on any order or printer. */
-const MACHINE_QUEUES = [ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.PLATING, ROLE.HARVESTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING];
+const MACHINE_QUEUES = [ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.PLATING, ROLE.HARVESTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING];
 
 /** A member for every queue a person works, so each queue has someone to sign in as. */
 export const people: Person[] = [

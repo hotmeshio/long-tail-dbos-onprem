@@ -1,12 +1,22 @@
 import type { BrokerContext, BrokerPass } from '@hotmeshio/long-tail';
 
 import { log } from '../../lib/logger';
+import { LINE_ROUTE, type LineRoute } from '../../floor/line-route';
 import { LOG_EVENTS, ROLE } from '../../modules/constants';
 import { nextStepOf } from './decide';
 import { crewTrials, isRipe, openRows, text } from './trials';
 
 /** The reviewer and trial queues the reviewing crew reads and writes. */
 export const REVIEWING_ROLES = [ROLE.REVIEWER, ROLE.TRIALS];
+
+interface Lookup { domain: string; key: string; data?: Partial<LineRoute> }
+
+/** The stations of the route the row's order pinned. */
+async function pinnedStations(lt: BrokerContext['lt'], id: string): Promise<string[] | undefined> {
+  const result = await lt.escalations.getLookups({ id });
+  const lookups = (result.data as { lookups?: Lookup[] } | undefined)?.lookups ?? [];
+  return lookups.find((each) => each.domain === LINE_ROUTE.domain && each.key === LINE_ROUTE.key)?.data?.stations;
+}
 
 /**
  * Stand in for the reviewer on a trial's units. Each stopped unit that has
@@ -27,7 +37,7 @@ export function reviewUnits(settings: { now?: () => number } = {}) {
       const program = salesOrderId ? trials.bySalesOrder.get(salesOrderId) : undefined;
       if (!program || !isRipe(row, program, now())) continue;
       const stoppedAt = text(md.stoppedAt);
-      const next = nextStepOf(program, stoppedAt, text(md.reason));
+      const next = nextStepOf(program, stoppedAt, text(md.reason), await pinnedStations(lt, row.id));
       const result = await lt.escalations.resolve({ id: row.id, resolverPayload: { next, note: `trial crew: ${stoppedAt ?? 'stopped'} to ${next}` } });
       if (result.status >= 400) {
         log(LOG_EVENTS.CREW_FAILED, { crew: 'reviewing', unitId: md.unitId, error: result.error ?? result.status });

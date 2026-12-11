@@ -5,10 +5,10 @@ import {
   COLLATING_FORM, COLLATING_LIST, HUMAN_ROLES, MACHINE_LIST, NEED_FORM, NEED_LIST, PACKAGING_FORM, PACKAGING_LIST, PRIORITIZING_LIST,
   REVIEW_FORM, SERVICE_FORM, STOP_FORM, STOP_LIST, roles,
 } from '../../../src/config/roles';
-import { ORDER_STEP, OUTCOME, ROLE } from '../../../src/modules/constants';
+import { OUTCOME, ROLE } from '../../../src/modules/constants';
 
 const MACHINE_ROLES = [ROLE.PRINTER, ROLE.GANTRY, ROLE.STATION];
-const NEED_ROLES = [ROLE.PRINTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING];
+const NEED_ROLES = [ROLE.PRINTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING];
 const roleOf = (name: string) => {
   const found = roles.find((entry) => entry.role === name);
   if (!found) throw new Error(`no role ${name}`);
@@ -43,7 +43,7 @@ describe('roles', () => {
   });
 
   it('charts the floor as one sequence from prioritizing to the bag, then the reviewer', () => {
-    const sequence = [ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.HARVESTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.PACKAGING, ROLE.COLLATING, ROLE.REVIEWER];
+    const sequence = [ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.HARVESTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.PACKAGING, ROLE.COLLATING, ROLE.REVIEWER];
     sequence.forEach((name, i) => {
       const entry = roleOf(name);
       expect(entry.ops_visible).toBe(true);
@@ -52,16 +52,14 @@ describe('roles', () => {
       expect(entry.target_per_hour).toBeGreaterThan(0);
       expect(entry.priority_threshold_minutes).toBe(entry.sla_minutes);
     });
-    expect(sequence.map((name) => roleOf(name).title)).toEqual(['Prioritizing', 'Printing', 'Harvesting', 'Edging', 'Mounting', 'Inspecting', 'Packaging', 'Collating', 'Reviewing']);
+    expect(sequence.map((name) => roleOf(name).title)).toEqual(['Prioritizing', 'Printing', 'Harvesting', 'Mounting', 'Edging', 'Inspecting', 'Packaging', 'Collating', 'Reviewing']);
     expect(roleOf(ROLE.PRINTING).ops_home_default).toBe(true);
   });
 
   it('enforces the review form where a person decides a stopped unit', () => {
     expect(roleOf(ROLE.REVIEWER)).toMatchObject({ form_schema: REVIEW_FORM, enforce_schema: true, entity_facet: 'unitId' });
     expect(REVIEW_FORM.required).toEqual(['next']);
-    expect(REVIEW_FORM.properties.next['x-lt-options'].map((option) => option.value)).toEqual([
-      ORDER_STEP.PRINTING, ORDER_STEP.EDGING, ORDER_STEP.MOUNTING, ORDER_STEP.INSPECTING, ORDER_STEP.PACKAGING,
-    ]);
+    expect(REVIEW_FORM.properties.next['x-lt-options']).toBe('lookup.route.steps');
   });
 
   it('gives the reviewers a portal that counts every unit queue', () => {
@@ -69,6 +67,7 @@ describe('roles', () => {
     expect(portal.key).toBe('floor');
     const urls = JSON.stringify(portal);
     for (const name of [ROLE.REVIEWER, ROLE.PRIORITIZING, ...NEED_ROLES, ROLE.PACKAGING]) expect(urls).toContain(`role=${name}`);
+    expect(urls.indexOf(`role=${ROLE.MOUNTING}`)).toBeLessThan(urls.indexOf(`role=${ROLE.EDGING}`));
   });
 
   it('gives the plate stops their form and list, keyed by printer', () => {
@@ -106,7 +105,7 @@ describe('roles', () => {
   it('shows where a rejected unit goes back to once it is rejected', () => {
     const { returnTo } = PACKAGING_FORM.properties;
     expect(returnTo['x-lt-showIf']).toBe(`resolver.outcome=${OUTCOME.REJECTED}`);
-    expect(returnTo['x-lt-options'].map((option) => option.value)).toEqual([ORDER_STEP.PRINTING, ORDER_STEP.EDGING, ORDER_STEP.MOUNTING, ORDER_STEP.INSPECTING]);
+    expect(returnTo['x-lt-options']).toBe('lookup.route.returns');
   });
 
   it('gives the bag its form and list, keyed by sales order', () => {

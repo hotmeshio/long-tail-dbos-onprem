@@ -63,7 +63,7 @@ describe('MockGantry', () => {
       carrier_id: 'PL-7', consumed_lots: [], artifacts: [], payload: { target_machine_id: 'PRN-002', placed_carrier_id: 'PL-NEW' },
     });
     expect(events(MESSAGE.PROCESS_END)[0].duration_sec).toEqual(expect.any(Number));
-    expect(events(MESSAGE.PRODUCT_EXIT)[0]).toMatchObject({ carrier_id: 'PL-7', departure_reason: DEPARTURE.NORMAL_TRANSFER, destination_station_id: 'edge-01' });
+    expect(events(MESSAGE.PRODUCT_EXIT)[0]).toMatchObject({ carrier_id: 'PL-7', departure_reason: DEPARTURE.NORMAL_TRANSFER, destination_station_id: 'mount-01' });
     expect(entered).toEqual(['PL-7']);
     expect(gantry.position).toBe('PRN-002');
   });

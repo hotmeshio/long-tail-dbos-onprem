@@ -6,6 +6,8 @@ import { ROLE } from '../../../../src/modules/constants';
 import { FRESH, NOW, RIPE, crewContext, trialRow } from '../../../helpers/crew-rig';
 import { trialProgram } from '../../../helpers/trial-program';
 
+const pinned = (stations: string[]) => ({ status: 200, data: { lookups: [{ domain: 'line', key: 'route', version: 2, as: 'route', data: { stations } }] } });
+
 const review = (id: string, stoppedAt: string, reason: string, createdAt = RIPE, salesOrderId = 'T-1'): BrokerRow =>
   ({ id, role: ROLE.REVIEWER, created_at: createdAt, metadata: { unitId: `${salesOrderId}-A-1`, salesOrderId, stoppedAt, reason } });
 
@@ -15,10 +17,18 @@ describe('reviewUnits', () => {
   });
 
   it("sends each stopped unit of a trial where the trial says", async () => {
-    const { ctx, escalations } = crewContext([trialRow(trialProgram()), review('r-1', 'mounting', '201'), review('r-2', 'packaging', 'cosmetic'), review('r-3', 'printing', 'failed')]);
+    const { ctx, escalations } = crewContext([trialRow(trialProgram()), review('r-1', 'edging', '201'), review('r-2', 'packaging', 'cosmetic'), review('r-3', 'printing', 'failed')]);
     expect(await reviewUnits({ now: () => NOW })(ctx)).toEqual({ counts: { trials: 1, decided: 3 } });
-    expect(escalations.resolve.mock.calls.map(([call]) => [call.id, call.resolverPayload?.next])).toEqual([['r-1', 'edging'], ['r-2', 'edging'], ['r-3', 'printing']]);
-    expect(escalations.resolve.mock.calls[0][0].resolverPayload).toEqual({ next: 'edging', note: 'trial crew: mounting to edging' });
+    expect(escalations.resolve.mock.calls.map(([call]) => [call.id, call.resolverPayload?.next])).toEqual([['r-1', 'mounting'], ['r-2', 'edging'], ['r-3', 'printing']]);
+    expect(escalations.resolve.mock.calls[0][0].resolverPayload).toEqual({ next: 'mounting', note: 'trial crew: edging to mounting' });
+  });
+
+  it('sends a stopped unit back one along the route its order pinned', async () => {
+    const { ctx, escalations } = crewContext([trialRow(trialProgram()), review('r-1', 'edging', '201'), review('r-2', 'mounting', '201')]);
+    escalations.getLookups.mockImplementation(async ({ id }) => pinned(id === 'r-1' ? ['mounting', 'edging', 'inspecting'] : ['edging', 'mounting', 'inspecting']));
+    expect(await reviewUnits({ now: () => NOW })(ctx)).toEqual({ counts: { trials: 1, decided: 2 } });
+    expect(escalations.getLookups.mock.calls.map(([call]) => call)).toEqual([{ id: 'r-1' }, { id: 'r-2' }]);
+    expect(escalations.resolve.mock.calls.map(([call]) => [call.id, call.resolverPayload?.next])).toEqual([['r-1', 'mounting'], ['r-2', 'edging']]);
   });
 
   it("waits the crew's time and leaves other sales orders to a person", async () => {
@@ -28,7 +38,7 @@ describe('reviewUnits', () => {
   });
 
   it('counts nothing for a decision the site refuses', async () => {
-    const { ctx, escalations } = crewContext([trialRow(trialProgram()), review('r-1', 'mounting', '201')]);
+    const { ctx, escalations } = crewContext([trialRow(trialProgram()), review('r-1', 'edging', '201')]);
     escalations.resolve.mockResolvedValue({ status: 422, error: 'next is required' });
     expect(await reviewUnits({ now: () => NOW })(ctx)).toEqual({ counts: { trials: 1, decided: 0 } });
   });

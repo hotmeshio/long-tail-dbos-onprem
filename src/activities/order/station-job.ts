@@ -63,5 +63,5 @@ export function stationJobs(escalationId: string, input: StagedItem, share: Shar
     recipeParameters: RECIPE_PARAMETERS[process],
     unitParameters: unitParameters(input, process),
   });
-  return { [PROCESS.EDGING]: jobOf(PROCESS.EDGING), [PROCESS.MOUNTING]: jobOf(PROCESS.MOUNTING), [PROCESS.INSPECTING]: jobOf(PROCESS.INSPECTING) };
+  return { [PROCESS.MOUNTING]: jobOf(PROCESS.MOUNTING), [PROCESS.EDGING]: jobOf(PROCESS.EDGING), [PROCESS.INSPECTING]: jobOf(PROCESS.INSPECTING) };
 }

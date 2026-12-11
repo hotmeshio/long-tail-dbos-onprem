@@ -408,7 +408,7 @@
       "process_job_id": "job-swap",
       "product_id": "A-1042-1",
       "departure_reason": "NORMAL_TRANSFER",
-      "destination_station_id": "edge-01",
+      "destination_station_id": "mount-01",
       "payload": {},
       "metadata": {},
       "user_data": {}

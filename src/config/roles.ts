@@ -1,6 +1,7 @@
 import { Machines, type LTRoleConfig } from '@hotmeshio/long-tail';
 
-import { ORDER_STEP, OUTCOME, PRINT_ABOARD, ROLE } from '../modules/constants';
+import { LINE_ROUTE } from '../floor/line-route';
+import { OUTCOME, PRINT_ABOARD, ROLE } from '../modules/constants';
 
 const ENTITY = { FACET: 'serialNumber', BY_SUBTYPE: 'subtype', BY_ROLE: 'role' } as const;
 const UNIT = { entity_facet: 'unitId', entity_state_source: ENTITY.BY_ROLE } as const;
@@ -59,13 +60,7 @@ export const REVIEW_FORM = {
       type: 'string',
       title: 'Next step',
       description: 'For a station, submit, then set the plate on the conveyor.',
-      'x-lt-options': [
-        { value: ORDER_STEP.PRINTING, label: 'Print it again' },
-        { value: ORDER_STEP.EDGING, label: 'Edging' },
-        { value: ORDER_STEP.MOUNTING, label: 'Mounting' },
-        { value: ORDER_STEP.INSPECTING, label: 'Inspecting' },
-        { value: ORDER_STEP.PACKAGING, label: 'Final inspection' },
-      ],
+      'x-lt-options': `lookup.${LINE_ROUTE.as}.steps`,
     },
     note: { type: 'string', format: 'textarea', title: 'Note' },
   },
@@ -160,12 +155,7 @@ export const PACKAGING_FORM = {
       type: 'string',
       title: 'Suggest a step',
       'x-lt-showIf': `resolver.outcome=${OUTCOME.REJECTED}`,
-      'x-lt-options': [
-        { value: ORDER_STEP.PRINTING, label: 'Print it again' },
-        { value: ORDER_STEP.EDGING, label: 'Edging' },
-        { value: ORDER_STEP.MOUNTING, label: 'Mounting' },
-        { value: ORDER_STEP.INSPECTING, label: 'Inspecting' },
-      ],
+      'x-lt-options': `lookup.${LINE_ROUTE.as}.returns`,
     },
     note: { type: 'string', format: 'textarea', title: 'Note' },
   },
@@ -246,9 +236,9 @@ const machineRoles: LTRoleConfig[] = [
 const orderRoles: LTRoleConfig[] = [
   { role: ROLE.PRIORITIZING, title: 'Prioritizing', list_schema: PRIORITIZING_LIST, entity_facet: 'ownerId', entity_state_source: ENTITY.BY_ROLE, ...step(null, 30, 12) },
   { role: ROLE.PRINTING, title: 'Printing', ...NEED, ops_home_default: true, ...step(ROLE.PRIORITIZING, 45, 4, 3) },
-  { role: ROLE.EDGING, title: 'Edging', ...NEED, ...step(ROLE.HARVESTING, 10, 30) },
-  { role: ROLE.MOUNTING, title: 'Mounting', ...NEED, ...step(ROLE.EDGING, 10, 30) },
-  { role: ROLE.INSPECTING, title: 'Inspecting', ...NEED, ...step(ROLE.MOUNTING, 10, 30) },
+  { role: ROLE.MOUNTING, title: 'Mounting', ...NEED, ...step(ROLE.HARVESTING, 10, 30) },
+  { role: ROLE.EDGING, title: 'Edging', ...NEED, ...step(ROLE.MOUNTING, 10, 30) },
+  { role: ROLE.INSPECTING, title: 'Inspecting', ...NEED, ...step(ROLE.EDGING, 10, 30) },
   {
     role: ROLE.REVIEWER,
     title: 'Reviewing',
@@ -263,7 +253,7 @@ const orderRoles: LTRoleConfig[] = [
         counts: [{ label: 'Decisions', url: `/escalations/available?role=${ROLE.REVIEWER}`, blurb: 'Units that stopped' }],
         rows: [
           [waiting('Waiting for printers', ROLE.PRIORITIZING), waiting('Waiting to print', ROLE.PRINTING)],
-          [waiting('Waiting at edging', ROLE.EDGING), waiting('Waiting at mounting', ROLE.MOUNTING)],
+          [waiting('Waiting at mounting', ROLE.MOUNTING), waiting('Waiting at edging', ROLE.EDGING)],
           [waiting('Waiting at inspecting', ROLE.INSPECTING), waiting('Waiting at final inspection', ROLE.PACKAGING)],
         ],
       },

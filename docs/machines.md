@@ -141,6 +141,18 @@ The blank plate is seated before the printed one goes to the outfeed, since the 
 
 On the mock floor, a [floor trial](trials.md) has the gantry misread a pickup, find the bed empty, reject the action, or jam under a `CRITICAL` alarm.
 
+## The line's route
+
+The stations a printed unit meets, in order, are the line's route: `mounting`, then `edging`, then `inspecting`, then final inspection. The route is a versioned knowledge entry, `line/route`, that the site writes from code at startup ([`floor/line-route.ts`](../src/floor/line-route.ts)). An unchanged route keeps its edition; a new order of stations makes a new one.
+
+| Field | Holds |
+|---|---|
+| `stations` | The stations in the order a unit meets them |
+| `steps` | The reviewer's choices: print again, each station, final inspection |
+| `returns` | The packer's suggestions: print again, or each station |
+
+Each unit's `orderPipeline` reads the route once and pins its edition, so a unit already on the floor keeps the route it started on. Its reviewer and packaging rows carry the edition as a lookup (`envelope.lookups`, `as: route`), and their forms list their choices from `lookup.route.steps` and `lookup.route.returns`. With `enforce_schema` on, a choice outside the pinned route is refused.
+
 ## A station works a carrier
 
 The three stations on `line-01` speak the line spec: the message definitions the line's stations implement. Topics, envelopes, field names and values follow it exactly; only names that identify a party are generic here. It follows Message Definitions v1.0.0. Every message carries the full envelope (`message_name`, `schema_version` `1.2`, `message_id`, `ts`, `local_ts`, `local_timezone`, `site_id`, `line_id`, `machine_id`, `publisher_id`, `responding_to_uuid`, `payload`, `metadata`, `user_data`), a machine adds `station_id`, `operator_id`, `shift_id` and `recipe_id`, and every message but a receipt counts its resends in `retry` (0 first, the same `message_id` on every attempt). Every event carries `carrier_id`, null when it concerns no carrier. The topic names each station by its UUID (`machine_id`); `station_id` is `edge-01`, `mount-01` or `inspect-01`.

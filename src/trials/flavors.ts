@@ -65,10 +65,10 @@ export const FLAVORS: readonly Flavor[] = [
   },
   {
     name: FLAVOR.STATION_RETURN,
-    label: 'Back from mounting to edging',
-    summary: 'Mounting fails every plate on its first visit. The reviewer sends it back to edging, and it rides edging, mounting and inspecting again.',
+    label: 'Back from edging to mounting',
+    summary: 'Edging fails every plate on its first visit. The reviewer sends it back to mounting, and it rides mounting, edging and inspecting again.',
     areas: [AREA.STATION],
-    defaults: { stationRate: 100, stationKind: STATION_FAULT.QUALITY_FAIL, stationAt: 'mounting', stationRoute: ROUTE.BACK_ONE },
+    defaults: { stationRate: 100, stationKind: STATION_FAULT.QUALITY_FAIL, stationAt: 'edging', stationRoute: ROUTE.BACK_ONE },
   },
   {
     name: FLAVOR.PRINTERS,

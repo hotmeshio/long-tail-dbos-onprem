@@ -1,3 +1,4 @@
+import { LINE_STATIONS } from '../floor/line-route';
 import { ORDER_STEP, PROCESS, type OrderStep, type StationProcess } from '../modules/constants';
 
 /** Where a fault strikes: a printer, the gantry, a station, or the packer at final inspection. */
@@ -34,7 +35,8 @@ export const PACK_RETURN: Record<PackReason, OrderStep> = {
   [PACK_REASON.DAMAGED]: ORDER_STEP.PRINTING,
 };
 
-export const STATION_PROCESSES: readonly StationProcess[] = [PROCESS.EDGING, PROCESS.MOUNTING, PROCESS.INSPECTING];
+/** The stations a trial can strike, in the order the site's route meets them. */
+export const STATION_PROCESSES: readonly StationProcess[] = LINE_STATIONS;
 
 /** How often an area's faults strike (percent of tries) and which kind strikes, or `any`. */
 export interface Trouble { rate: number; kind: string }

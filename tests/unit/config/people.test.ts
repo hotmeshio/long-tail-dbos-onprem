@@ -8,7 +8,7 @@ import { ROLE, ROLE_SCOPE, ROLE_TYPE } from '../../../src/modules/constants';
 
 const PASSWORD = 'pw-for-test';
 const REVIEWER_QUEUES = [
-  ROLE.REVIEWER, ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.PLATING, ROLE.HARVESTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING,
+  ROLE.REVIEWER, ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.PLATING, ROLE.HARVESTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING,
 ];
 
 describe('seedPeople', () => {
@@ -82,7 +82,7 @@ describe('seedPeople', () => {
     expect(seated).toEqual(['olive-operator']);
     expect(created).not.toContain('olive-operator');
     expect(users.addUserRole.mock.calls.map(([input]) => input)).toEqual(
-      [ROLE.PRIORITIZING, ROLE.PLATING, ROLE.HARVESTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING].map((role) => ({ id: 'held-id', role, type: ROLE_TYPE.MEMBER })),
+      [ROLE.PRIORITIZING, ROLE.PLATING, ROLE.HARVESTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING].map((role) => ({ id: 'held-id', role, type: ROLE_TYPE.MEMBER })),
     );
   });
 

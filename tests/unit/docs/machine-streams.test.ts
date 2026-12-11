@@ -89,7 +89,7 @@ describe('the machine streams in docs/machine-streams', () => {
     const fleet = floorFleet(FLEET.GANTRY);
     const plates = ['PL-004822', 'PL-004823'];
     const floor = new Floor();
-    floor.join(PROCESS.EDGING, 'edge-01');
+    floor.join(PROCESS.MOUNTING, 'mount-01');
     const gantry = new MockGantry(fleet.machines[0], fleet, new Machines.MemoryMachineLink(broker), {
       topicRoot: STATION_TOPIC_ROOT, timezone: TIMEZONE, cycleMs: 3, heartbeats: false, mintPlate: () => plates.shift() ?? 'PL-000000',
     }, floor);

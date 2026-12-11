@@ -1,8 +1,9 @@
 import { log } from '../src/lib/logger';
-import { LOG_EVENTS, PROCESS } from '../src/modules/constants';
+import { LINE_STATIONS } from '../src/floor/line-route';
+import { LOG_EVENTS } from '../src/modules/constants';
 
-/** The order carriers meet the stations in. */
-const CONVEYOR: readonly string[] = [PROCESS.EDGING, PROCESS.MOUNTING, PROCESS.INSPECTING];
+/** The order carriers meet the stations in: the site's route. */
+const CONVEYOR: readonly string[] = LINE_STATIONS;
 const ON_CONVEYOR = 'conveyor';
 
 /**

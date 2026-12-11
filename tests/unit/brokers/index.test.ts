@@ -34,7 +34,7 @@ describe('siteBrokers', () => {
     expect(brokers.map((broker) => broker.name)).toEqual([
       BROKER.PRIORITIZING, BROKER.PRINTING, BROKER.GANTRY, BROKER.INTAKE, BROKER.CONVEYOR, BROKER.PACKING, BROKER.REVIEWING, BROKER.SERVICING,
     ]);
-    expect(conveyor).toMatchObject({ roles: [ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.TRIALS], every: '5s' });
+    expect(conveyor).toMatchObject({ roles: [ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.TRIALS], every: '5s' });
     expect(conveyor.executeAs).toBeUndefined();
     const crew = (name: string) => brokers.find((broker) => broker.name === name)!;
     expect(crew(BROKER.PACKING)).toMatchObject({ roles: [ROLE.PACKAGING, ROLE.COLLATING, ROLE.TRIALS], every: '5s' });

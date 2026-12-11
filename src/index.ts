@@ -14,9 +14,11 @@ import {
 import { fleetCodecs } from './fleets';
 import { HttpCloudClient, configureCloud } from './lib/cloud-client';
 import { log } from './lib/logger';
+import { SITE_ROUTE } from './floor/line-route';
 import { dbosSystemDatabaseUrl, loadConfig } from './modules/config';
 import { FLEET, LOG_EVENTS, PLATFORM_ROLES } from './modules/constants';
 import { startAssetServer } from './services/asset-server';
+import { publishLineRoute } from './services/line-route';
 import { floorMachines, provisionFloor } from './services/provision-floor';
 import { retireStaleAccounts, retireStaleFleets, retireStaleRoles } from './services/retire-stale';
 import { holdTwinRestarts, provisionMachineWorkflow, salesOrderPipelineWorkflow } from './workflows';
@@ -59,6 +61,7 @@ async function main(): Promise<void> {
   });
   configureLongTail(await workflowConnection());
   log(LOG_EVENTS.PEOPLE_SEEDED, { ...await seedPeople(config.people.password) });
+  log(LOG_EVENTS.ROUTE_PUBLISHED, { stations: SITE_ROUTE.stations, version: await publishLineRoute(SITE_ROUTE) });
 
   // 4. The cloud this site takes work from
   const cloud = new HttpCloudClient({

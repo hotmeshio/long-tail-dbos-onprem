@@ -1,3 +1,4 @@
+import { firstStation, isStationOf, stepAfter, type LineRoute } from '../../floor/line-route';
 import { ORDER_STEP, OUTCOME, TRIGGER, type OrderStep, type Outcome } from '../../modules/constants';
 
 /** Where a unit stands on the floor. `attempt` counts its prints; `serialNumber` is the printer reserved for its next print. */
@@ -36,23 +37,14 @@ export interface NeedResolution {
   $trigger?: string;
 }
 
-const AFTER: Partial<Record<OrderStep, OrderStep>> = {
-  [ORDER_STEP.EDGING]: ORDER_STEP.MOUNTING,
-  [ORDER_STEP.MOUNTING]: ORDER_STEP.INSPECTING,
-  [ORDER_STEP.INSPECTING]: ORDER_STEP.PACKAGING,
-};
-
-/** Where a packer may suggest a rejected unit goes back to. */
-export const RETURN_STEPS: readonly OrderStep[] = [ORDER_STEP.PRINTING, ORDER_STEP.EDGING, ORDER_STEP.MOUNTING, ORDER_STEP.INSPECTING];
-
 /** A unit starts at printing on the printer its sales order reserved. */
 export function firstOrderState(serialNumber: string): OrderState {
   return { step: ORDER_STEP.PRINTING, attempt: 1, serialNumber };
 }
 
-/** Whether a station works the step. */
-export function isAtStation(step: OrderStep): boolean {
-  return step in AFTER;
+/** Whether a station on the unit's route works the step. */
+export function isAtStation(step: OrderStep, route: LineRoute): boolean {
+  return isStationOf(route, step);
 }
 
 export function isFinal(step: OrderStep): boolean {
@@ -79,19 +71,21 @@ function afterReview(state: OrderState, resolution: NeedResolution | null | fals
 }
 
 /** Only the bag scan puts a unit in the bag; a rejection goes to a reviewer, with the packer's step suggested. */
-function afterPackaging(state: OrderState, resolution: NeedResolution): OrderState {
+function afterPackaging(state: OrderState, resolution: NeedResolution, route: LineRoute): OrderState {
   if (resolution.$trigger === TRIGGER.COUNT) return { ...state, step: ORDER_STEP.BAGGED };
   if (resolution.outcome !== OUTCOME.REJECTED) return review(state, 'packaging was answered without a bag scan');
   const reason = resolution.reason ?? resolution.note ?? 'rejected at final inspection';
-  const suggested = resolution.returnTo && RETURN_STEPS.includes(resolution.returnTo) ? resolution.returnTo : ORDER_STEP.PRINTING;
+  const returnable = route.returns.some((step) => step.value === resolution.returnTo);
+  const suggested = resolution.returnTo && returnable ? resolution.returnTo : ORDER_STEP.PRINTING;
   return review({ ...state, suggested }, reason);
 }
 
 /**
  * The unit's next state, from how its current wait ended: a resolution, a
- * cancellation (null) or an expiry (false).
+ * cancellation (null) or an expiry (false). A printed unit meets the route's
+ * stations in order, then final inspection.
  */
-export function nextOrderState(state: OrderState, resolution: NeedResolution | null | false): OrderState {
+export function nextOrderState(state: OrderState, resolution: NeedResolution | null | false, route: LineRoute): OrderState {
   if (state.step === ORDER_STEP.REVIEWER) return afterReview(state, resolution);
   if (!resolution) return review(state, resolution === null ? `the ${state.step} wait was cancelled` : `the ${state.step} wait expired`);
 
@@ -100,19 +94,18 @@ export function nextOrderState(state: OrderState, resolution: NeedResolution | n
     if (!serialNumber) return review(state, 'no printer was reserved');
     return { step: ORDER_STEP.PRINTING, attempt: state.attempt, serialNumber };
   }
-  if (state.step === ORDER_STEP.PACKAGING) return afterPackaging(state, resolution);
+  if (state.step === ORDER_STEP.PACKAGING) return afterPackaging(state, resolution, route);
 
   const code = resolution.code ?? resolution.note ?? 'failed';
   if (state.step === ORDER_STEP.PRINTING) {
     if (resolution.outcome === OUTCOME.DONE && resolution.carrierId) {
-      return { step: ORDER_STEP.EDGING, attempt: state.attempt, carrierId: resolution.carrierId, serialNumber: resolution.serialNumber };
+      return { step: firstStation(route), attempt: state.attempt, carrierId: resolution.carrierId, serialNumber: resolution.serialNumber };
     }
     // The reservation lapsed before the print started: ask again, as the same attempt.
     if (resolution.outcome === OUTCOME.UNRESERVED) return { step: ORDER_STEP.PRIORITIZING, attempt: state.attempt, reprint: state.reprint, reason: code };
     return review(state, code);
   }
-  const next = AFTER[state.step];
-  if (resolution.outcome === OUTCOME.DONE && next) return { ...state, step: next };
+  if (resolution.outcome === OUTCOME.DONE && isStationOf(route, state.step)) return { ...state, step: stepAfter(route, state.step) };
   return review(state, code);
 }
 

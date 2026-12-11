@@ -10,7 +10,7 @@ const stations = inFleet(FLEET.STATION);
 describe('tutorialFloor', () => {
   it('runs four printers, one gantry and three stations', () => {
     expect(tutorialFloor.map((entry) => entry.machine.machineId)).toEqual([
-      'p1s-01', 'p1s-02', 'p1s-03', 'p1s-04', 'gantry-01', 'edge-01', 'mount-01', 'inspect-01',
+      'p1s-01', 'p1s-02', 'p1s-03', 'p1s-04', 'gantry-01', 'mount-01', 'edge-01', 'inspect-01',
     ]);
   });
 
@@ -32,7 +32,7 @@ describe('tutorialFloor', () => {
 
   it('names each station on the wire by its own UUID', () => {
     expect(stations.map((machine) => machine.address)).toEqual([
-      'c709ebb8-f0d3-4313-a781-b455b29d5db0', '448d15be-e04b-4cdc-9900-043b21b634b3', 'f7a17f67-15f4-422f-a12e-ee91119604d3',
+      '448d15be-e04b-4cdc-9900-043b21b634b3', 'c709ebb8-f0d3-4313-a781-b455b29d5db0', 'f7a17f67-15f4-422f-a12e-ee91119604d3',
     ]);
   });
 
@@ -52,8 +52,8 @@ describe('tutorialFloor', () => {
 
   it('gives each station one process and one recipe', () => {
     expect(stations.map((machine) => [machine.process, machine.recipes])).toEqual([
-      [PROCESS.EDGING, { 'REC-EDGE-STD': ['1'] }],
       [PROCESS.MOUNTING, { 'REC-MOUNT-STD': ['1'] }],
+      [PROCESS.EDGING, { 'REC-EDGE-STD': ['1'] }],
       [PROCESS.INSPECTING, { 'REC-INSPECT-STD': ['1'] }],
     ]);
   });
@@ -71,7 +71,7 @@ describe('FLEET_RECEIVERS', () => {
     expect(FLEET_RECEIVERS).toEqual({
       [FLEET.PRINTER]: [ROLE.PRINTING],
       [FLEET.GANTRY]: [ROLE.HARVESTING, ROLE.PLATING],
-      [FLEET.STATION]: [ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING],
+      [FLEET.STATION]: [ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING],
     });
   });
 

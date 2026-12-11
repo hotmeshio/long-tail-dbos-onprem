@@ -306,7 +306,7 @@
       "product_id": "A-1042",
       "process_job_id": "pj-A-1042-3-edging",
       "departure_reason": "NORMAL_TRANSFER",
-      "destination_station_id": "mount-01",
+      "destination_station_id": "inspect-01",
       "payload": {},
       "metadata": {},
       "user_data": {}

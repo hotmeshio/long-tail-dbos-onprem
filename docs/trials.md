@@ -28,7 +28,7 @@ Trials need a site that plays the mock floor (`SITE_FLOOR`), locally in compose 
 |---|---|---|
 | `golden` | Golden path | Every machine and every person does the right thing. Each unit prints, rides the three stations, and goes in the bag. |
 | `reprint` | Reprint | Every unit's first print fails. The reviewer prints it again, and the second print goes on to the bag. |
-| `station-return` | Back from mounting to edging | Mounting fails every plate on its first visit. The reviewer sends it back to edging, and it rides edging, mounting and inspecting again. |
+| `station-return` | Back from edging to mounting | Edging fails every plate on its first visit. The reviewer sends it back to mounting, and it rides mounting, edging and inspecting again. |
 | `printers` | Printer trouble | Printers pause, run out of filament, or fail. The crew services them; lost prints are printed again. |
 | `gantry` | Gantry trouble | The gantry refuses moves, finds empty beds, reads the wrong plate, or jams. The crew signs it back and the printer asks for its harvest again. |
 | `stations` | Station trouble | Stations miss scans, refuse jobs, pause, fault, fail plates, or abort. The reviewer routes each stopped unit. |
@@ -143,8 +143,8 @@ The catalog lives in [`src/trials/faults/`](../src/trials/faults/), one file per
 
 ```text
 T-89FA82 reprint seed 977756289 -> shipped 2.9 min {"units": 2, "bagged": 2, "prints": 4, "stops": 2, "rejects": 0}
-   T-89FA82-A-1 printing > review printing (print-failed) → printing > prioritizing > printing > edging > mounting > inspecting > packed
-   T-89FA82-A-2 printing > review printing (print-failed) → printing > prioritizing > printing > edging > mounting > inspecting > packed
+   T-89FA82-A-1 printing > review printing (print-failed) → printing > prioritizing > printing > mounting > edging > inspecting > packed
+   T-89FA82-A-2 printing > review printing (print-failed) → printing > prioritizing > printing > mounting > edging > inspecting > packed
 ```
 
 Each step is one row of the unit, in order. `review <step> (<reason>) → <next>` is a reviewer's decision. `open` lists rows still pending when a trial reads `stuck`.

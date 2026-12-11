@@ -10,7 +10,7 @@ mock/
     machine.ts         what every machine does on the wire
     printer.ts         a Bambu P1S: its reports, requests and SD card over FTPS
     gantry.ts          the plate gantry over the printer row
-    station.ts         a conveyor station on the line spec: edging, mounting, inspecting
+    station.ts         a conveyor station on the line spec: mounting, edging, inspecting
     share.ts           how a station reads job files from the site's share over SMB
 ```
 
