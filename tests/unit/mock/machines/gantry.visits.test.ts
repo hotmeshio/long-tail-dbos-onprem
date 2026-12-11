@@ -50,6 +50,7 @@ describe('MockGantry trouble', () => {
     const { sendMove, settle, events, entered, names } = await rig({ programs: programmed(GANTRY_FAULT.EMPTY_BED) });
     sendMove();
     await settle();
+    expect(events(MESSAGE.PROCESS_START)[0]).toMatchObject({ carrier_id: null });
     expect(events(MESSAGE.PROCESS_END)[0]).toMatchObject({
       execution_status: EXECUTION_STATUS.FAILED, outcome: PROCESS_OUTCOME.FAIL, fail_reason_code: GANTRY_DEFECT.NO_PART_ON_BED, defect_catalog_version: 'gantry-1',
     });

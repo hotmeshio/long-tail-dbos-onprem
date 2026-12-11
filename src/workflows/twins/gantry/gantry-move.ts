@@ -107,6 +107,10 @@ function pickedPlate(items: Array<Record<string, any>>, jobId: string): string |
   return (started ?? seeded ?? tray ?? null) as string | null;
 }
 
+/** The plate the gantry read at pick, from any watch that saw it; null when it picked nothing. */
+export const pickedOf = (wake: WatchWake | null | false, jobId: string): string | null =>
+  wake ? pickedPlate(itemsOf(wake), jobId) : null;
+
 /**
  * How the action ended. An arrived action (the gantry's `process_end` PASS) seated the blank plate it names; the
  * plate it read at pick is the printed one, whatever the site expected. A

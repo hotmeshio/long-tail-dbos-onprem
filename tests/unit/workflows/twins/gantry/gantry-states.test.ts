@@ -36,7 +36,11 @@ describe('nextGantryState', () => {
   });
 
   it('shows the code a failed move carried', () => {
-    expect(nextGantryState(twin(WORKING, { stop: STOP }), { kind: 'moved', ok: false, code: 'no-part-on-bed' })).toEqual(twin(SERVICING, { position: 3, code: 'no-part-on-bed' }));
+    expect(nextGantryState(twin(WORKING, { stop: STOP }), { kind: 'moved', ok: false, code: 'GANTRY-JAM' })).toEqual(twin(SERVICING, { position: 3, code: 'GANTRY-JAM' }));
+  });
+
+  it('goes back to waiting when the bed had no part, since the printer is at fault', () => {
+    expect(nextGantryState(twin(WORKING, { stop: STOP }), { kind: 'moved', ok: false, code: 'no-part-on-bed' })).toEqual(twin(WAITING, { position: 3 }));
   });
 
   it('keeps its position when a move ends with no stop', () => {

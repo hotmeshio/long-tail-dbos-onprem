@@ -8,7 +8,7 @@ import * as handoffActivities from '../../../activities/machines/handoff';
 import { STEP_ONCE, proxySteps } from '../../../lib/durable';
 import {
   HARVEST_CANCELLED_CODE, OFFLINE_CODE, OUTCOME, PRINT_ABOARD, PRINTER_ACTION, PRINTER_STATE, PROCESS, ROLE, ROW_TYPE, STOP_KIND, WAIT_TIMEOUT, WORKFLOW,
-  GANTRY_MOVE, actionCode, twinWorkflowId, type PrintAboard,
+  GANTRY_FAIL, GANTRY_MOVE, actionCode, isFaultAtPrinter, twinWorkflowId, type Outcome, type PrintAboard,
 } from '../../../modules/constants';
 import type { NeedResolution } from '../../order/order-states';
 import { nextPrinterState, type PrintJob, type PrinterState, type PrinterTwinState, type PrinterWake } from './printer-states';
@@ -175,9 +175,9 @@ function printJobRow(key: string, input: PrinterTwinInput, twin: PrinterTwinStat
   };
 }
 
-/** Fail the order's print and take its file off the printer's card. */
-async function failPrint(input: PrinterTwinInput, job: PrintJob, code: string): Promise<void> {
-  await resolveNeedAs(fleetAccount(input), job.needId, { outcome: OUTCOME.FAILED, code, serialNumber: input.serialNumber });
+/** Fail the order's print, or call it lost, and take its file off the printer's card. */
+async function failPrint(input: PrinterTwinInput, job: PrintJob, code: string, outcome: Outcome = OUTCOME.FAILED): Promise<void> {
+  await resolveNeedAs(fleetAccount(input), job.needId, { outcome, code, serialNumber: input.serialNumber });
   if (job.file) await clearFromPrinter(input.machineId, job.file.name);
 }
 
@@ -291,7 +291,8 @@ async function awaitHarvest(key: string, input: PrinterTwinInput, twin: PrinterT
     if (twin.job?.file) await clearFromPrinter(input.machineId, twin.job.file.name);
     return { kind: 'trouble', code: HARVEST_CANCELLED_CODE };
   }
-  if (!harvested || harvested.outcome !== OUTCOME.DONE) return { kind: 'again' };
+  if (!harvested) return { kind: 'again' };
+  if (harvested.outcome !== OUTCOME.DONE) return missedHarvest(input, twin, harvested);
   if (twin.job) {
     // The plate the gantry read at pick is the one on the outfeed, so the stations find the unit by it.
     const picked = harvested.pickedCarrierId ?? twin.carrierId;
@@ -302,6 +303,26 @@ async function awaitHarvest(key: string, input: PrinterTwinInput, twin: PrinterT
     if (twin.job.file) await clearFromPrinter(input.machineId, twin.job.file.name);
   }
   return { kind: 'plated', carrierId: harvested.carrierId ?? null };
+}
+
+/**
+ * A harvest the gantry could not finish. No part on the bed means the printer
+ * printed on the plate's underside or not at all: the print is scrap and the
+ * printer needs a person. A plate the gantry picked before it failed is off
+ * the bed, so the print is lost and the bare printer asks for a blank. Any
+ * other failure leaves the plate aboard, and the printer asks again.
+ */
+async function missedHarvest(input: PrinterTwinInput, twin: PrinterTwinState, harvested: NeedResolution): Promise<PrinterWake> {
+  const code = harvested.code ?? GANTRY_FAIL.MOVE_FAILED;
+  if (isFaultAtPrinter(code)) {
+    if (twin.job) await failPrint(input, twin.job, code);
+    return { kind: 'trouble', code };
+  }
+  if (harvested.pickedCarrierId) {
+    if (twin.job) await failPrint(input, twin.job, code, OUTCOME.LOST);
+    return { kind: 'plated', carrierId: null };
+  }
+  return { kind: 'again' };
 }
 
 /**

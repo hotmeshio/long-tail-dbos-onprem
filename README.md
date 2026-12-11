@@ -110,9 +110,10 @@ A sales order on this site is a DBOS workflow, [`salesOrderPipeline`](src/workfl
 | A station aborts a job or a plate is taken off by hand | The station gives the need back to its queue, and the conveyor brings the plate round again |
 | A printer raises an alarm or runs out of filament | Its twin moves to `print-servicing` with the alarm code; a person signs the machine back |
 | The gantry cannot move | Its twin moves to `gantry-servicing`; a person works the `harvesting` and `plating` needs meanwhile |
-| The gantry finds no part on the bed | The action fails with `code: no-part-on-bed`; the printer's `harvesting` need is posted again and the gantry's twin moves to `gantry-servicing` with that code |
+| The gantry finds no part on the bed | The printer printed on the plate's underside or not at all, so the print is scrap: the unit's `printing` need fails with `code: no-part-on-bed` and the unit goes to the `reviewer`, the printer to `print-servicing` with that code, and the gantry goes back to `waiting` |
+| The gantry jams after it picked the plate | The bed is bare and the plate's state unknown: the unit's `printing` need is lost and the unit goes to the `reviewer`, the gantry to `gantry-servicing` with the alarm's code, and the printer to `plating` for a blank |
 | The gantry reads a different plate at pick | The plate it read is the truth: the unit continues under it and its `printing` need keeps `expectedCarrierId` |
-| The gantry rejects an action | The need is posted again and the gantry's twin moves to `gantry-servicing` with the reason code |
+| The gantry rejects an action | Nothing moved: the need is posted again and the gantry's twin moves to `gantry-servicing` with the reason code, so the same job is not sent again until a person signs it back |
 | A printer or the gantry drops off the network | Its twin moves to `offline`, holds its plate and takes no work; it returns to work by itself when the machine is seen again, and moves to servicing with `code: offline` after `MACHINE_OFFLINE_GRACE` (one hour) |
 | A twin's run fails | The site cancels the escalations that run left open and starts a new twin from the machine's definition, in the machine's first state; a machine whose twin fails again within five minutes waits for a person to provision it |
 | A plate reaches a station ahead of its unit's need | `plateIn` asks again for twenty seconds, then answers the station |

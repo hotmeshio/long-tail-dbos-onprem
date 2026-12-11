@@ -80,7 +80,7 @@ export const FLAVORS: readonly Flavor[] = [
   {
     name: FLAVOR.GANTRY,
     label: 'Gantry trouble',
-    summary: 'The gantry refuses moves, finds empty beds, reads the wrong plate, or jams. The crew signs it back and the printer asks for its harvest again.',
+    summary: 'The gantry refuses moves, finds empty beds, reads the wrong plate, or jams. A bare bed sends the printer to servicing and the unit to print again; anything else the gantry caused sends the gantry to servicing until the crew signs it back.',
     areas: [AREA.GANTRY],
     defaults: { gantryRate: 50, gantryKind: GANTRY_FAULT.EMPTY_BED },
   },

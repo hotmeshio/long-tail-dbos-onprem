@@ -10,7 +10,7 @@ const doc = readFileSync(join(process.cwd(), 'docs/trials.md'), 'utf8');
 describe('docs/trials.md', () => {
   it('lists every fault as the catalog declares it', () => {
     for (const fault of FAULTS) {
-      expect(doc, fault.id).toContain(`| ${fault.label} | \`${fault.id}\` | ${fault.emits} | ${fault.route} | ${fault.recovery} |`);
+      expect(doc, fault.id).toContain(`| ${fault.label} | \`${fault.id}\` | ${fault.emits} | ${fault.impact} | ${fault.route} | ${fault.recovery} |`);
     }
   });
 
