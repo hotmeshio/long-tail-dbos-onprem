@@ -8,7 +8,7 @@ import { arrivals } from './arrivals';
 
 const PAGE = 50;
 /** The station queues a plate rides the conveyor toward. */
-export const CONVEYOR_ROLES = [ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING];
+export const CONVEYOR_ROLES = [ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING];
 /** What the conveyor reads: the station queues, and the trials, whose pace sets their plates' ride. */
 export const CONVEYOR_READS = [...CONVEYOR_ROLES, ROLE.TRIALS];
 

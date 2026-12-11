@@ -4,9 +4,10 @@ import { Machines, type FleetDef, type MachineDef, type MachineLink } from '@hot
 
 import {
   ACK_RESULT, COMMUNICATION, DEPARTURE, EXECUTION_STATUS, HEARTBEAT_SECONDS, MESSAGE, PLC_CONNECTION, PROCESSING_MODE,
-  PROCESS_OUTCOME, REASON_CODE, SCAN_STATUS, SEVERITY, SPEC_CHANNEL, STATUS_REASON, specTopic, stationMessage,
+  PROCESS_OUTCOME, REASON_CODE, SCAN_STATUS, SPEC_CHANNEL, STATUS_REASON, specTopic, stationMessage,
   type StationScope,
 } from '../../src/fleets/spec';
+import { DEFECT_CATALOG_VERSION, SCAN_TRIES, profileOf, type StationAlarm, type StationProfile } from '../../src/fleets/station/catalog';
 import type { JobBody } from '../../src/fleets/station/job';
 import { conveyorTopic, type ConveyorArrival } from '../../src/floor/conveyor';
 import { log } from '../../src/lib/logger';
@@ -19,9 +20,6 @@ import type { ReadFile } from './share';
 
 const { QOS } = Machines;
 
-export const STATION_ALARM = { PAUSED: 'STATION-PAUSED', FAULT: 'STATION-FAULT' } as const;
-const ALARM_CATALOG_VERSION = '1';
-const DEFECT_CATALOG_VERSION = '1';
 /** How long a passed carrier takes to leave the station after its end. */
 const EXIT_MS = 1000;
 /** How long a scanned carrier waits for its job before the station scans it again when it arrives. */
@@ -44,24 +42,14 @@ export interface StationSettings {
 interface Job extends JobBody { message_id: string }
 /** A plate scanned at the entry and waiting for its job: when it was scanned, its unit, and the fault its trial programs for this visit. */
 interface Visit { scannedAt: number; unitId: string | null; fault: string | null }
-interface Measure { name: string; unit: string; setpoint: number; tolerance: number; drift: number }
 interface EventOptions { respondingTo?: string; recipeId?: string | null; payload?: Record<string, unknown> }
-
-/** The defect each station reports when it fails a carrier. */
-const DEFECT: Record<string, number> = { edging: 101, mounting: 201, inspecting: 301 };
-/** The value each station measures as it works. */
-const MEASURE: Record<string, Measure> = {
-  edging: { name: 'edge_diameter_mm', unit: 'mm', setpoint: 52, tolerance: 0.2, drift: 0.1 },
-  mounting: { name: 'mount_torque_ncm', unit: 'Ncm', setpoint: 12, tolerance: 0.5, drift: 0.2 },
-  inspecting: { name: 'power_error_d', unit: 'D', setpoint: 0, tolerance: 0.12, drift: 0.06 },
-};
+interface RaisedAlarm { fields: Record<string, unknown>; raisedAt: string }
 
 const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 
 /** What the station measured on the carrier, as `process_end` reports it in `payload`. */
 export function measured(process: string, failed: boolean): Record<string, unknown> {
-  const m = MEASURE[process];
-  if (!m) return {};
+  const m = profileOf(process).measure;
   const actual = Number((m.setpoint + (failed ? m.tolerance * 2 : m.drift)).toFixed(3));
   return {
     [m.name]: {
@@ -87,6 +75,7 @@ export class MockStation {
   private readonly places: Promise<void>[];
   private readonly load: number[];
   private readonly scope: StationScope;
+  private readonly profile: StationProfile;
   private connectionId = randomUUID();
   private work: Promise<void> = Promise.resolve();
   private beat?: NodeJS.Timeout;
@@ -99,6 +88,7 @@ export class MockStation {
       siteId: fleet.siteId, lineId: fleet.fleetId, machineId: def.address ?? def.machineId,
       timezone: settings.timezone, stationId: def.machineId, recipeId: null,
     };
+    this.profile = profileOf(def.process);
     floor.join(def.process, def.machineId);
   }
 
@@ -232,12 +222,22 @@ export class MockStation {
     }).finally(() => { this.load[at] -= 1; });
   }
 
-  /** The reader at the entry; a missed read is tried again a cycle later. */
+  /**
+   * The reader at the entry. A label it cannot read is tried again; after its
+   * last try the station holds the plate and raises an alarm until a person
+   * cleans or replaces the label, and the next read clears it.
+   */
   private async scan(carrierId: string, visit: Visit): Promise<void> {
     if (visit.fault === STATION_FAULT.SCAN_MISSED) {
       visit.fault = null;
-      await this.event(MESSAGE.PRODUCT_ENTRY_SCAN, carrierId, { carrier_id: null, scan_data: '', scan_status: SCAN_STATUS.NO_READ });
+      for (let tried = 0; tried < SCAN_TRIES; tried++) {
+        await this.event(MESSAGE.PRODUCT_ENTRY_SCAN, carrierId, { carrier_id: null, scan_data: null, scan_status: SCAN_STATUS.NO_READ });
+      }
+      const raised = await this.raise(this.profile.unreadable, false, carrierId, `${this.profile.unreadable.text} at the entry of ${this.def.machineId}`);
       await sleep(this.cycleOf(visit.unitId));
+      await this.event(MESSAGE.PRODUCT_ENTRY_SCAN, carrierId, { scan_data: carrierId, scan_status: SCAN_STATUS.READ });
+      await this.clear(raised, carrierId);
+      return;
     }
     await this.event(MESSAGE.PRODUCT_ENTRY_SCAN, carrierId, { scan_data: carrierId, scan_status: SCAN_STATUS.READ });
   }
@@ -277,7 +277,7 @@ export class MockStation {
     }
 
     // 2. Read and check the job's files, then acknowledge
-    const problem = fault === STATION_FAULT.RECIPE_UNAVAILABLE ? `the recipe for ${unit.product_id} is not on the station` : await this.unreadable(job);
+    const problem = fault === STATION_FAULT.RECIPE_UNAVAILABLE ? `${unit.product_id}: ${this.profile.refusal}` : await this.unreadable(job);
     if (problem) {
       log(LOG_EVENTS.STATION_JOB_FAILED, { machineId: this.machineId, carrierId, reason: problem });
       await ack(ACK_RESULT.REJECTED, REASON_CODE.RECIPE_UNAVAILABLE, problem);
@@ -292,35 +292,45 @@ export class MockStation {
     const startTs = new Date();
     log(LOG_EVENTS.STATION_JOB_QUEUED, { machineId: this.machineId, orderId, carrierId });
     await this.event(MESSAGE.PROCESS_START, carrierId, { ...product, recipe_version: job.recipe.recipe_version }, recipe);
-    if (fault === STATION_FAULT.PAUSED) await this.alarm(STATION_ALARM.PAUSED, SEVERITY.WARNING, false, carrierId, orderId, cycleMs);
+    if (fault === STATION_FAULT.PAUSED) {
+      const raised = await this.raise(this.profile.paused, false, carrierId, `${this.profile.paused.text} on ${orderId}`);
+      await sleep(cycleMs);
+      await this.clear(raised, carrierId);
+    }
     await sleep(cycleMs);
+
+    // 4. Report the end: a pass moves on, a fail or a fault is taken off, an abort goes round again
+    const end = (status: string, outcome: string, code: number | null, payload: Record<string, unknown>) => {
+      const stopTs = new Date();
+      return this.event(MESSAGE.PROCESS_END, carrierId, {
+        execution_status: status,
+        outcome,
+        consumed_lots: this.profile.consumed,
+        artifacts: [],
+        ...product,
+        recipe_version: job.recipe.recipe_version,
+        fail_reason_code: code,
+        defect_catalog_version: code ? DEFECT_CATALOG_VERSION : null,
+        start_ts: startTs.toISOString(),
+        stop_ts: stopTs.toISOString(),
+        duration_sec: Number(((stopTs.getTime() - startTs.getTime()) / 1000).toFixed(1)),
+      }, { ...recipe, payload });
+    };
     if (fault === STATION_FAULT.FAULT) {
-      log(LOG_EVENTS.STATION_JOB_FAILED, { machineId: this.machineId, orderId, reason: STATION_ALARM.FAULT });
-      await this.alarm(STATION_ALARM.FAULT, SEVERITY.CRITICAL, true, carrierId, orderId, cycleMs);
+      log(LOG_EVENTS.STATION_JOB_FAILED, { machineId: this.machineId, orderId, reason: this.profile.fault.code });
+      const raised = await this.raise(this.profile.fault, true, carrierId, `${this.profile.fault.text} on ${orderId}`);
+      await end(EXECUTION_STATUS.FAILED, PROCESS_OUTCOME.PENDING, null, {});
+      await sleep(cycleMs);
       await exit(DEPARTURE.MANUAL_REMOVAL, null);
+      await this.clear(raised, carrierId);
       return;
     }
-
-    // 4. Report the end; a passed carrier moves on, a failed one is taken off for a person, an aborted one goes round again
     const failed = fault === STATION_FAULT.QUALITY_FAIL;
     const aborted = fault === STATION_FAULT.ABORTED;
-    const stopTs = new Date();
-    const lot = unit.process_parameters?.lot_number;
-    await this.event(MESSAGE.PROCESS_END, carrierId, {
-      execution_status: aborted ? EXECUTION_STATUS.ABORTED : EXECUTION_STATUS.COMPLETED,
-      outcome: failed ? PROCESS_OUTCOME.FAIL : aborted ? PROCESS_OUTCOME.PENDING : PROCESS_OUTCOME.PASS,
-      consumed_lots: typeof lot === 'string' ? [{ material_id: 'LENS-BLANK', lot_number: lot, quantity: 2, unit_of_measure: 'lenses' }] : [],
-      artifacts: [],
-      ...product,
-      recipe_version: job.recipe.recipe_version,
-      fail_reason_code: failed ? DEFECT[this.def.process] ?? 1 : 0,
-      defect_catalog_version: DEFECT_CATALOG_VERSION,
-      start_ts: startTs.toISOString(),
-      stop_ts: stopTs.toISOString(),
-      duration_sec: Number(((stopTs.getTime() - startTs.getTime()) / 1000).toFixed(1)),
-    }, { ...recipe, payload: measured(this.def.process, failed) });
+    if (aborted) await end(EXECUTION_STATUS.ABORTED, PROCESS_OUTCOME.PENDING, null, {});
+    else await end(EXECUTION_STATUS.COMPLETED, failed ? PROCESS_OUTCOME.FAIL : PROCESS_OUTCOME.PASS, failed ? this.profile.defect : 0, measured(this.def.process, failed));
     if (failed) {
-      log(LOG_EVENTS.STATION_JOB_FAILED, { machineId: this.machineId, orderId, reason: DEFECT[this.def.process] });
+      log(LOG_EVENTS.STATION_JOB_FAILED, { machineId: this.machineId, orderId, reason: this.profile.defect });
       return takeOff(DEPARTURE.MANUAL_REMOVAL);
     }
     if (aborted) {
@@ -335,13 +345,18 @@ export class MockStation {
     this.floor.leave(carrierId, this.def.process);
   }
 
-  /** Raise an alarm, hold for a cycle, and clear it. */
-  private async alarm(code: string, severity: string, causedStop: boolean, carrierId: string, orderId: string, cycleMs: number): Promise<void> {
-    const text = `${code === STATION_ALARM.FAULT ? 'Station fault' : 'Station paused'} on ${orderId}`;
-    const fields = { alarm_uuid: randomUUID(), alarm_code: code, alarm_catalog_version: ALARM_CATALOG_VERSION, severity, message: text, caused_stop: causedStop };
+  /** Raise an alarm from the station's catalog; resolves with what clearing it needs. */
+  private async raise(alarm: StationAlarm, causedStop: boolean, carrierId: string, text: string): Promise<RaisedAlarm> {
+    const fields = {
+      alarm_uuid: randomUUID(), alarm_code: alarm.code, alarm_catalog_version: this.profile.alarmCatalog, severity: alarm.severity, message: text, caused_stop: causedStop,
+    };
     const raisedAt = new Date().toISOString();
     await this.event(MESSAGE.ALARM_OCCURRED, carrierId, { ...fields, active: true });
-    await sleep(cycleMs);
+    return { fields, raisedAt };
+  }
+
+  /** Clear an alarm the station raised: its condition has gone. */
+  private async clear({ fields, raisedAt }: RaisedAlarm, carrierId: string): Promise<void> {
     const cleared = { active: false, cleared_ts: new Date().toISOString(), triggered_ts: raisedAt, ack_ts: null, downtime_event_id: null };
     await this.event(MESSAGE.ALARM_CLEARED, carrierId, { ...fields, ...cleared });
   }

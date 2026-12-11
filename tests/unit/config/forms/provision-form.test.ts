@@ -25,7 +25,7 @@ describe('PROVISION_MACHINE_INPUT_SCHEMA', () => {
   });
 
   it('offers the station processes', () => {
-    expect(fields.process.enum).toEqual([PROCESS.EDGING, PROCESS.MOUNTING, PROCESS.INSPECTING]);
+    expect(fields.process.enum).toEqual([PROCESS.MOUNTING, PROCESS.EDGING, PROCESS.INSPECTING]);
   });
 
   it('covers every key the tutorial machines send, and accepts their ids', () => {

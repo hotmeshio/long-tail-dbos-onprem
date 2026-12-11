@@ -102,16 +102,17 @@
         "recipe_version": "1",
         "artifacts": [
           {
-            "artifact_id": "A-1042-prescription.json",
-            "file_path": "\\\\site-1\\manufacturing\\esc-1\\prescription.json",
+            "artifact_id": "A-1042-outline.json",
+            "file_path": "\\\\site-1\\manufacturing\\esc-1\\outline.json",
             "sha256": "<sha256>",
             "content_type": "application/json",
-            "size_bytes": 9,
+            "size_bytes": 20,
             "product_id": "A-1042"
           }
         ],
         "process_parameters": {
-          "bevel": "V"
+          "cut_tolerance_mm": 0.5,
+          "grind": true
         }
       },
       "processing_mode": "PROCESS",
@@ -239,19 +240,19 @@
       "product_id": "A-1042",
       "recipe_version": "1",
       "fail_reason_code": 0,
-      "defect_catalog_version": "1",
+      "defect_catalog_version": null,
       "start_ts": "<time>",
       "stop_ts": "<time>",
       "duration_sec": 0,
       "payload": {
-        "edge_diameter_mm": {
+        "trim_offset_mm": {
           "value_type": "number",
-          "actual": 52.1,
+          "actual": 0.2,
           "unit": "mm",
           "quality": "GOOD",
-          "setpoint": 52,
-          "tolerance_min": 51.8,
-          "tolerance_max": 52.2,
+          "setpoint": 0,
+          "tolerance_min": -0.5,
+          "tolerance_max": 0.5,
           "in_spec": true
         }
       },
@@ -305,7 +306,7 @@
       "product_id": "A-1042",
       "process_job_id": "pj-A-1042-3-edging",
       "departure_reason": "NORMAL_TRANSFER",
-      "destination_station_id": "mount-01",
+      "destination_station_id": "inspect-01",
       "payload": {},
       "metadata": {},
       "user_data": {}

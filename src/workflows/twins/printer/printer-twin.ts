@@ -22,7 +22,7 @@ const { openHandoff } = proxySteps(handoffActivities);
 
 const STATES_PER_RUN = Number(process.env.TWIN_STATES_PER_RUN ?? 50);
 const IDLE_WATCH = '2d';
-const ORDER_QUEUES = [ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.PRINTING];
+const ORDER_QUEUES = [ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.PRINTING];
 const SERVICE_TIMEOUT = '7d';
 const PROGRESS_ITEM = { key: 'progress:{jobId}:{step}', step: 25, keep: ['jobId', 'percent'] };
 const COMMAND_TIMEOUT = '2m';

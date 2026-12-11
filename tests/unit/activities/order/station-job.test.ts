@@ -20,9 +20,9 @@ describe('stationJobs', () => {
     for (const job of Object.values(jobs)) expect(job).toMatchObject({ productId: 'A-1042', workOrderId: 'esc-1' });
   });
 
-  it('gives the edger the frame and the prescription, the others the prescription', () => {
-    expect(jobs[PROCESS.EDGING].artifacts.map((file) => file.artifact_id)).toEqual(['A-1042-frame', 'A-1042-prescription']);
-    expect(jobs[PROCESS.MOUNTING].artifacts.map((file) => file.artifact_id)).toEqual(['A-1042-prescription']);
+  it('gives edging and mounting the frame\'s outline, inspecting the prescription', () => {
+    expect(jobs[PROCESS.EDGING].artifacts.map((file) => file.artifact_id)).toEqual(['A-1042-frame']);
+    expect(jobs[PROCESS.MOUNTING].artifacts.map((file) => file.artifact_id)).toEqual(['A-1042-frame']);
     expect(jobs[PROCESS.INSPECTING].artifacts.map((file) => file.artifact_id)).toEqual(['A-1042-prescription']);
   });
 
@@ -36,12 +36,15 @@ describe('stationJobs', () => {
       size_bytes: input.assets[0].size,
       product_id: 'A-1042',
     });
-    expect(jobs[PROCESS.MOUNTING].artifacts[0].content_type).toBe('application/json');
+    expect(jobs[PROCESS.INSPECTING].artifacts[0].content_type).toBe('application/json');
   });
 
   it('sets each station shared settings, and the order its own', () => {
-    expect(jobs[PROCESS.EDGING]).toMatchObject({ recipeParameters: { bevel: 'V', polish: true }, unitParameters: { frame_style: 'round-48', pd_mm: 63 } });
-    expect(jobs[PROCESS.MOUNTING].unitParameters).toEqual({ lens_material: 'polycarbonate', coating: 'anti-glare', lot_number: 'LOT-4417' });
+    expect(jobs[PROCESS.EDGING]).toMatchObject({ recipeParameters: { cut_tolerance_mm: 0.5, grind: true }, unitParameters: {} });
+    expect(jobs[PROCESS.MOUNTING]).toMatchObject({
+      recipeParameters: { heater_temp_c: 240, glue_ratio: '8:2', roller_small_s: 9, roller_large_s: 5.5 },
+      unitParameters: { cover_type: 'anti-glare' },
+    });
     expect(jobs[PROCESS.INSPECTING].unitParameters).toMatchObject({ pd_mm: 63, right: { sphere: -1.25 } });
   });
 });

@@ -13,7 +13,7 @@ import { GANTRY_FORM, gantryInterceptNote, gantryInterceptOf } from './gantry-fo
 import { MOVE_WATCH, moveDescription, moveHandoff, moveOf, readMove, type MoveOutcome } from './gantry-move';
 
 const { resolveNeedAs } = proxySteps(needActivities);
-const { openHandoff } = proxySteps(handoffActivities);
+const { openHandoff, withdrawHandoff } = proxySteps(handoffActivities);
 
 const STATES_PER_RUN = Number(process.env.TWIN_STATES_PER_RUN ?? 50);
 const WAIT_WATCH = '2d';
@@ -126,7 +126,7 @@ async function awaitMoves(key: string, input: GantryTwinInput, twin: GantryTwinS
   const move = moveOf(stop);
 
   // 1. The action, sent when the gantry says it is ready for work
-  await openHandoff(moveHandoff(key, { ...input, generation: input.generation ?? 0 }, stop));
+  const handoff = await openHandoff(moveHandoff(key, { ...input, generation: input.generation ?? 0 }, stop));
 
   // 2. Its reports, until it ends
   const wake = await watchMove(key, input, stop);
@@ -134,7 +134,10 @@ async function awaitMoves(key: string, input: GantryTwinInput, twin: GantryTwinS
   const alarm = wake && wakeKind(wake) === 'alarm' ? latestAlarm(wake).code ?? GANTRY_FAIL.MOVE_FAILED : null;
   const outcome: MoveOutcome = alarm ? { ok: false, code: alarm, picked: null, placed: null } : readMove(wake, move, key);
 
-  // 3. The printer's need, resolved as the gantry
+  // 3. An action that did not finish is withdrawn, whether or not the gantry ended it
+  if (!outcome.ok) await withdrawHandoff(handoff.id);
+
+  // 4. The printer's need, resolved as the gantry
   await resolveNeedAs(Machines.controllerName(input.siteId, input.fleetId), stop.needId, needResolution(input, outcome));
   return { kind: 'moved', ok: outcome.ok, code: outcome.code };
 }

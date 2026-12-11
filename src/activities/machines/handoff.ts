@@ -22,3 +22,19 @@ export async function openHandoff(row: HandoffRow): Promise<{ id: string }> {
   if (created.status >= 400) throw new Error(`park handoff ${row.signal_key}: ${created.error ?? created.status}`);
   return { id: String((created.data as { id?: string })?.id ?? '') };
 }
+
+/** HTTP status of a cancel refused because the row already ended. */
+const ALREADY_ENDED = 409;
+
+/**
+ * Withdraw a handoff the twin has given up on, so the gateway never holds or
+ * sends it again. A handoff the machine already ended stays as it ended.
+ */
+export async function withdrawHandoff(id: string): Promise<boolean> {
+  if (!id) return false;
+  const lt = await siteClient();
+  const cancelled: Result = await lt.escalations.cancel({ id });
+  if (cancelled.status === ALREADY_ENDED) return false;
+  if (cancelled.status >= 400) throw new Error(`withdraw handoff ${id}: ${cancelled.error ?? cancelled.status}`);
+  return true;
+}

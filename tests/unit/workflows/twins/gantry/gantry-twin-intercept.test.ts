@@ -18,7 +18,7 @@ vi.mock('@hotmeshio/long-tail-dbos', () => ({ conditional: vi.fn() }));
 vi.mock('../../../../../src/lib/durable', () => ({ proxySteps: vi.fn((activities: unknown) => activities), STEP_ONCE: {} }));
 vi.mock('../../../../../src/workflows/twins/twin-restart', () => ({ registerTwin: vi.fn((fn: unknown) => fn) }));
 vi.mock('../../../../../src/activities/escalations/needs', () => ({ resolveNeedAs: vi.fn(async () => true) }));
-vi.mock('../../../../../src/activities/machines/handoff', () => ({ openHandoff: vi.fn(async () => ({ id: 'h-1' })) }));
+vi.mock('../../../../../src/activities/machines/handoff', () => ({ openHandoff: vi.fn(async () => ({ id: 'h-1' })), withdrawHandoff: vi.fn(async () => true) }));
 
 const waits = conditional as unknown as Mock;
 const ID = 'twin-gantry-01';
@@ -28,6 +28,7 @@ const SWAP_STOP = { needId: 'n-1', serialNumber: 'PRN-001', machineId: 'p1s-01',
 beforeEach(() => {
   waits.mockReset();
   vi.mocked(handoff.openHandoff).mockClear();
+  vi.mocked(handoff.withdrawHandoff).mockClear();
   vi.mocked(needs.resolveNeedAs).mockClear();
 });
 
@@ -88,6 +89,7 @@ describe('the gantry works one action', () => {
     scriptWaits(waits, { [`${ID}-1-waiting`]: SWAP_STOP, [`${ID}-2-working-watch`]: arrived('PL-1', 'PL-NEW'), [`${ID}-3-waiting`]: null });
     await gantryTwin(input);
     expect(needs.resolveNeedAs).toHaveBeenCalledWith('line-controller-site-1-gantry', 'n-1', { outcome: 'done', carrierId: 'PL-NEW', pickedCarrierId: 'PL-1', gantry: 'gantry-01' });
+    expect(handoff.withdrawHandoff).not.toHaveBeenCalled();
   });
 
   it('a withdrawn action fails the need with the gantry reason and sends the gantry to servicing', async () => {
@@ -109,5 +111,15 @@ describe('the gantry works one action', () => {
     });
     await gantryTwin(input);
     expect(needs.resolveNeedAs).toHaveBeenCalledWith(expect.any(String), 'n-1', { outcome: 'failed', code: 'BAY-OCCUPIED', gantry: 'gantry-01' });
+    expect(handoff.withdrawHandoff).toHaveBeenCalledWith('h-1');
+  });
+
+  it('withdraws the action it gave up on before the need is resolved, so no handoff is left open', async () => {
+    scriptWaits(waits, { [`${ID}-1-waiting`]: SWAP_STOP, [`${ID}-2-working-watch`]: false, [`${ID}-3-${GANTRY_STATE.SERVICING}`]: null });
+    await gantryTwin(input);
+    const withdrew = vi.mocked(handoff.withdrawHandoff).mock.invocationCallOrder[0];
+    const resolved = vi.mocked(needs.resolveNeedAs).mock.invocationCallOrder[0];
+    expect(withdrew).toBeLessThan(resolved);
+    expect(handoff.withdrawHandoff).toHaveBeenCalledWith('h-1');
   });
 });

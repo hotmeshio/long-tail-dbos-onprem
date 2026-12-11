@@ -29,7 +29,7 @@ export async function makeGantryHarness(settings: Partial<GantrySettings> = {}) 
   const fleet = floorFleet(FLEET.GANTRY);
   const floor = new Floor();
   const entered: string[] = [];
-  floor.join(PROCESS.EDGING, 'edge-01');
+  floor.join(PROCESS.MOUNTING, 'mount-01');
   const enter = floor.enter.bind(floor);
   floor.enter = (carrierId: string) => {
     entered.push(carrierId);

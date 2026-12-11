@@ -60,13 +60,16 @@ describe('MockGantry trouble', () => {
     expect(names().at(-1)).toBe(MESSAGE.READY_FOR_WORK);
   });
 
-  it('jams mid-move under a CRITICAL alarm it clears, ends nothing and sends nothing on', async () => {
+  it('jams mid-move under a CRITICAL alarm, ends the started action FAILED, clears, and sends nothing on', async () => {
     const { sendMove, settle, events, entered, names } = await rig({ programs: programmed(GANTRY_FAULT.ALARM) });
     sendMove();
     await settle();
     expect(events(MESSAGE.ALARM_OCCURRED)[0]).toMatchObject({ alarm_code: GANTRY_ALARM_CODE, severity: 'CRITICAL', active: true, caused_stop: true, carrier_id: 'PL-7' });
     expect(events(MESSAGE.ALARM_CLEARED)[0]).toMatchObject({ alarm_code: GANTRY_ALARM_CODE, active: false });
-    expect(events(MESSAGE.PROCESS_END)).toEqual([]);
+    expect(events(MESSAGE.PROCESS_END)).toEqual([expect.objectContaining({ execution_status: 'FAILED', outcome: 'PENDING', fail_reason_code: null, defect_catalog_version: null })]);
+    expect(names().filter((name) => [MESSAGE.ALARM_OCCURRED, MESSAGE.PROCESS_END, MESSAGE.ALARM_CLEARED].includes(name as never)))
+      .toEqual([MESSAGE.ALARM_OCCURRED, MESSAGE.PROCESS_END, MESSAGE.ALARM_CLEARED]);
+    expect(events(MESSAGE.PRODUCT_EXIT)).toEqual([]);
     expect(entered).toEqual([]);
     expect(names().at(-1)).toBe(MESSAGE.READY_FOR_WORK);
   });

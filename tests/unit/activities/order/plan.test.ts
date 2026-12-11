@@ -56,11 +56,9 @@ describe('planOrder station jobs', () => {
   it("plans a job for each station, naming its files on the site's share", async () => {
     const frame = stagedItem().assets[0];
     const { stations } = await plan(stagedItem({ assets: [frame, prescription] }));
-    expect(Object.keys(stations)).toEqual([PROCESS.EDGING, PROCESS.MOUNTING, PROCESS.INSPECTING]);
-    expect(stations[PROCESS.EDGING].artifacts.map((file) => file.file_path)).toEqual([
-      `\\\\site-1\\manufacturing\\esc-1\\${STAGED_FRAME_NAME}`,
-      '\\\\site-1\\manufacturing\\esc-1\\A-1042-prescription.json',
-    ]);
+    expect(Object.keys(stations)).toEqual([PROCESS.MOUNTING, PROCESS.EDGING, PROCESS.INSPECTING]);
+    expect(stations[PROCESS.EDGING].artifacts.map((file) => file.file_path)).toEqual([`\\\\site-1\\manufacturing\\esc-1\\${STAGED_FRAME_NAME}`]);
+    expect(stations[PROCESS.INSPECTING].artifacts.map((file) => file.file_path)).toEqual(['\\\\site-1\\manufacturing\\esc-1\\A-1042-prescription.json']);
   });
 });
 

@@ -8,7 +8,7 @@ describe('trialSettings', () => {
   it('starts from the base settings and the flavor', () => {
     expect(trialSettings({ flavor: 'golden' })).toMatchObject({ units: 3, pace: PACE.FAST, crew: CREW.AUTO, faultAttempts: 1, printerRate: 0, packagingRate: 0 });
     expect(trialSettings({ flavor: 'reprint' })).toMatchObject({ printerRate: 100, printerKind: PRINTER_FAULT.FAILED });
-    expect(trialSettings({ flavor: 'station-return' })).toMatchObject({ stationRate: 100, stationKind: 'quality-fail', stationAt: 'mounting', stationRoute: ROUTE.BACK_ONE });
+    expect(trialSettings({ flavor: 'station-return' })).toMatchObject({ stationRate: 100, stationKind: 'quality-fail', stationAt: 'edging', stationRoute: ROUTE.BACK_ONE });
   });
 
   it("puts the caller's settings on top, and drops empty values and unknown keys", () => {

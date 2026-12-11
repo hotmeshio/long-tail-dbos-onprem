@@ -13,9 +13,15 @@ describe('nextStepOf', () => {
   });
 
   it("sends a station's stop by the trial's route", () => {
-    expect(['edging', 'mounting', 'inspecting'].map((at) => nextStepOf(routed(ROUTE.BACK_ONE), at, '201'))).toEqual(['edging', 'edging', 'mounting']);
-    expect(['edging', 'mounting', 'inspecting'].map((at) => nextStepOf(routed(ROUTE.REDO), at, '201'))).toEqual(['edging', 'mounting', 'inspecting']);
+    expect(['mounting', 'edging', 'inspecting'].map((at) => nextStepOf(routed(ROUTE.BACK_ONE), at, '201'))).toEqual(['mounting', 'mounting', 'edging']);
+    expect(['mounting', 'edging', 'inspecting'].map((at) => nextStepOf(routed(ROUTE.REDO), at, '201'))).toEqual(['mounting', 'edging', 'inspecting']);
     expect(nextStepOf(routed(ROUTE.REPRINT), 'mounting', '201')).toBe('printing');
+  });
+
+  it('sends a station\'s stop back one along the stations given', () => {
+    const stations = ['edging', 'mounting', 'inspecting'];
+    expect(stations.map((at) => nextStepOf(routed(ROUTE.BACK_ONE), at, '201', stations))).toEqual(['edging', 'edging', 'mounting']);
+    expect(nextStepOf(routed(ROUTE.BACK_ONE), 'polishing', '201', stations)).toBe('printing');
   });
 
   it('prints anything else again', () => {

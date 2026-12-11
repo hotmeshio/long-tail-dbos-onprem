@@ -8,7 +8,7 @@ import { makeStationHarness, processJobFor, shareFile, type StationHarness } fro
 
 const { PRODUCT_ENTRY_SCAN, PROCESS_JOB_CREATE_ACK, PROCESS_START, PROCESS_END, PRODUCT_EXIT } = MESSAGE;
 const EDGE = 'edge-01';
-const MOUNT = 'mount-01';
+const INSPECT = 'inspect-01';
 const PLATE = 'PL-7';
 const VISIT = [PRODUCT_ENTRY_SCAN, PROCESS_JOB_CREATE_ACK, PROCESS_START, PROCESS_END, PRODUCT_EXIT];
 const prescription = shareFile('prescription.json', '{"pd":63}');
@@ -47,11 +47,11 @@ describe('MockStation', () => {
     expect(ack).toMatchObject({ result: ACK_RESULT.ACCEPTED, reason_code: null, responding_to_uuid: job.message_id, process_job_id: 'pj-A-1042-3-edging' });
     expect(rig.events(EDGE, PROCESS_START)[0]).toMatchObject({ product_id: 'A-1042', recipe_id: 'REC-EDGE-STD', recipe_version: '1' });
     const [end] = rig.events(EDGE, PROCESS_END);
-    expect(end).toMatchObject({ outcome: PROCESS_OUTCOME.PASS, fail_reason_code: 0, defect_catalog_version: '1' });
+    expect(end).toMatchObject({ outcome: PROCESS_OUTCOME.PASS, fail_reason_code: 0, defect_catalog_version: null, consumed_lots: [] });
     expect(end).not.toHaveProperty('product_state');
-    expect(end.payload.edge_diameter_mm).toMatchObject({ in_spec: true, unit: 'mm' });
-    expect(rig.events(EDGE, PRODUCT_EXIT)[0]).toMatchObject({ departure_reason: DEPARTURE.NORMAL_TRANSFER, destination_station_id: MOUNT });
-    expect(rig.events(MOUNT, PRODUCT_ENTRY_SCAN)).toEqual([]);
+    expect(end.payload.trim_offset_mm).toMatchObject({ in_spec: true, unit: 'mm' });
+    expect(rig.events(EDGE, PRODUCT_EXIT)[0]).toMatchObject({ departure_reason: DEPARTURE.NORMAL_TRANSFER, destination_station_id: INSPECT });
+    expect(rig.events(INSPECT, PRODUCT_ENTRY_SCAN)).toEqual([]);
   });
 
   it('reads each file from the share and checks its hash before it acknowledges', async () => {
@@ -69,7 +69,7 @@ describe('MockStation', () => {
     expect(rig.names(EDGE)).toEqual([PRODUCT_ENTRY_SCAN, PROCESS_JOB_CREATE_ACK, PRODUCT_EXIT]);
     expect(rig.events(EDGE, PROCESS_JOB_CREATE_ACK)[0]).toMatchObject({ result: ACK_RESULT.REJECTED, reason_code: REASON_CODE.RECIPE_UNAVAILABLE });
     expect(rig.events(EDGE, PRODUCT_EXIT)[0]).toMatchObject({ departure_reason: DEPARTURE.REJECTED_ENTRY, destination_station_id: null });
-    expect(rig.events(MOUNT, PRODUCT_ENTRY_SCAN)).toEqual([]);
+    expect(rig.events(INSPECT, PRODUCT_ENTRY_SCAN)).toEqual([]);
   });
 
   it('passes a carrier on untouched under a BYPASS job', async () => {
@@ -77,8 +77,8 @@ describe('MockStation', () => {
     const recipe = { recipe_id: null, recipe_version: null, artifacts: [], process_parameters: {} };
     await rig.answer(EDGE, { processing_mode: PROCESSING_MODE.BYPASS, recipe });
     expect(rig.names(EDGE)).toEqual([PRODUCT_ENTRY_SCAN, PROCESS_JOB_CREATE_ACK, PRODUCT_EXIT]);
-    expect(rig.events(EDGE, PRODUCT_EXIT)[0]).toMatchObject({ departure_reason: DEPARTURE.BYPASS_TRANSFER, destination_station_id: MOUNT });
-    expect(rig.events(MOUNT, PRODUCT_ENTRY_SCAN)).toEqual([]);
+    expect(rig.events(EDGE, PRODUCT_EXIT)[0]).toMatchObject({ departure_reason: DEPARTURE.BYPASS_TRANSFER, destination_station_id: INSPECT });
+    expect(rig.events(INSPECT, PRODUCT_ENTRY_SCAN)).toEqual([]);
   });
 
   it('takes a job sent again once, and ignores a job for a carrier it does not hold', async () => {

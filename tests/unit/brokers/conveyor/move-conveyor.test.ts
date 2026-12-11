@@ -26,7 +26,7 @@ describe('moveConveyor', () => {
   it('reads each station queue for its unclaimed needs, oldest first', async () => {
     const { run, ctx, escalations } = rig([]);
     await run(ctx);
-    expect(CONVEYOR_ROLES).toEqual([ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING]);
+    expect(CONVEYOR_ROLES).toEqual([ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING]);
     for (const role of CONVEYOR_ROLES) {
       expect(escalations.searchByFacets).toHaveBeenCalledWith({
         role,

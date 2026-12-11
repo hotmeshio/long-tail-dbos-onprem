@@ -6,7 +6,7 @@ import { summarize, type TrialProgram, type TrialReport, type TrialRow } from '.
 
 const PAGE = 200;
 /** Every queue a trial's sales order passes through. A facet search reads one role at a time. */
-const ORDER_ROLES = [ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.REVIEWER, ROLE.PACKAGING, ROLE.COLLATING];
+const ORDER_ROLES = [ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.REVIEWER, ROLE.PACKAGING, ROLE.COLLATING];
 /** The printer's queues, which name the unit aboard but not its sales order. */
 const MACHINE_ROLES = [ROLE.HARVESTING, ROLE.PRINT_SERVICING];
 

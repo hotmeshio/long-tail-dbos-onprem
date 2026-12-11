@@ -71,7 +71,7 @@ describe('scanSchemes', () => {
     expect(schemeOf(SCAN_SCHEME.PLATE).target_facet).toBe('carrierId');
     expect(present.verb).toBe('present');
     expect(present.query).toEqual({
-      roles: [ROLE.PRINTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.PACKAGING, ROLE.REVIEWER],
+      roles: [ROLE.PRINTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.PACKAGING, ROLE.REVIEWER],
       status: ESCALATION_STATUS.PENDING,
     });
     expect(present.choices?.map((choice) => choice.verb)).toEqual(['show-detail', 'cancel']);

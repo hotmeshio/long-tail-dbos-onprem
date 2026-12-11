@@ -106,7 +106,7 @@ const printer: LTScanSchemeConfig = {
   ],
 };
 
-const ORDER_ROLES = [ROLE.PRINTING, ROLE.EDGING, ROLE.MOUNTING, ROLE.INSPECTING, ROLE.PACKAGING, ROLE.REVIEWER];
+const ORDER_ROLES = [ROLE.PRINTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.PACKAGING, ROLE.REVIEWER];
 
 /** Scanning a plate shows the unit riding it, and lets a reviewer send that unit to the reviewer. */
 const plate: LTScanSchemeConfig = {

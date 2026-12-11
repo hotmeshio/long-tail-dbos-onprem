@@ -228,14 +228,15 @@ export class MockGantry {
     return action.fault === GANTRY_FAULT.WRONG_TRAY ? (this.settings.mintPlate ?? mintPlate)() : action.expected!;
   }
 
-  /** A jam: raised and cleared mid-move, so the action fails. */
-  private async jam(action: Action, carrierId: string | null): Promise<void> {
+  /** A jam mid-move: the alarm, the started action's end as FAILED, then the clear, so the action fails. */
+  private async jam(action: Action, carrierId: string | null, end: () => Promise<unknown>): Promise<void> {
     const fields = {
       alarm_uuid: randomUUID(), alarm_code: GANTRY_ALARM_CODE, alarm_catalog_version: ALARM_CATALOG_VERSION, severity: SEVERITY.CRITICAL,
       message: `Gantry jammed at ${action.printer}`, caused_stop: true, carrier_id: carrierId,
     };
     const raisedAt = new Date().toISOString();
     await this.event(MESSAGE.ALARM_OCCURRED, { ...fields, active: true });
+    await end();
     await this.event(MESSAGE.ALARM_CLEARED, { ...fields, active: false, cleared_ts: new Date().toISOString(), triggered_ts: raisedAt, ack_ts: null, downtime_event_id: null });
   }
 
@@ -261,7 +262,10 @@ export class MockGantry {
     if (action.fault === GANTRY_FAULT.ALARM) {
       await sleep(step);
       this.at = printer;
-      await this.jam(action, picked);
+      await this.jam(action, picked, () => this.event(MESSAGE.PROCESS_END, {
+        ...unit, carrier_id: picked, recipe_version: recipeVersion, execution_status: EXECUTION_STATUS.FAILED, outcome: PROCESS_OUTCOME.PENDING,
+        fail_reason_code: null, defect_catalog_version: null, ...timing(), consumed_lots: [], artifacts: [],
+      }, { target_machine_id: printer }, null, recipeId));
       await this.state(MACHINE_STATE.EXECUTE, MACHINE_STATE.IDLE, GANTRY_FAIL.MOVE_FAILED);
       log(LOG_EVENTS.GANTRY_MOVE_FAILED, { action: move, printer, reason: GANTRY_ALARM_CODE });
       return;

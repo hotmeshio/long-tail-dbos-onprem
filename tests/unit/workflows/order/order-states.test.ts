@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { ORDER_STEP, OUTCOME, TRIGGER } from '../../../../src/modules/constants';
-import { RETURN_STEPS, firstOrderState, isAtStation, isFinal, needDescription, nextOrderState, type OrderState } from '../../../../src/workflows/order/order-states';
+import { SITE_ROUTE, routeOf } from '../../../../src/floor/line-route';
+import { ORDER_STEP, OUTCOME, PROCESS, TRIGGER } from '../../../../src/modules/constants';
+import { firstOrderState, isAtStation, isFinal, needDescription, nextOrderState as nextOn, type NeedResolution, type OrderState } from '../../../../src/workflows/order/order-states';
 
 const { PRIORITIZING, PRINTING, EDGING, MOUNTING, INSPECTING, PACKAGING, REVIEWER, BAGGED } = ORDER_STEP;
 const PLATE = { carrierId: 'PLT-7', serialNumber: 'PRN-001' };
@@ -9,6 +10,7 @@ const printing = (attempt = 1, overrides: Partial<OrderState> = {}): OrderState 
 const at = (step: OrderState['step'], overrides: Partial<OrderState> = {}): OrderState => ({ step, attempt: 1, ...PLATE, ...overrides });
 const reviewer = (overrides: Partial<OrderState> = {}) => at(REVIEWER, { stoppedAt: EDGING, reason: 'E-12', ...overrides });
 const reprinting = (attempt: number, reason: string): OrderState => ({ step: PRIORITIZING, attempt, reprint: true, reason });
+const nextOrderState = (state: OrderState, resolution: NeedResolution | null | false) => nextOn(state, resolution, SITE_ROUTE);
 
 describe('the first state and the final step', () => {
   it('starts every unit at printing on the printer its sales order reserved', () => {
@@ -21,13 +23,15 @@ describe('the first state and the final step', () => {
     expect([PRIORITIZING, PRINTING, EDGING, MOUNTING, INSPECTING, PACKAGING, REVIEWER].some(isFinal)).toBe(false);
   });
 
-  it('names the steps a station works', () => {
-    expect([EDGING, MOUNTING, INSPECTING].map(isAtStation)).toEqual([true, true, true]);
-    expect([PRIORITIZING, PRINTING, PACKAGING, REVIEWER, BAGGED].some(isAtStation)).toBe(false);
+  it('names the steps a station on the route works', () => {
+    expect([MOUNTING, EDGING, INSPECTING].map((step) => isAtStation(step, SITE_ROUTE))).toEqual([true, true, true]);
+    expect([PRIORITIZING, PRINTING, PACKAGING, REVIEWER, BAGGED].some((step) => isAtStation(step, SITE_ROUTE))).toBe(false);
   });
 
-  it('names where a packer may suggest a unit goes back to', () => {
-    expect(RETURN_STEPS).toEqual([PRINTING, EDGING, MOUNTING, INSPECTING]);
+  it('runs the site route: mounting, edging, inspecting, with the choices a person may make in that order', () => {
+    expect(SITE_ROUTE.stations).toEqual([MOUNTING, EDGING, INSPECTING]);
+    expect(SITE_ROUTE.returns.map((step) => step.value)).toEqual([PRINTING, MOUNTING, EDGING, INSPECTING]);
+    expect(SITE_ROUTE.steps.map((step) => step.value)).toEqual([PRINTING, MOUNTING, EDGING, INSPECTING, PACKAGING]);
   });
 });
 
@@ -43,8 +47,9 @@ describe('a unit asking for a printer', () => {
 });
 
 describe('a unit that is printing', () => {
-  it('moves to edging on the plate and the printer that printed it', () => {
-    expect(nextOrderState(printing(2), { outcome: OUTCOME.DONE, ...PLATE })).toEqual({ step: EDGING, attempt: 2, ...PLATE });
+  it("moves to the route's first station, on the plate and the printer that printed it", () => {
+    expect(nextOrderState(printing(2), { outcome: OUTCOME.DONE, ...PLATE })).toEqual({ step: MOUNTING, attempt: 2, ...PLATE });
+    expect(nextOn(printing(2), { outcome: OUTCOME.DONE, ...PLATE }, routeOf([PROCESS.EDGING, PROCESS.INSPECTING]))).toMatchObject({ step: EDGING });
   });
 
   it('goes to review after a failed print or a done print with no plate, with the reason', () => {
@@ -65,7 +70,7 @@ describe('a unit that is printing', () => {
 });
 
 describe('a unit at a station', () => {
-  it.each([[EDGING, MOUNTING], [MOUNTING, INSPECTING], [INSPECTING, PACKAGING]])('moves from %s to %s when the station is done', (step, next) => {
+  it.each([[MOUNTING, EDGING], [EDGING, INSPECTING], [INSPECTING, PACKAGING]])('moves from %s to %s when the station is done', (step, next) => {
     expect(nextOrderState(at(step), { outcome: OUTCOME.DONE })).toEqual(at(next));
   });
 
@@ -93,6 +98,7 @@ describe('a unit at final inspection', () => {
   it('suggests printing when the rejection names no step it can go back to', () => {
     expect(nextOrderState(at(PACKAGING), { $trigger: TRIGGER.RESOLVE, outcome: OUTCOME.REJECTED, reason: 'fit' }).suggested).toBe(PRINTING);
     expect(nextOrderState(at(PACKAGING), { outcome: OUTCOME.REJECTED, returnTo: PACKAGING }).suggested).toBe(PRINTING);
+    expect(nextOn(at(PACKAGING), { outcome: OUTCOME.REJECTED, returnTo: MOUNTING }, routeOf([PROCESS.EDGING])).suggested).toBe(PRINTING);
   });
 
   it('goes to review when answered without a bag scan or a rejection', () => {
