@@ -123,12 +123,12 @@ The catalog lives in [`src/trials/faults/`](../src/trials/faults/), one file per
 
 | Fault | Kind | The machine sends | Long Tail | Recovery |
 |---|---|---|---|---|
-| Misses the scan | `scan-missed` | `product_entry_scan` NO_READ, then a READ on the next try | The site ignores the miss; the read starts the visit | The station's reader reads the plate again |
-| Cannot read its files | `recipe-unavailable` | `process_job_create_ack` REJECTED, `reason_code` RECIPE_UNAVAILABLE, exit REJECTED_ENTRY | The need fails: the unit goes to the reviewer | The reviewer routes the unit per the trial |
-| Pauses | `station-paused` | `alarm_occurred` WARNING STATION-PAUSED, then `alarm_cleared` | The station goes to servicing until its alarm clears | The station finishes the plate on its own |
-| Faults | `station-fault` | `alarm_occurred` CRITICAL STATION-FAULT, exit MANUAL_REMOVAL | The need is lost: the unit goes to the reviewer, and the station to station servicing, holding its plates on the conveyor | The crew signs the station back; the reviewer routes the unit per the trial |
-| Fails the plate | `quality-fail` | `process_end` COMPLETED, `outcome` FAIL, defect 101, 201 or 301, exit MANUAL_REMOVAL | The need fails: the unit goes to the reviewer | The reviewer routes the unit per the trial |
-| Aborts the job | `aborted` | `process_end` ABORTED, `outcome` PENDING, exit MANUAL_REMOVAL | The need goes back to its queue | The plate rides the conveyor back in and the station runs it again |
+| Cannot read the label | `scan-missed` | 3 `product_entry_scan` NO_READ, then `alarm_occurred` WARNING 10111 QR code not found while it holds the plate, then a READ and `alarm_cleared` | The station goes to servicing until its alarm clears; the read starts the visit | A person cleans or replaces the label and the station reads it |
+| Cannot use its files | `recipe-unavailable` | `process_job_create_ack` REJECTED, `reason_code` RECIPE_UNAVAILABLE (edging: cut path could not be generated from the outline file; mounting: roller path could not be generated from the outline file), exit REJECTED_ENTRY | The need fails: the unit goes to the reviewer | The reviewer routes the unit per the trial |
+| Pauses | `station-paused` | `alarm_occurred` WARNING (edging 10102 Vision result out of range, mounting 10201 Cover material low), then `alarm_cleared` | The station goes to servicing until its alarm clears | The station finishes the plate on its own |
+| Faults | `station-fault` | `alarm_occurred` CRITICAL (edging 1002 Safety guard open, mounting 3004 Vacuum not achieved), `process_end` FAILED, exit MANUAL_REMOVAL | The need is lost: the unit goes to the reviewer, and the station to station servicing, holding its plates on the conveyor | The crew signs the station back; the reviewer routes the unit per the trial |
+| Fails the plate | `quality-fail` | `process_end` COMPLETED, `outcome` FAIL, defect 101 (trim_offset_mm), 201 (cover_temp_c) or 301 out of tolerance, exit MANUAL_REMOVAL | The need fails: the unit goes to the reviewer | The reviewer routes the unit per the trial |
+| Aborts the job | `aborted` | `process_end` ABORTED, `outcome` PENDING with no defect code, exit MANUAL_REMOVAL | The need goes back to its queue | The plate rides the conveyor back in and the station runs it again |
 
 ### Final inspection (the packer)
 

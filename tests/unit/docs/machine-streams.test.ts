@@ -121,14 +121,14 @@ describe('the machine streams in docs/machine-streams', () => {
   });
 
   it('station: scans a carrier in, reads its files, works it, passes it on, and each event is receipted', async () => {
-    const prescription = shareFile('prescription.json', '{"pd":63}');
-    const rig = makeStationHarness({}, {}, { [prescription.artifact.file_path]: prescription.content });
+    const outline = shareFile('outline.json', '{"frame":"round-48"}');
+    const rig = makeStationHarness({}, {}, { [outline.artifact.file_path]: outline.content });
     const stream = recordStream(rig.broker, STATION_TOPIC_ROOT, rig.fleet.siteId, rig.fleet.fleetId);
     receiptEvents(rig);
     await rig.start();
     rig.arrive(PROCESS.EDGING, 'PL-004821');
     await rig.settle();
-    await rig.answer('edge-01', { recipe: { recipe_id: 'REC-EDGE-STD', recipe_version: '1', artifacts: [prescription.artifact], process_parameters: { bevel: 'V' } } });
+    await rig.answer('edge-01', { recipe: { recipe_id: 'REC-EDGE-STD', recipe_version: '1', artifacts: [outline.artifact], process_parameters: { cut_tolerance_mm: 0.5, grind: true } } });
     await rig.stop();
     const edge = stream.messages.filter((message) => message.topic.includes(`/${EDGE_UUID}/`));
     await expect(`${JSON.stringify(edge, null, 2)}\n`).toMatchFileSnapshot(`${STREAMS}/station-visit.json`);

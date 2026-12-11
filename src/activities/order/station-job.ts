@@ -16,17 +16,17 @@ export interface Share { host: string; name: string }
 const CONTENT_TYPE: Record<string, string> = { '3mf': 'model/3mf', json: 'application/json' };
 const OCTET = 'application/octet-stream';
 
-/** The files each station reads: the edger the frame and the prescription, the others the prescription. */
+/** The files each station reads: edging and mounting the frame's outline, inspecting the prescription. */
 const FILES: Record<StationProcess, readonly string[]> = {
-  [PROCESS.EDGING]: ['frame', 'prescription'],
-  [PROCESS.MOUNTING]: ['prescription'],
+  [PROCESS.EDGING]: ['frame'],
+  [PROCESS.MOUNTING]: ['frame'],
   [PROCESS.INSPECTING]: ['prescription'],
 };
 
-/** Settings every product a station runs shares. */
+/** Settings every product a station runs shares: edging cuts and grinds, mounting heats, glues and rolls a cover. */
 const RECIPE_PARAMETERS: Record<StationProcess, Record<string, unknown>> = {
-  [PROCESS.EDGING]: { bevel: 'V', polish: true },
-  [PROCESS.MOUNTING]: { torque_ncm: 12 },
+  [PROCESS.EDGING]: { cut_tolerance_mm: 0.5, grind: true },
+  [PROCESS.MOUNTING]: { heater_temp_c: 240, glue_ratio: '8:2', roller_small_s: 9, roller_large_s: 5.5 },
   [PROCESS.INSPECTING]: { standard: 'ANSI-Z80.1' },
 };
 
@@ -49,8 +49,8 @@ function artifactOf(escalationId: string, input: StagedItem, share: Share, asset
 }
 
 function unitParameters(input: StagedItem, process: StationProcess): Record<string, unknown> {
-  if (process === PROCESS.EDGING) return { frame_style: input.frameStyle, pd_mm: input.prescription.pd };
-  if (process === PROCESS.MOUNTING) return { lens_material: input.lensMaterial, coating: input.coating, lot_number: input.lotNumber };
+  if (process === PROCESS.EDGING) return {};
+  if (process === PROCESS.MOUNTING) return { cover_type: input.coating };
   return { right: input.prescription.right, left: input.prescription.left, pd_mm: input.prescription.pd };
 }
 

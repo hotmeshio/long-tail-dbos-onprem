@@ -72,11 +72,13 @@ describe('admitPlate', () => {
     expect(needs.noteNeedAs).not.toHaveBeenCalled();
   });
 
-  it('names the carrier as the product when no order rides with it', async () => {
+  it('sends nothing for a carrier no order knows, and closes the scan: the station holds the plate for a person', async () => {
     escalations.claimByMetadata.mockResolvedValue({ status: 404 });
+    escalations.resolve.mockResolvedValue({ status: 200 });
     answerSearch([]);
-    await admitPlate(scan);
-    expect(escalations.accumulate.mock.calls[0][0].payload.args.units[0]).toMatchObject({ product_id: 'PL-7', carrier_id: 'PL-7' });
+    expect(await admitPlate(scan)).toEqual({ accepted: false, held: true });
+    expect(escalations.accumulate).not.toHaveBeenCalled();
+    expect(escalations.resolve).toHaveBeenCalledWith({ id: 'row-1', resolverPayload: { held: true, reason: 'PL-7 rides with no order' } });
   });
 
   it('sends nothing to a station in station servicing, and closes the scan: the plate waits on the conveyor', async () => {

@@ -15,7 +15,7 @@ vi.mock('../../../../src/config/workflow-bot', () => bot);
 vi.mock('../../../../src/activities/escalations/needs', () => needs);
 
 import { admitPlate, closePlate, notePlate } from '../../../../src/activities/escalations/plates';
-import { ACK_RESULT, DEPARTURE, MESSAGE, PROCESS_OUTCOME } from '../../../../src/fleets/spec/protocol';
+import { ACK_RESULT, DEPARTURE, EXECUTION_STATUS, MESSAGE, PROCESS_OUTCOME } from '../../../../src/fleets/spec/protocol';
 import { FLEET, OUTCOME, PROCESS } from '../../../../src/modules/constants';
 
 const STATION_MESSAGE = { ENTRY_SCAN: MESSAGE.PRODUCT_ENTRY_SCAN, JOB_CREATE_ACK: MESSAGE.PROCESS_JOB_CREATE_ACK, PROCESS_START: MESSAGE.PROCESS_START, PROCESS_END: MESSAGE.PROCESS_END, PRODUCT_EXIT: MESSAGE.PRODUCT_EXIT };
@@ -91,6 +91,11 @@ describe('plate reports', () => {
   it('resolves the need as failed on a refused job, with the reason code', async () => {
     await closePlate(report(STATION_MESSAGE.JOB_CREATE_ACK, { result: ACK_RESULT.REJECTED, reason_code: 'RECIPE_UNAVAILABLE' }));
     expect(needs.resolveNeedAs).toHaveBeenCalledWith(FLEET_ACCOUNT, 'need-1', { outcome: OUTCOME.FAILED, code: 'RECIPE_UNAVAILABLE', serialNumber: 'EDG-01' });
+  });
+
+  it('resolves the need as failed when a fault stops the product before its end', async () => {
+    await closePlate(report(STATION_MESSAGE.PROCESS_END, { execution_status: EXECUTION_STATUS.FAILED, outcome: PROCESS_OUTCOME.PENDING, fail_reason_code: null }));
+    expect(needs.resolveNeedAs).toHaveBeenCalledWith(FLEET_ACCOUNT, 'need-1', { outcome: OUTCOME.FAILED, code: 'station-fault', serialNumber: 'EDG-01' });
   });
 
   it('gives the need back when a carrier is taken off by hand', async () => {

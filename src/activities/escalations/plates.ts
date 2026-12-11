@@ -1,7 +1,7 @@
 import { Machines, createClient, type LTClient } from '@hotmeshio/long-tail';
 
 import { workflowBotId } from '../../config/workflow-bot';
-import { ACK_RESULT, DEPARTURE, MESSAGE, PROCESSING_MODE, PROCESS_OUTCOME } from '../../fleets/spec/protocol';
+import { ACK_RESULT, DEPARTURE, EXECUTION_STATUS, MESSAGE, PROCESSING_MODE, PROCESS_OUTCOME } from '../../fleets/spec/protocol';
 import { PROCESS_TYPE, type JobBody } from '../../fleets/station/job';
 import { ESCALATION_STATUS, OUTCOME, ROLE, STATION_CLAIM_MINUTES } from '../../modules/constants';
 import type { StationMessage } from '../../floor/plate-request';
@@ -146,8 +146,9 @@ async function inService(lt: LTClient, station: Station): Promise<boolean> {
 /**
  * A carrier arrived at a station. The station claims the carrier's need on its
  * own queue and is sent the job. A carrier with no need there is sent a
- * BYPASS job, or left unanswered when the caller will ask again. A station in
- * station servicing is sent nothing: the plate waits on the conveyor.
+ * BYPASS job, or left unanswered when the caller will ask again. A carrier no
+ * order knows, and any carrier at a station in station servicing, is sent
+ * nothing: the station holds the plate until a person sees to it.
  */
 export async function admitPlate(message: StationMessage, bypass = true): Promise<{ accepted: boolean; needId?: string; held?: boolean }> {
   const lt = await siteClient();
@@ -168,8 +169,13 @@ export async function admitPlate(message: StationMessage, bypass = true): Promis
   const data = claimed.data as { escalation?: Need } & Need | undefined;
   const need = claimed.status < 400 ? data?.escalation ?? data : undefined;
   if (!need?.id && !bypass) return { accepted: false };
+  const order = need?.id ? undefined : await orderOn(lt, carrierId);
+  if (!need?.id && !order) {
+    if (message.rowId) await lt.escalations.resolve({ id: message.rowId, resolverPayload: { held: true, reason: `${carrierId} rides with no order` } });
+    return { accepted: false, held: true };
+  }
   const scanId = String(message.event.message_id ?? message.ref ?? carrierId);
-  const job = need?.id ? processJob(station, carrierId, need) : bypassJob(station, carrierId, scanId, await orderOn(lt, carrierId));
+  const job = need?.id ? processJob(station, carrierId, need) : bypassJob(station, carrierId, scanId, order);
   const args = job as unknown as Record<string, unknown>;
   if (need?.id) {
     await note(station, need.id, MESSAGE.PRODUCT_ENTRY_SCAN, message.event);
@@ -195,8 +201,8 @@ async function needOf(station: Station, event: Record<string, unknown>): Promise
 
 /**
  * What a station's report does to its need. A pass from a person, or the
- * carrier's exit down the line, resolves it as done; a fail or a refused job
- * resolves it as failed; a pass the station reports waits for the exit;
+ * carrier's exit down the line, resolves it as done; a fail, a fault or a
+ * refused job resolves it as failed; a pass the station reports waits for the exit;
  * anything else gives the need back to its queue.
  */
 async function settle(station: Station, needId: string, event: Record<string, unknown>): Promise<string> {
@@ -210,6 +216,7 @@ async function settle(station: Station, needId: string, event: Record<string, un
     return OUTCOME.DONE;
   };
   if (event.outcome === PROCESS_OUTCOME.FAIL) return failed(String(event.fail_reason_code ?? 'station-fail'));
+  if (event.execution_status === EXECUTION_STATUS.FAILED) return failed('station-fault');
   if (name === MESSAGE.PROCESS_JOB_CREATE_ACK && event.result === ACK_RESULT.REJECTED) return failed(String(event.reason_code ?? 'job-refused'));
   if (event.outcome === PROCESS_OUTCOME.PASS) return name ? 'noted' : done();
   if (name === MESSAGE.PRODUCT_EXIT && event.departure_reason === DEPARTURE.NORMAL_TRANSFER) return done();
