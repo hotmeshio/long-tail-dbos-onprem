@@ -1,6 +1,8 @@
 import type { MachineDef } from '@hotmeshio/long-tail';
 
-import { FLEET, GANTRY_RECIPE, LINE_DEFAULT, NOZZLE_DEFAULT, PACE_BY_READY, PLATE_TYPE_DEFAULT, PROCESS, ROLE, type FleetId, type StationProcess } from '../modules/constants';
+import {
+  FLEET, GANTRY_RECIPE, LINE_DEFAULT, NOZZLE_DEFAULT, PACE_BY_READY, PLATE_TYPE_DEFAULT, PROCESS, ROLE, processOfFleet, type FleetId, type StationProcess,
+} from '../modules/constants';
 
 /** One machine as the site adds it: the fleet it joins and its definition. */
 export interface FloorMachine {
@@ -18,11 +20,11 @@ export interface MachineRequest {
   position?: number;
   model?: string;
   filament?: string;
-  /** The manufacturing line a printer serves. */
+  /** The manufacturing line the machine serves. */
   lineId?: string;
   /** The one plate type a gantry handles. */
   plateType?: string;
-  /** The step a station works. */
+  /** The step a station works; its fleet's when unset. */
   process?: StationProcess | '';
   /** The recipe a station runs. */
   recipe?: string;
@@ -32,6 +34,8 @@ export const PRINTER_DEFAULTS = { model: 'P1S', filament: 'PLA', nozzle: NOZZLE_
 export const STATION_PROCESSES: StationProcess[] = [PROCESS.MOUNTING, PROCESS.EDGING, PROCESS.INSPECTING];
 
 const BASE = { carrier: 'none' as const, changeoverSec: 0, materials: [], measurements: [], faults: {} };
+
+const lineOf = (request: MachineRequest) => request.lineId || LINE_DEFAULT;
 
 function definePrinter(request: MachineRequest): MachineDef {
   const position = Number(request.position);
@@ -52,9 +56,9 @@ function definePrinter(request: MachineRequest): MachineDef {
       model: request.model || PRINTER_DEFAULTS.model,
       filament: request.filament || PRINTER_DEFAULTS.filament,
       nozzle: PRINTER_DEFAULTS.nozzle,
-      lineId: request.lineId || PRINTER_DEFAULTS.lineId,
       position,
     },
+    line: lineOf(request),
   };
 }
 
@@ -72,12 +76,14 @@ function defineGantry(request: MachineRequest): MachineDef {
     // One action at a time: the gateway sends the next once the gantry says it is ready for work.
     paceBy: PACE_BY_READY,
     attributes: { plateType: request.plateType || PLATE_TYPE_DEFAULT },
+    line: lineOf(request),
   };
 }
 
-function defineStation(request: MachineRequest): MachineDef {
-  const { process, recipe } = request;
-  if (!process || !STATION_PROCESSES.includes(process)) throw new Error(`station ${request.machineId} needs a process: ${STATION_PROCESSES.join(', ')}`);
+function defineStation(request: MachineRequest, worked: StationProcess): MachineDef {
+  const process = request.process || worked;
+  if (process !== worked) throw new Error(`station ${request.machineId} works ${process}, but fleet ${request.fleetId} works ${worked}`);
+  const { recipe } = request;
   if (!recipe) throw new Error(`station ${request.machineId} needs a recipe`);
   return {
     ...BASE,
@@ -90,6 +96,7 @@ function defineStation(request: MachineRequest): MachineDef {
     rejectReason: 'STATION-FAILED',
     recipes: { [recipe]: ['1'] },
     software: '1.4.0',
+    line: lineOf(request),
   };
 }
 
@@ -99,6 +106,7 @@ export function defineMachine(request: MachineRequest): FloorMachine {
   if (!machineId) throw new Error('a machine needs a machineId');
   if (fleetId === FLEET.PRINTER) return { fleetId, machine: definePrinter(request) };
   if (fleetId === FLEET.GANTRY) return { fleetId, machine: defineGantry(request) };
-  if (fleetId === FLEET.STATION) return { fleetId, machine: defineStation(request) };
+  const worked = processOfFleet(fleetId);
+  if (worked) return { fleetId, machine: defineStation(request, worked) };
   throw new Error(`unknown fleet "${fleetId}" for ${machineId}`);
 }

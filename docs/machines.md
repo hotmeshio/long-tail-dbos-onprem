@@ -22,7 +22,7 @@ Each fleet speaks its own wire under the same root:
 |---|---|---|
 | `gantry` | `line/v1/site-1/gantry/{host-eqp,eqp-host}/<serial>/{commands,events,telemetry}` | The line spec, one action at a time (see [The gantry moves a plate](#the-gantry-moves-a-plate)) |
 | `printer` | `line/v1/site-1/printer/<serial>/{request,report,bridge}` | Bambu's own messages, bridged from each printer (see [A printer prints](#a-printer-prints)) |
-| `line-01` | `line/v1/site-1/line-01/{host-eqp,eqp-host}/<machine uuid>/{commands,events,telemetry}` | The line spec (see [A station works a carrier](#a-station-works-a-carrier)) |
+| `mounter`, `edger`, `inspector` | `line/v1/site-1/{mounter,edger,inspector}/{host-eqp,eqp-host}/<machine uuid>/{commands,events,telemetry}` | The line spec, one fleet per kind of station (see [A station works a carrier](#a-station-works-a-carrier)) |
 
 
 ## Recorded streams
@@ -155,13 +155,13 @@ Each unit's `orderPipeline` reads the route once and pins its edition, so a unit
 
 ## A station works a carrier
 
-The three stations on `line-01` speak the line spec: the message definitions the line's stations implement. Topics, envelopes, field names and values follow it exactly; only names that identify a party are generic here. It follows Message Definitions v1.0.0. Every message carries the full envelope (`message_name`, `schema_version` `1.2`, `message_id`, `ts`, `local_ts`, `local_timezone`, `site_id`, `line_id`, `machine_id`, `publisher_id`, `responding_to_uuid`, `payload`, `metadata`, `user_data`), a machine adds `station_id`, `operator_id`, `shift_id` and `recipe_id`, and every message but a receipt counts its resends in `retry` (0 first, the same `message_id` on every attempt). Every event carries `carrier_id`, null when it concerns no carrier. The topic names each station by its UUID (`machine_id`); `station_id` is `edge-01`, `mount-01` or `inspect-01`.
+The three stations, each in its own fleet (`mounter`, `edger`, `inspector`), speak the line spec: the message definitions the line's stations implement. Topics, envelopes, field names and values follow it exactly; only names that identify a party are generic here. It follows Message Definitions v1.0.0. Every message carries the full envelope (`message_name`, `schema_version` `1.2`, `message_id`, `ts`, `local_ts`, `local_timezone`, `site_id`, `line_id`, `machine_id`, `publisher_id`, `responding_to_uuid`, `payload`, `metadata`, `user_data`), a machine adds `station_id`, `operator_id`, `shift_id` and `recipe_id`, and every message but a receipt counts its resends in `retry` (0 first, the same `message_id` on every attempt). Every event carries `carrier_id`, null when it concerns no carrier. The topic names each station by its UUID (`machine_id`); `station_id` is `edge-01`, `mount-01` or `inspect-01`.
 
 | Channel | Topic | Carries |
 |---|---|---|
-| `commands` | `line/v1/site-1/line-01/host-eqp/<uuid>/commands` | The site to a station: `process_job_create`, `event_receipt` |
-| `events` | `line/v1/site-1/line-01/eqp-host/<uuid>/events` | A station's events: the scan, the ack, start, end, exit and alarms |
-| `telemetry` | `line/v1/site-1/line-01/eqp-host/<uuid>/telemetry` | `connection_status`, retained: BIRTH, a HEARTBEAT every 60 s, GRACEFUL_SHUTDOWN, and the Last Will (LWT) |
+| `commands` | `line/v1/site-1/<fleet>/host-eqp/<uuid>/commands` | The site to a station: `process_job_create`, `event_receipt` |
+| `events` | `line/v1/site-1/<fleet>/eqp-host/<uuid>/events` | A station's events: the scan, the ack, start, end, exit and alarms |
+| `telemetry` | `line/v1/site-1/<fleet>/eqp-host/<uuid>/telemetry` | `connection_status`, retained: BIRTH, a HEARTBEAT every 60 s, GRACEFUL_SHUTDOWN, and the Last Will (LWT) |
 
 The unit parks its need for the station before the carrier gets there: an unclaimed need names its carrier and means that carrier is on the conveyor heading into the station. The station starts its visit: its reader scans the carrier at the entry and the station sends `product_entry_scan`. That scan claims the parked need for the station's fleet account, and every message after it is kept on the need, so the need's items read as the whole visit. On the mock floor, the site's `conveyor` broker tells the station's mock when the carrier reaches its entry, once the need has waited `CONVEYOR_MIN_AGE_SECONDS` (30), and the mock station sends the scan ([The mock floor](../mock/README.md#stations)).
 

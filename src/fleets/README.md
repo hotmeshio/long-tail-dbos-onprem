@@ -8,10 +8,10 @@ Each fleet speaks its machines' own wire under one root, `line/v1/{site}/{fleet}
 |---|---|---|
 | [`printer/`](printer/) | [`commands.ts`](printer/commands.ts): `pause`, `resume`, `cancel`, plus `print-speed` and `chamber-light` | [`codec.ts`](printer/codec.ts): Bambu's own requests and reports ([`bambu/`](printer/bambu/), ported from long-tail-mqtt-printer), bridged from each printer's broker |
 | [`gantry/`](gantry/) | none: the gantry is sent one action at a time, each a handoff | [`codec.ts`](gantry/codec.ts): the line spec; each action goes out as `process_job_create` ([`encode.ts`](gantry/encode.ts)) and its reports come back as job events ([`events.ts`](gantry/events.ts)) |
-| [`station/`](station/) | [`commands.ts`](station/commands.ts): `process_job_create` | [`codec.ts`](station/codec.ts): the line spec ([`events.ts`](station/events.ts) routes its events), on `line/v1/{site}/line-01/{host-eqp,eqp-host}/{machine uuid}/{commands,events,telemetry}` |
+| [`station/`](station/) | [`commands.ts`](station/commands.ts): `process_job_create` | [`codec.ts`](station/codec.ts): the line spec ([`events.ts`](station/events.ts) routes its events), on `line/v1/{site}/{mounter,edger,inspector}/{host-eqp,eqp-host}/{machine uuid}/{commands,events,telemetry}` |
 
 - [`command-codec.ts`](command-codec.ts) builds a codec from a list of commands: each command becomes a row op with a JSON Schema for its args, and the protocol's control ops the fleet names.
-- [`index.ts`](index.ts) gives Long Tail one codec per fleet of the site, keyed `{siteId}/{fleetId}`.
+- [`index.ts`](index.ts) declares the site's fleets for Long Tail (`siteFleets`): one cell per kind of machine, each with its codec, its stage along the line, the queues it takes work from and its governors.
 - [`types/fleet-commands.ts`](../types/fleet-commands.ts) is the shape of a command: its `op`, a sentence on what it `does`, its `args` and which are `required`.
 
 The dashboard builds each machine's **Send a command** form from these declarations, and the gateway checks a command's args against them before it sends. A new command is one entry in `commands.ts` and one case in the matching mock machine in [`mock/machines/`](../../mock/machines/).

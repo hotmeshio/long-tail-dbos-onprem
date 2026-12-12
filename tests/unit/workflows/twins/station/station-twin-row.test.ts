@@ -26,7 +26,7 @@ beforeEach(() => {
 describe('a station watch row', () => {
   it('reads as the station by name, keeps only alarms as items, and carries the help form', async () => {
     scriptWaits(waits, { 'twin-edge-01-1-running': null });
-    await stationTwin({ siteId: 'site-1', fleetId: 'line-01', machineId: 'edge-01', process: 'edging', serialNumber: UUID });
+    await stationTwin({ siteId: 'site-1', fleetId: 'edger', machineId: 'edge-01', process: 'edging', serialNumber: UUID });
     const config = waitConfig(waits, 'twin-edge-01-1-running');
     expect(config.description).toBe('edge-01 is running');
     expect(Object.keys(config.envelope.watch.take)).toEqual(['alarm']);
@@ -43,7 +43,7 @@ describe('a station watch row', () => {
 });
 
 describe('a station stopped on a fatal alarm', () => {
-  const INPUT = { siteId: 'site-1', fleetId: 'line-01', machineId: 'edge-01', process: 'edging', serialNumber: UUID };
+  const INPUT = { siteId: 'site-1', fleetId: 'edger', machineId: 'edge-01', process: 'edging', serialNumber: UUID };
   const fatal = { matched: 'is:alarm=raised', $accumulated: [{ itemKey: 'alarm:STATION-FAULT:raised', payload: { kind: 'alarm', state: 'raised', level: 'critical', code: 'STATION-FAULT' } }] };
 
   it('parks a station-servicing row, and runs again once a person signs it back', async () => {

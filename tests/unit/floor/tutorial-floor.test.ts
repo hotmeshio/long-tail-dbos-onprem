@@ -5,7 +5,7 @@ import { FLEET, PROCESS, ROLE } from '../../../src/modules/constants';
 
 const inFleet = (fleetId: string) => tutorialFloor.filter((entry) => entry.fleetId === fleetId).map((entry) => entry.machine);
 const printers = inFleet(FLEET.PRINTER);
-const stations = inFleet(FLEET.STATION);
+const stations = [FLEET.MOUNTER, FLEET.EDGER, FLEET.INSPECTOR].flatMap(inFleet);
 
 describe('tutorialFloor', () => {
   it('runs four printers, one gantry and three stations', () => {
@@ -71,7 +71,9 @@ describe('FLEET_RECEIVERS', () => {
     expect(FLEET_RECEIVERS).toEqual({
       [FLEET.PRINTER]: [ROLE.PRINTING],
       [FLEET.GANTRY]: [ROLE.HARVESTING, ROLE.PLATING],
-      [FLEET.STATION]: [ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING],
+      [FLEET.MOUNTER]: [ROLE.MOUNTING],
+      [FLEET.EDGER]: [ROLE.EDGING],
+      [FLEET.INSPECTOR]: [ROLE.INSPECTING],
     });
   });
 

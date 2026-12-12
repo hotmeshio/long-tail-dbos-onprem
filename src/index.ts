@@ -4,14 +4,14 @@ import { configureLongTail } from '@hotmeshio/long-tail-dbos';
 import { dbosProvider } from '@hotmeshio/long-tail-dbos/provider';
 
 import { fleetRegistry } from './activities/machines/fleet';
-import { configureIntake, siteBrokers } from './brokers';
+import { configureIntake, fleetGovernors, siteBrokers } from './brokers';
 import { mqttPublish } from './brokers/conveyor';
 import { configureTrials } from './activities/trials/program';
 import { dbosRuns } from './brokers/cloud-intake';
 import {
   WORKER_QUEUES, accountRegistry, people, roleRegistry, roles, scanSchemes, search, seedPeople, workers, workflowConnection,
 } from './config';
-import { fleetCodecs } from './fleets';
+import { siteFleets } from './fleets';
 import { HttpCloudClient, configureCloud } from './lib/cloud-client';
 import { log } from './lib/logger';
 import { SITE_ROUTE } from './floor/line-route';
@@ -36,6 +36,7 @@ async function main(): Promise<void> {
   const systemDatabaseUrl = dbosSystemDatabaseUrl(config);
   const { admin, database, jwtSecret, nats } = config;
   const brokers = siteBrokers(config);
+  const fleets = siteFleets({ siteId: config.siteId, root, timezone: config.line.timezone }, fleetGovernors(config));
 
   // 2. DBOS system tables, then the provider Long Tail resolves waits through
   await DBOS.migrate(systemDatabaseUrl);
@@ -56,7 +57,7 @@ async function main(): Promise<void> {
     search,
     workers,
     brokers,
-    machines: { fleets: [], codecs: fleetCodecs(config.siteId, root, config.line.timezone) },
+    machines: { fleets },
     branding: { themes: [midnightTheme] },
   });
   configureLongTail(await workflowConnection());

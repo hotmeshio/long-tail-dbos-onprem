@@ -9,7 +9,7 @@ import { MESSAGE, PROCESSING_MODE, SPEC_CHANNEL, parseSpecTopic } from '../../sr
 import type { Artifact, JobBody } from '../../src/fleets/station/job';
 import { conveyorTopic } from '../../src/floor/conveyor';
 import { tutorialFloor } from '../../src/floor/tutorial-floor';
-import { FLEET, type FleetId } from '../../src/modules/constants';
+import { STATION_FLEET, type FleetId } from '../../src/modules/constants';
 
 export const STATION_TOPIC_ROOT = 'line/v1';
 export const SITE_ID = 'site-1';
@@ -55,20 +55,22 @@ export function processJobFor(carrierId: string, orderId = 'A-1042', overrides: 
 /** The mock stations on one in-memory broker and one conveyor, with an observer that hears the line. */
 export function makeStationHarness(settings: Partial<StationSettings> = {}, perMachine: Record<string, Partial<StationSettings>> = {}, files: Record<string, Buffer> = {}) {
   const broker = new Machines.MemoryBroker();
-  const fleet = floorFleet(FLEET.STATION);
+  const fleets = Object.values(STATION_FLEET).map(floorFleet);
+  const fleetOf = (stationId: string) => fleets.find((each) => each.machines.some((m) => m.machineId === stationId))!;
+  const machines = fleets.flatMap((each) => each.machines.map((def) => ({ def, fleet: each })));
   const floor = new Floor();
   const readFile = async (path: string) => {
     const content = files[path];
     if (!content) throw new Error(`no such file ${path}`);
     return content;
   };
-  const stations = new Map(fleet.machines.map((def) => [def.machineId, new MockStation(def, fleet, new Machines.MemoryMachineLink(broker), {
+  const stations = new Map(machines.map(({ def, fleet }) => [def.machineId, new MockStation(def, fleet, new Machines.MemoryMachineLink(broker), {
     topicRoot: STATION_TOPIC_ROOT, timezone: TIMEZONE, cycleMs: 2, heartbeats: false, readFile, ...settings, ...perMachine[def.machineId],
   }, floor)]));
-  const stationOf = new Map(fleet.machines.map((def) => [def.address ?? def.machineId, def.machineId]));
+  const stationOf = new Map(machines.map(({ def }) => [def.address ?? def.machineId, def.machineId]));
   const heard: SpecEvent[] = [];
   broker.connect(OBSERVER);
-  broker.subscribe(OBSERVER, `${STATION_TOPIC_ROOT}/${SITE_ID}/${fleet.fleetId}/#`, (msg) => {
+  broker.subscribe(OBSERVER, `${STATION_TOPIC_ROOT}/${SITE_ID}/+/#`, (msg) => {
     const at = parseSpecTopic(STATION_TOPIC_ROOT, msg.topic);
     if (!at || !msg.payload) return;
     const body = JSON.parse(msg.payload);
@@ -86,7 +88,7 @@ export function makeStationHarness(settings: Partial<StationSettings> = {}, perM
   };
   /** Send a job to a station as the site's codec writes it; returns its message. */
   const sendJob = (stationId: string, job: JobBody, cmdId: string = randomUUID(), retry = false): Record<string, any> => {
-    const ident = Machines.identOf(fleet, stationId);
+    const ident = Machines.identOf(fleetOf(stationId), stationId);
     const [wire] = encodeCommand(STATION_TOPIC_ROOT, TIMEZONE, ident, { cmdId, op: MESSAGE.PROCESS_JOB_CREATE, args: { ...job }, retry });
     broker.publish(wire.topic, wire.payload);
     return JSON.parse(wire.payload);
@@ -98,7 +100,7 @@ export function makeStationHarness(settings: Partial<StationSettings> = {}, perM
   };
 
   return {
-    broker, fleet, floor, heard, settle, events, sendJob, arrive,
+    broker, fleets, fleetOf, floor, heard, settle, events, sendJob, arrive,
     station: (stationId: string) => stations.get(stationId)!,
     start: async () => { for (const each of stations.values()) await each.start(); },
     stop: async () => { for (const each of stations.values()) await each.stop(); },

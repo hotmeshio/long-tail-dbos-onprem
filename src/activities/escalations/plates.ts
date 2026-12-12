@@ -41,16 +41,16 @@ async function siteClient(): Promise<LTClient> {
 async function stationOf(message: StationMessage): Promise<Station> {
   const { lineId, machineId } = message;
   const siteId = message.siteId || loadConfig().siteId;
-  const listed = await Machines.listMachines({ site: siteId, fleet: lineId, limit: Machines.MAX_MACHINE_PAGE });
+  const listed = await Machines.listMachines({ site: siteId, ...(lineId ? { fleet: lineId } : { q: machineId }), limit: Machines.MAX_MACHINE_PAGE });
   const machine = listed.machines.find((row) => row.machineId === machineId);
-  if (!machine) throw new Error(`machine ${machineId} is not in fleet ${siteId}/${lineId}`);
+  if (!machine) throw new Error(`machine ${machineId} is not on ${siteId}${lineId ? `/${lineId}` : ''}`);
   const recipes = (machine.definition?.recipes ?? {}) as Record<string, string[]>;
   const [recipeId = '', versions = []] = Object.entries(recipes)[0] ?? [];
   return {
     machineId,
     process: machine.process,
     serialNumber: machine.address ?? machineId,
-    fleetAccount: Machines.controllerName(siteId, lineId),
+    fleetAccount: Machines.controllerName(siteId, machine.fleetId),
     recipe: { id: recipeId, version: versions[versions.length - 1] ?? '1' },
   };
 }

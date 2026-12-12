@@ -74,7 +74,7 @@ sequenceDiagram
 
 ## Stations
 
-[`station.ts`](machines/station.ts) plays a station on the line spec. Each station is named on the wire by its UUID, and speaks on `line/v1/site-1/line-01/eqp-host/<uuid>/{events,telemetry}`, taking commands on `.../host-eqp/<uuid>/commands`. Every message carries the spec's full envelope. At connect it sends a retained `connection_status` BIRTH and leaves a Last Will that reads OFFLINE; a HEARTBEAT follows every 60 seconds, and a clean stop sends GRACEFUL_SHUTDOWN.
+[`station.ts`](machines/station.ts) plays a station on the line spec. Each station is named on the wire by its UUID, and speaks on `line/v1/site-1/<fleet>/eqp-host/<uuid>/{events,telemetry}`, taking commands on `.../host-eqp/<uuid>/commands`. Every message carries the spec's full envelope. At connect it sends a retained `connection_status` BIRTH and leaves a Last Will that reads OFFLINE; a HEARTBEAT follows every 60 seconds, and a clean stop sends GRACEFUL_SHUTDOWN.
 
 | It hears | It does |
 |---|---|

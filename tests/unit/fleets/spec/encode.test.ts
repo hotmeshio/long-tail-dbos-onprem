@@ -7,7 +7,7 @@ import { keysOf, specKeysOf } from '../../../fixtures/spec-keys';
 import { floorFleet, processJobFor } from '../../../helpers/station-harness';
 import { COMMANDS_TOPIC, EDGE_UUID } from '../../../helpers/spec-messages';
 
-const ident = Machines.identOf(floorFleet('line-01'), 'edge-01');
+const ident = Machines.identOf(floorFleet('edger'), 'edge-01');
 const job = processJobFor('PL-7');
 
 describe('encodeCommand', () => {

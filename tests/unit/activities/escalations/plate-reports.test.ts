@@ -20,9 +20,9 @@ import { FLEET, OUTCOME, PROCESS } from '../../../../src/modules/constants';
 
 const STATION_MESSAGE = { ENTRY_SCAN: MESSAGE.PRODUCT_ENTRY_SCAN, JOB_CREATE_ACK: MESSAGE.PROCESS_JOB_CREATE_ACK, PROCESS_START: MESSAGE.PROCESS_START, PROCESS_END: MESSAGE.PROCESS_END, PRODUCT_EXIT: MESSAGE.PRODUCT_EXIT };
 
-const FLEET_ACCOUNT = 'line-controller-site-1-line-01';
+const FLEET_ACCOUNT = 'line-controller-site-1-edger';
 const PLATE = 'PL-7';
-const message = (event: Record<string, unknown>) => ({ rowId: 'row-1', siteId: 'site-1', lineId: FLEET.STATION, machineId: 'edge-01', event: { carrier_id: PLATE, ...event } });
+const message = (event: Record<string, unknown>) => ({ rowId: 'row-1', siteId: 'site-1', lineId: FLEET.EDGER, machineId: 'edge-01', event: { carrier_id: PLATE, ...event } });
 const report = (name: string, event: Record<string, unknown> = {}) => message({ message_name: name, ...event });
 const done = { outcome: OUTCOME.DONE, carrierId: PLATE, serialNumber: 'EDG-01' };
 
@@ -35,7 +35,7 @@ describe('plate reports', () => {
     needs.findNeed.mockResolvedValue('need-1');
     needs.noteNeedAs.mockResolvedValue(true);
     needs.needHasNote.mockResolvedValue(true);
-    machines.listMachines.mockResolvedValue({ machines: [{ machineId: 'edge-01', address: 'EDG-01', process: PROCESS.EDGING, definition: { recipes: { 'REC-EDGE-STD': ['1'] } } }] });
+    machines.listMachines.mockResolvedValue({ machines: [{ machineId: 'edge-01', fleetId: 'edger', address: 'EDG-01', process: PROCESS.EDGING, definition: { recipes: { 'REC-EDGE-STD': ['1'] } } }] });
     bot.workflowBotId.mockResolvedValue('workflow-bot-id');
     createClient.mockReturnValue({ escalations });
   });

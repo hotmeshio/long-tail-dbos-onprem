@@ -27,7 +27,7 @@ const answerSearch = (rows: unknown[], station: unknown[] = []) => escalations.s
   { status: 200, data: query.role === ROLE.STATION_SERVICING ? station : query.role === ROLE.MOUNTING ? rows : [] }
 ));
 
-const scan = { rowId: 'row-1', siteId: 'site-1', lineId: FLEET.STATION, machineId: 'edge-01', event: { message_name: MESSAGE.PRODUCT_ENTRY_SCAN, message_id: 'f00dcafe-0000-4000-8000-000000000001', carrier_id: 'PL-7' } };
+const scan = { rowId: 'row-1', siteId: 'site-1', lineId: FLEET.EDGER, machineId: 'edge-01', event: { message_name: MESSAGE.PRODUCT_ENTRY_SCAN, message_id: 'f00dcafe-0000-4000-8000-000000000001', carrier_id: 'PL-7' } };
 
 describe('processJob', () => {
   it('runs the station\'s recipe on the order\'s files and settings, under the need\'s job id', () => {
@@ -58,7 +58,7 @@ describe('admitPlate', () => {
   beforeEach(() => {
     for (const fn of [...Object.values(escalations), ...Object.values(needs)]) fn.mockReset();
     escalations.accumulate.mockResolvedValue({ status: 200 });
-    machines.listMachines.mockResolvedValue({ machines: [{ machineId: 'edge-01', address: 'u-1', process: PROCESS.EDGING, definition: { recipes: { 'REC-EDGE-STD': ['1'] } } }] });
+    machines.listMachines.mockResolvedValue({ machines: [{ machineId: 'edge-01', fleetId: 'edger', address: 'u-1', process: PROCESS.EDGING, definition: { recipes: { 'REC-EDGE-STD': ['1'] } } }] });
     bot.workflowBotId.mockResolvedValue('workflow-bot-id');
     createClient.mockReturnValue({ escalations });
   });

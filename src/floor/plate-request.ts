@@ -1,5 +1,4 @@
 import { ACK_RESULT, PROCESS_OUTCOME } from '../fleets/spec/protocol';
-import { FLEET } from '../modules/constants';
 
 /** A station's message, as the gateway hands it to a workflow. A message a person sends carries no row and no site. */
 export interface StationMessage {
@@ -31,7 +30,8 @@ export function stationMessageOf(input: StationMessage | PlateRequest): StationM
   if (!machineId) throw new Error('a plate needs the station it is at');
   if (!carrierId) throw new Error(`a plate at ${machineId} needs its carrier id`);
   return {
-    lineId: FLEET.STATION,
+    // A person names the station, not its fleet: the station's own record says which fleet it is in.
+    lineId: '',
     machineId,
     event: {
       carrier_id: carrierId,

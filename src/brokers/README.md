@@ -6,7 +6,7 @@ A broker is a function Long Tail runs when an escalation changes on the queues i
 2. **Decide** with a policy. The policy is a pure function in its own file, so it reads and tests on its own.
 3. **Act** in one atomic call: claim printers all or none, bind a need to an offer, or resolve a request.
 
-[`index.ts`](index.ts) declares the brokers and what wakes each one. Long Tail runs them, and the dashboard's **Brokers** page shows each one's last pass and counts.
+[`index.ts`](index.ts) declares the brokers and what wakes each one: the printers' and the gantry's as their fleets' governors (`fleetGovernors`), the rest as the site's own (`siteBrokers`). Long Tail runs them, and the dashboard's **Brokers** page shows each one's last pass and counts.
 
 | Folder | Broker | Wakes on | Reads | Policy | Acts |
 |---|---|---|---|---|---|
@@ -17,7 +17,7 @@ A broker is a function Long Tail runs when an escalation changes on the queues i
 | [`crew/`](crew/) | `packing`, `reviewing`, `servicing`, mock floor only | `packaging` and `collating`; `reviewer`; `print-servicing` and `gantry-servicing`; each with `trials`, and every 5 seconds | Rows of running trials whose crew is `auto`, once they have waited the trial's crew time | [`decide.ts`](crew/decide.ts) and the trial's program ([floor trials](../../docs/trials.md)) | Packs a unit into its bag or rejects it with a reason; sends a stopped unit on; signs a machine back ([`pack-units.ts`](crew/pack-units.ts), [`review-units.ts`](crew/review-units.ts), [`service-machines.ts`](crew/service-machines.ts)) |
 | [`conveyor/`](conveyor/) | `conveyor` ([`move-conveyor.ts`](conveyor/move-conveyor.ts)), mock floor only | `edging`, `mounting`, `inspecting`, and every 5 seconds | Unclaimed needs in the station queues, oldest first | [`arrivals.ts`](conveyor/arrivals.ts): a need that has waited `CONVEYOR_MIN_AGE_SECONDS` (30) has its plate at the station | Publishes the arrival to that station's mock over MQTT ([`mqtt-publish.ts`](conveyor/mqtt-publish.ts)); the station scans the plate and its scan claims the need |
 
-The prioritizing and printing brokers act as the printer fleet's account (`executeAs`), the account its gateway uses. The reservation and the print are held by one account, so the gateway still ends a reserved printer's row when the printer raises an alarm or goes offline.
+The prioritizing and printing brokers govern the printer fleet, so they act as its account, the account its gateway uses; the gantry broker acts as the gantry fleet's. The reservation and the print are held by one account, so the gateway still ends a reserved printer's row when the printer raises an alarm or goes offline.
 
 [`rows.ts`](rows.ts) reads an escalation the way a broker sees it, and names the fleet account a machine's row belongs to.
 

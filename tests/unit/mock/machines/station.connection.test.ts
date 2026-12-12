@@ -21,10 +21,10 @@ afterEach(() => vi.restoreAllMocks());
 describe('MockStation connection', () => {
   it('says it is here with a retained BIRTH on its telemetry, under its UUID', async () => {
     const [birth] = rig.telemetry(EDGE);
-    const [kept] = rig.broker.retained(`line/v1/site-1/line-01/eqp-host/${EDGE_UUID}/telemetry`);
+    const [kept] = rig.broker.retained(`line/v1/site-1/edger/eqp-host/${EDGE_UUID}/telemetry`);
     expect(JSON.parse(kept.payload)).toEqual(birth.body);
     expect(birth.body).toMatchObject({
-      message_name: MESSAGE.CONNECTION_STATUS, machine_id: EDGE_UUID, station_id: EDGE, line_id: 'line-01', schema_version: '1.2',
+      message_name: MESSAGE.CONNECTION_STATUS, machine_id: EDGE_UUID, station_id: EDGE, line_id: 'edger', schema_version: '1.2',
       communication_state: COMMUNICATION.ONLINE, status_reason: STATUS_REASON.BIRTH, plc_connection_state: PLC_CONNECTION.CONNECTED,
     });
     expect(keysOf(birth.body)).toEqual(specKeysOf(MESSAGE.CONNECTION_STATUS));
@@ -39,7 +39,7 @@ describe('MockStation connection', () => {
   });
 
   it('leaves a Last Will that reads OFFLINE, with no time and the time it was prepared', async () => {
-    rig.broker.disconnect(`site-1-line-01-${EDGE_UUID}`, false);
+    rig.broker.disconnect(`site-1-edger-${EDGE_UUID}`, false);
     await rig.settle();
     const will = rig.telemetry(EDGE).map((msg) => msg.body).find((body) => body.status_reason === STATUS_REASON.LWT);
     expect(will).toMatchObject({ communication_state: COMMUNICATION.OFFLINE, plc_connection_state: PLC_CONNECTION.UNKNOWN, ts: null, local_ts: null });

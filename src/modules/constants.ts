@@ -309,7 +309,8 @@ export type LogEvent = typeof LOG_EVENTS[keyof typeof LOG_EVENTS];
 /** Why a failed twin was left down. */
 export const TWIN_RESTART_SKIP = { FAILED_AGAIN: 'failed-again', STILL_RUNNING: 'still-running' } as const;
 
-export const FLEET = { PRINTER: 'printer', GANTRY: 'gantry', STATION: 'line-01' } as const;
+/** The site's cells: one fleet per kind of machine. A machine names the line it serves. */
+export const FLEET = { PRINTER: 'printer', GANTRY: 'gantry', MOUNTER: 'mounter', EDGER: 'edger', INSPECTOR: 'inspector' } as const;
 /** Roles the platform declares for itself. */
 export const PLATFORM_ROLES = ['admin', 'superadmin', 'system', 'engineer', 'reviewer'] as const;
 
@@ -318,6 +319,17 @@ export type FleetId = typeof FLEET[keyof typeof FLEET];
 /** What a machine does, as its definition says it. A station's process is the role its work waits in. */
 export const PROCESS = { PRINT: 'print', MOVE: 'move', EDGING: 'edging', MOUNTING: 'mounting', INSPECTING: 'inspecting' } as const;
 export type StationProcess = typeof PROCESS.EDGING | typeof PROCESS.MOUNTING | typeof PROCESS.INSPECTING;
+
+/** The fleet each station process forms. */
+export const STATION_FLEET: Record<StationProcess, FleetId> = {
+  [PROCESS.MOUNTING]: FLEET.MOUNTER,
+  [PROCESS.EDGING]: FLEET.EDGER,
+  [PROCESS.INSPECTING]: FLEET.INSPECTOR,
+};
+
+/** The station process a fleet works, or undefined for a fleet of printers or gantries. */
+export const processOfFleet = (fleetId: string): StationProcess | undefined =>
+  (Object.keys(STATION_FLEET) as StationProcess[]).find((process) => STATION_FLEET[process] === fleetId);
 
 export const ROW_TYPE = { NEED: 'need', REVIEW: 'review', SERVICE: 'machine-service' } as const;
 
@@ -355,7 +367,7 @@ export type OrderStep = typeof ORDER_STEP[keyof typeof ORDER_STEP];
 
 /** How long a reservation holds a line's printers for one demand. */
 export const RESERVATION_MINUTES = 5;
-/** The line a printer belongs to when its definition names none, and the nozzle it carries. */
+/** The line a machine serves when its request names none, and the nozzle a printer carries. */
 export const LINE_DEFAULT = 'line-01';
 export const NOZZLE_DEFAULT = '0.4';
 /** How long a printer keeps the order it prints: one week. */

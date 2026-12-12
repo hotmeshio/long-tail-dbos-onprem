@@ -1,14 +1,11 @@
 import { Machines, type MachineDef } from '@hotmeshio/long-tail';
 
-import { FLEET_RECEIVERS } from '../../floor/tutorial-floor';
-import { ApiRequestError, requestApi } from '../../lib/api-request';
+import { requestApi } from '../../lib/api-request';
 import { signIn } from '../../lib/floor-client';
 import { log } from '../../lib/logger';
 import { loadConfig } from '../../modules/config';
-import { LOG_EVENTS, type FleetId } from '../../modules/constants';
+import { LINE_DEFAULT, LOG_EVENTS, type FleetId } from '../../modules/constants';
 import type { FleetRegistry } from '../../services/retire-stale';
-
-const NOT_FOUND = 404;
 
 /** A machine as its twin addresses it. */
 export interface ProvisionedMachine {
@@ -17,6 +14,8 @@ export interface ProvisionedMachine {
   machineId: string;
   serialNumber: string;
   process: string;
+  /** The production line it serves. */
+  line: string;
   attributes: Record<string, string | number | boolean>;
   printTimeout: string;
   moveTimeout: string;
@@ -29,8 +28,8 @@ async function adminToken(baseUrl: string): Promise<string> {
 }
 
 /**
- * Add the machine to its fleet in the registry. The fleet's first machine
- * declares the fleet; every later one joins it. A machine already in the
+ * Add the machine to its fleet in the registry. The start config seeds every
+ * fleet, so the machine joins one that is there. A machine already in the
  * registry is left as it is.
  */
 export async function addMachine(fleetId: FleetId, machine: MachineDef): Promise<ProvisionedMachine> {
@@ -44,6 +43,7 @@ export async function addMachine(fleetId: FleetId, machine: MachineDef): Promise
     machineId: machine.machineId,
     serialNumber,
     process: machine.process,
+    line: machine.line ?? LINE_DEFAULT,
     attributes: machine.attributes ?? {},
     printTimeout: config.print.timeout,
     moveTimeout: config.gantry.moveTimeout,
@@ -53,14 +53,7 @@ export async function addMachine(fleetId: FleetId, machine: MachineDef): Promise
   if (listed.machines.some((row) => row.machineId === machine.machineId)) return provisioned;
 
   const token = await adminToken(baseUrl);
-  const line = `/api/machines/lines/${siteId}/${fleetId}`;
-  try {
-    await requestApi(baseUrl, { method: 'PUT', path: `${line}/machines/${machine.machineId}`, token, body: { machine } });
-  } catch (err) {
-    if (!(err instanceof ApiRequestError) || err.status !== NOT_FOUND) throw err;
-    const definition = { siteId, lineId: fleetId, fleetId, machines: [machine], roles: { receivers: FLEET_RECEIVERS[fleetId] } };
-    await requestApi(baseUrl, { method: 'PUT', path: line, token, body: { definition } });
-  }
+  await requestApi(baseUrl, { method: 'PUT', path: `/api/machines/lines/${siteId}/${fleetId}/machines/${machine.machineId}`, token, body: { machine } });
   log(LOG_EVENTS.MACHINE_PROVISIONED, { siteId, fleetId, machineId: machine.machineId });
   return provisioned;
 }
