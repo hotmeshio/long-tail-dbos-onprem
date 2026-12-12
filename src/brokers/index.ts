@@ -1,7 +1,7 @@
 import { Machines, type LTBrokerConfig } from '@hotmeshio/long-tail';
 
 import type { ConveyorConfig } from '../modules/config';
-import { BROKER, FLEET, ROLE } from '../modules/constants';
+import { BROKER, FLEET, ROLE, type FleetId } from '../modules/constants';
 import { pullOrders } from './cloud-intake';
 import { CONVEYOR_READS, moveConveyor, mqttPublish } from './conveyor';
 import { PACKING_ROLES, REVIEWING_ROLES, SERVICING_ROLES, packUnits, reviewUnits, serviceMachines } from './crew';
@@ -19,20 +19,28 @@ const CONVEYOR_MQTT_VERSION = 5;
 const CREW_EVERY = '5s';
 
 /**
- * The site's brokers: each wakes when a row changes on the queues it reads.
- * The prioritizing and printing brokers act as the printer fleet, so a
- * printer's reservation and its print are held by the account its gateway uses.
- * A site playing the mock floor runs the conveyor too, and the crew that
- * packs, reviews and services for its trials.
+ * The governors of the site's fleets, each acting as its fleet's account. The
+ * printers' governors reserve printers for demand and bind each print, so a
+ * printer's reservation and its print are held by the account its gateway
+ * uses; the gantry's sends it to the printer that has waited longest.
  */
-export function siteBrokers(site: { siteId: string; lines: string[]; conveyor?: ConveyorConfig }): LTBrokerConfig[] {
-  const printerFleet = Machines.controllerName(site.siteId, FLEET.PRINTER);
-  const brokers: LTBrokerConfig[] = [
-    { name: BROKER.PRIORITIZING, run: prioritizeDemand(site.lines), roles: [ROLE.PRIORITIZING, ROLE.PRINTER], executeAs: printerFleet },
-    { name: BROKER.PRINTING, run: matchPrinting, roles: [ROLE.PRINTING, ROLE.PRINTER], executeAs: printerFleet },
-    { name: BROKER.GANTRY, run: sequenceGantry, roles: [ROLE.HARVESTING, ROLE.PLATING, ROLE.GANTRY] },
-    { name: BROKER.INTAKE, run: pullOrders, every: INTAKE_EVERY },
-  ];
+export function fleetGovernors(site: { lines: string[] }): Partial<Record<FleetId, LTBrokerConfig[]>> {
+  return {
+    [FLEET.PRINTER]: [
+      { name: BROKER.PRIORITIZING, run: prioritizeDemand(site.lines), roles: [ROLE.PRIORITIZING, ROLE.PRINTER] },
+      { name: BROKER.PRINTING, run: matchPrinting, roles: [ROLE.PRINTING, ROLE.PRINTER] },
+    ],
+    [FLEET.GANTRY]: [{ name: BROKER.GANTRY, run: sequenceGantry, roles: [ROLE.HARVESTING, ROLE.PLATING, ROLE.GANTRY] }],
+  };
+}
+
+/**
+ * The site's own brokers, beside its fleets' governors: each wakes when a row
+ * changes on the queues it reads. A site playing the mock floor runs the
+ * conveyor too, and the crew that packs, reviews and services for its trials.
+ */
+export function siteBrokers(site: { siteId: string; conveyor?: ConveyorConfig }): LTBrokerConfig[] {
+  const brokers: LTBrokerConfig[] = [{ name: BROKER.INTAKE, run: pullOrders, every: INTAKE_EVERY }];
   if (!site.conveyor) return brokers;
   const publish = mqttPublish(site.siteId, new Machines.MqttMachineLink({ url: site.conveyor.mqttUrl, protocolVersion: CONVEYOR_MQTT_VERSION }));
   const run = moveConveyor({ siteId: site.siteId, minAgeSeconds: site.conveyor.minAgeSeconds, publish });

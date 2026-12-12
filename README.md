@@ -128,13 +128,13 @@ A sales order on this site is a DBOS workflow, [`salesOrderPipeline`](src/workfl
 
 Every machine has a twin: a DBOS workflow in [`src/workflows/twins/`](src/workflows/twins/) that keeps one escalation open for the state the machine is in. The fleet's gateway hears the machine over MQTT and wakes the twin when the state ends. Every escalation carries the machine's `serialNumber`, so a machine's history is one facet search.
 
-The tutorial floor ([`src/floor/tutorial-floor.ts`](src/floor/tutorial-floor.ts)) is four printers in a row, a gantry over them and three stations on a conveyor, in three fleets:
+The tutorial floor ([`src/floor/tutorial-floor.ts`](src/floor/tutorial-floor.ts)) is four printers in a row, a gantry over them and three stations on a conveyor. Each kind of machine is a fleet, a cell, and every machine names the line it serves, `line-01`. The start config seeds the five fleets in the order a unit meets them (`stage`), with their governors ([`src/fleets/index.ts`](src/fleets/index.ts)); the Fleets page draws them as site-1 > line-01 > printer, gantry, mounter, edger, inspector.
 
 | Fleet | Machines | Twin |
 |---|---|---|
 | `printer` | `p1s-01` to `p1s-04` (`PRN-001` to `PRN-004`) | `printerTwin` |
 | `gantry` | `gantry-01` | `gantryTwin` |
-| `line-01` | `edge-01`, `mount-01`, `inspect-01`, each named on the wire by its UUID | `stationTwin` |
+| `mounter`, `edger`, `inspector` | `mount-01`, `edge-01`, `inspect-01`, each named on the wire by its UUID | `stationTwin` |
 
 | Printer state | Ends when |
 |---|---|
@@ -299,7 +299,7 @@ A person can speak for a station. On the dashboard, open Invoke and choose Plate
 
 ## Add a machine
 
-Machines join a running site. On the dashboard, open Invoke and choose Provision Machine. The form asks for the fleet and the machine id, then the fields that fleet uses: a printer's position, model and filament, or a station's process and recipe. A printer serves `line-01` with a 0.4 mm nozzle unless its definition says otherwise. [`src/floor/machine-request.ts`](src/floor/machine-request.ts) fills in the rest of the definition for each kind. The fleet's gateway takes the machine on at once and its twin starts. A new printer posts a need in `plating`, the gantry sets its plate, and it joins the printers on offer.
+Machines join a running site. On the dashboard, open Invoke and choose Provision Machine. The form asks for the fleet and the machine id, the line it serves, then the fields that fleet uses: a printer's position, model and filament, or a station's recipe; a station works its fleet's process. A machine serves `line-01`, and a printer carries a 0.4 mm nozzle, unless its definition says otherwise. [`src/floor/machine-request.ts`](src/floor/machine-request.ts) fills in the rest of the definition for each kind. The fleet's gateway takes the machine on at once and its twin starts. A new printer posts a need in `plating`, the gantry sets its plate, and it joins the printers on offer.
 
 Play a new printer on the mock floor, under the serial number given at provisioning:
 

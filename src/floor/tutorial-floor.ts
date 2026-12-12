@@ -1,4 +1,4 @@
-import { FLEET, PROCESS, ROLE, type FleetId, type StationProcess } from '../modules/constants';
+import { FLEET, PROCESS, ROLE, STATION_FLEET, type FleetId, type StationProcess } from '../modules/constants';
 import { defineMachine, type FloorMachine, type MachineRequest } from './machine-request';
 
 export type { FloorMachine } from './machine-request';
@@ -8,9 +8,9 @@ function printer(n: number): MachineRequest {
   return { fleetId: FLEET.PRINTER, machineId: `p1s-${id}`, serialNumber: `PRN-0${id}`, position: n };
 }
 
-/** A station on the line: its id is its station id, and its UUID names it on the wire. */
+/** A station on the line, in its process's fleet: its id is its station id, and its UUID names it on the wire. */
 const station = (machineId: string, uuid: string, process: StationProcess, recipe: string, description: string): MachineRequest => ({
-  fleetId: FLEET.STATION, machineId, serialNumber: uuid, process, recipe, description,
+  fleetId: STATION_FLEET[process], machineId, serialNumber: uuid, recipe, description,
 });
 
 /** The machines the tutorial floor runs, as the site is asked to add them. */
@@ -25,12 +25,14 @@ export const tutorialMachines: MachineRequest[] = [
   station('inspect-01', 'f7a17f67-15f4-422f-a12e-ee91119604d3', PROCESS.INSPECTING, 'REC-INSPECT-STD', 'Final inspection'),
 ];
 
-/** The same machines, fully defined: four printers in a row, the gantry over them, three stations on a conveyor, line-01. */
+/** The same machines, fully defined: four printers in a row, the gantry over them, three stations on a conveyor, all on line-01. */
 export const tutorialFloor: FloorMachine[] = tutorialMachines.map(defineMachine);
 
 /** The order queues each fleet's machines take work from. */
 export const FLEET_RECEIVERS: Record<FleetId, string[]> = {
   [FLEET.PRINTER]: [ROLE.PRINTING],
   [FLEET.GANTRY]: [ROLE.HARVESTING, ROLE.PLATING],
-  [FLEET.STATION]: [ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING],
+  [FLEET.MOUNTER]: [ROLE.MOUNTING],
+  [FLEET.EDGER]: [ROLE.EDGING],
+  [FLEET.INSPECTOR]: [ROLE.INSPECTING],
 };

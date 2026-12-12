@@ -1,51 +1,48 @@
-import { Machines } from '@hotmeshio/long-tail';
 import { describe, expect, it } from 'vitest';
 
-import { siteBrokers } from '../../../src/brokers';
+import { fleetGovernors, siteBrokers } from '../../../src/brokers';
 import { matchPrinting } from '../../../src/brokers/printing';
 import { BROKER, FLEET, ROLE } from '../../../src/modules/constants';
 
 const SITE = { siteId: 'site-1', lines: ['line-01'] };
-const byName = (name: string) => siteBrokers(SITE).find((broker) => broker.name === name)!;
+const governors = fleetGovernors(SITE);
+const governor = (fleetId: string, name: string) => governors[fleetId as keyof typeof governors]!.find((broker) => broker.name === name)!;
+
+describe('fleetGovernors', () => {
+  it('governs the printers with prioritizing and printing, and the gantry with its sequencer', () => {
+    expect(governors[FLEET.PRINTER]!.map((broker) => broker.name)).toEqual([BROKER.PRIORITIZING, BROKER.PRINTING]);
+    expect(governors[FLEET.GANTRY]!.map((broker) => broker.name)).toEqual([BROKER.GANTRY]);
+    expect(Object.keys(governors)).toEqual([FLEET.PRINTER, FLEET.GANTRY]);
+  });
+
+  it('leaves each governor on its fleet\'s account, the default a fleet gives it', () => {
+    for (const list of Object.values(governors)) for (const broker of list!) expect(broker.executeAs).toBeUndefined();
+  });
+
+  it('wakes each governor on the queues it reads', () => {
+    expect(governor(FLEET.PRINTER, BROKER.PRIORITIZING).roles).toEqual([ROLE.PRIORITIZING, ROLE.PRINTER]);
+    expect(governor(FLEET.PRINTER, BROKER.PRINTING).roles).toEqual([ROLE.PRINTING, ROLE.PRINTER]);
+    expect(governor(FLEET.PRINTER, BROKER.PRINTING).run).toBe(matchPrinting);
+    expect(governor(FLEET.GANTRY, BROKER.GANTRY).roles).toEqual([ROLE.HARVESTING, ROLE.PLATING, ROLE.GANTRY]);
+  });
+});
 
 describe('siteBrokers', () => {
-  it('runs the prioritizing, printing, gantry and intake brokers', () => {
-    expect(siteBrokers(SITE).map((broker) => broker.name)).toEqual([BROKER.PRIORITIZING, BROKER.PRINTING, BROKER.GANTRY, BROKER.INTAKE]);
-  });
-
-  it('runs the prioritizing and printing brokers as the printer fleet of the site', () => {
-    const fleet = Machines.controllerName('site-1', FLEET.PRINTER);
-    expect(byName(BROKER.PRIORITIZING).executeAs).toBe(fleet);
-    expect(byName(BROKER.PRINTING).executeAs).toBe(fleet);
-    expect(siteBrokers({ siteId: 'site-2', lines: [] })[0].executeAs).toBe(Machines.controllerName('site-2', FLEET.PRINTER));
-  });
-
-  it('wakes each broker on the queues it reads', () => {
-    expect(byName(BROKER.PRIORITIZING).roles).toEqual([ROLE.PRIORITIZING, ROLE.PRINTER]);
-    expect(byName(BROKER.PRINTING).roles).toEqual([ROLE.PRINTING, ROLE.PRINTER]);
-    expect(byName(BROKER.PRINTING).run).toBe(matchPrinting);
-    expect(byName(BROKER.GANTRY).roles).toEqual([ROLE.HARVESTING, ROLE.PLATING, ROLE.GANTRY]);
+  it('runs the intake broker on its own bot, on an interval', () => {
+    const [intake, ...rest] = siteBrokers(SITE);
+    expect(intake).toMatchObject({ name: BROKER.INTAKE, every: '15s' });
+    expect(intake.executeAs).toBeUndefined();
+    expect(rest).toEqual([]);
   });
 
   it('runs the conveyor and the crew only for a site playing the mock floor, each on its queues and a timer', () => {
-    expect(siteBrokers(SITE).map((broker) => broker.name)).not.toContain(BROKER.CONVEYOR);
     const brokers = siteBrokers({ ...SITE, conveyor: { mqttUrl: 'mqtt://localhost:1883', minAgeSeconds: 30 } });
-    const conveyor = brokers.find((broker) => broker.name === BROKER.CONVEYOR)!;
-    expect(brokers.map((broker) => broker.name)).toEqual([
-      BROKER.PRIORITIZING, BROKER.PRINTING, BROKER.GANTRY, BROKER.INTAKE, BROKER.CONVEYOR, BROKER.PACKING, BROKER.REVIEWING, BROKER.SERVICING,
-    ]);
-    expect(conveyor).toMatchObject({ roles: [ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.TRIALS], every: '5s' });
-    expect(conveyor.executeAs).toBeUndefined();
-    const crew = (name: string) => brokers.find((broker) => broker.name === name)!;
-    expect(crew(BROKER.PACKING)).toMatchObject({ roles: [ROLE.PACKAGING, ROLE.COLLATING, ROLE.TRIALS], every: '5s' });
-    expect(crew(BROKER.REVIEWING)).toMatchObject({ roles: [ROLE.REVIEWER, ROLE.TRIALS], every: '5s' });
-    expect(crew(BROKER.SERVICING)).toMatchObject({ roles: [ROLE.PRINT_SERVICING, ROLE.GANTRY_SERVICING, ROLE.STATION_SERVICING, ROLE.TRIALS], every: '5s' });
-    expect(siteBrokers(SITE).map((broker) => broker.name)).not.toContain(BROKER.PACKING);
-  });
-
-  it('leaves the gantry and intake brokers on their own bots, intake on an interval', () => {
-    expect(byName(BROKER.GANTRY).executeAs).toBeUndefined();
-    expect(byName(BROKER.INTAKE)).toMatchObject({ every: '15s' });
-    expect(byName(BROKER.INTAKE).executeAs).toBeUndefined();
+    const named = (name: string) => brokers.find((broker) => broker.name === name)!;
+    expect(brokers.map((broker) => broker.name)).toEqual([BROKER.INTAKE, BROKER.CONVEYOR, BROKER.PACKING, BROKER.REVIEWING, BROKER.SERVICING]);
+    expect(named(BROKER.CONVEYOR)).toMatchObject({ roles: [ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.TRIALS], every: '5s' });
+    expect(named(BROKER.CONVEYOR).executeAs).toBeUndefined();
+    expect(named(BROKER.PACKING)).toMatchObject({ roles: [ROLE.PACKAGING, ROLE.COLLATING, ROLE.TRIALS], every: '5s' });
+    expect(named(BROKER.REVIEWING)).toMatchObject({ roles: [ROLE.REVIEWER, ROLE.TRIALS], every: '5s' });
+    expect(named(BROKER.SERVICING)).toMatchObject({ roles: [ROLE.PRINT_SERVICING, ROLE.GANTRY_SERVICING, ROLE.STATION_SERVICING, ROLE.TRIALS], every: '5s' });
   });
 });

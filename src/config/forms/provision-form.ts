@@ -1,11 +1,13 @@
-import { PRINTER_DEFAULTS, STATION_PROCESSES } from '../../floor/machine-request';
-import { FLEET, type FleetId } from '../../modules/constants';
+import { PRINTER_DEFAULTS } from '../../floor/machine-request';
+import { FLEET, LINE_DEFAULT, type FleetId } from '../../modules/constants';
 
 const SECTION_MACHINE = 'The machine';
 const SECTION_PRINTER = 'The printer';
 const SECTION_STATION = 'The station';
 
 const showFor = (fleetId: FleetId) => `input.fleetId=${fleetId}`;
+/** Every station fleet: neither printers nor the gantry. */
+const SHOW_FOR_STATION = [`input.fleetId!=${FLEET.PRINTER}`, `input.fleetId!=${FLEET.GANTRY}`];
 
 /** The Provision Machine form. Its values are the `MachineRequest` the workflow receives. */
 export const PROVISION_MACHINE_INPUT_SCHEMA = {
@@ -18,14 +20,14 @@ export const PROVISION_MACHINE_INPUT_SCHEMA = {
     '',
     '| Fleet | Machine | What happens next |',
     '|---|---|---|',
-    '| printers | A frame printer | Its twin asks the gantry for a blank plate, then offers the printer to orders |',
+    '| printer | A frame printer | Its twin asks the gantry for a blank plate, then offers the printer to orders |',
     '| gantry | The plate gantry | Its twin waits for the next printer to serve |',
-    '| stations | An edger, mounter or inspector | Its twin runs and takes plates as they arrive |',
+    '| mounter, edger, inspector | A station | Its twin runs and takes plates as they arrive |',
     '',
     'The machine id is the name the machine uses on MQTT. The serial number is what its label and its scans read.',
   ].join('\n'),
-  'x-lt-order': ['fleetId', 'machineId', 'serialNumber', 'description', 'position', 'model', 'filament', 'process', 'recipe'],
-  required: ['fleetId', 'machineId', 'position', 'process', 'recipe'],
+  'x-lt-order': ['fleetId', 'machineId', 'serialNumber', 'description', 'lineId', 'position', 'model', 'filament', 'recipe'],
+  required: ['fleetId', 'machineId', 'position', 'recipe'],
   properties: {
     fleetId: {
       type: 'string',
@@ -34,7 +36,9 @@ export const PROVISION_MACHINE_INPUT_SCHEMA = {
       'x-lt-options': [
         { value: FLEET.PRINTER, label: 'Printer' },
         { value: FLEET.GANTRY, label: 'Gantry' },
-        { value: FLEET.STATION, label: 'Station' },
+        { value: FLEET.MOUNTER, label: 'Mounter' },
+        { value: FLEET.EDGER, label: 'Edger' },
+        { value: FLEET.INSPECTOR, label: 'Inspector' },
       ],
       default: FLEET.PRINTER,
       'x-lt-section': SECTION_MACHINE,
@@ -59,6 +63,15 @@ export const PROVISION_MACHINE_INPUT_SCHEMA = {
       type: 'string',
       title: 'Description',
       description: 'A line for the Machines page',
+      'x-lt-section': SECTION_MACHINE,
+    },
+    lineId: {
+      type: 'string',
+      title: 'Line',
+      description: 'The production line it serves',
+      default: LINE_DEFAULT,
+      pattern: '^[a-z0-9]+(-[a-z0-9]+)*$',
+      'x-lt-pattern-error': 'Lowercase letters, digits and dashes',
       'x-lt-section': SECTION_MACHINE,
     },
     position: {
@@ -86,20 +99,12 @@ export const PROVISION_MACHINE_INPUT_SCHEMA = {
       'x-lt-section': SECTION_PRINTER,
       'x-lt-showIf': showFor(FLEET.PRINTER),
     },
-    process: {
-      type: 'string',
-      title: 'Process',
-      description: 'The step this station works',
-      enum: STATION_PROCESSES,
-      'x-lt-section': SECTION_STATION,
-      'x-lt-showIf': showFor(FLEET.STATION),
-    },
     recipe: {
       type: 'string',
       title: 'Recipe',
       description: 'The recipe the station runs, such as REC-EDGE-STD',
       'x-lt-section': SECTION_STATION,
-      'x-lt-showIf': showFor(FLEET.STATION),
+      'x-lt-showIf': SHOW_FOR_STATION,
     },
   },
 } as const;

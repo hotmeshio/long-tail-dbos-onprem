@@ -14,7 +14,8 @@ describe('defineMachine', () => {
     expect(machine).toMatchObject({
       role: ROLE.PRINTER, machineId: 'p1s-04', address: 'PRN-004', process: PROCESS.PRINT,
       description: 'Frame printer 4', requireArtifact: true,
-      attributes: { model: 'P1S', filament: 'PLA', nozzle: '0.4', lineId: 'line-01', position: 4 },
+      attributes: { model: 'P1S', filament: 'PLA', nozzle: '0.4', position: 4 },
+      line: 'line-01',
     });
   });
 
@@ -27,7 +28,8 @@ describe('defineMachine', () => {
 
   it('keeps what the request says about a printer', () => {
     const { machine } = defineMachine(printer({ model: 'X1C', filament: 'PETG', lineId: 'line-02', description: 'Spare printer' }));
-    expect(machine.attributes).toMatchObject({ model: 'X1C', filament: 'PETG', lineId: 'line-02' });
+    expect(machine.attributes).toMatchObject({ model: 'X1C', filament: 'PETG' });
+    expect(machine.line).toBe('line-02');
     expect(machine.description).toBe('Spare printer');
   });
 
@@ -49,18 +51,23 @@ describe('defineMachine', () => {
     expect(defineMachine({ fleetId: FLEET.GANTRY, machineId: 'gantry-03', plateType: 'smooth-pei' }).machine.attributes).toEqual({ plateType: 'smooth-pei' });
   });
 
-  it('defines a station from its process and recipe', () => {
-    const { machine } = defineMachine({ fleetId: FLEET.STATION, machineId: 'edge-02', process: PROCESS.EDGING, recipe: 'RCP-EDGE-B' });
+  it('defines a station in its process\'s fleet, from its recipe', () => {
+    const { machine } = defineMachine({ fleetId: FLEET.EDGER, machineId: 'edge-02', recipe: 'RCP-EDGE-B' });
     expect(machine).toMatchObject({
       role: ROLE.STATION, machineId: 'edge-02', process: PROCESS.EDGING, description: 'edging station', recipes: { 'RCP-EDGE-B': ['1'] },
     });
+    expect(defineMachine({ fleetId: FLEET.MOUNTER, machineId: 'mount-02', recipe: 'R' }).machine.process).toBe(PROCESS.MOUNTING);
   });
 
-  it('throws for a station with no process or recipe', () => {
-    const station: MachineRequest = { fleetId: FLEET.STATION, machineId: 'edge-02' };
-    expect(() => defineMachine({ ...station, recipe: 'RCP' })).toThrow('needs a process');
-    expect(() => defineMachine({ ...station, process: 'print' as never, recipe: 'RCP' })).toThrow('needs a process');
-    expect(() => defineMachine({ ...station, process: PROCESS.EDGING, recipe: '' })).toThrow('needs a recipe');
+  it('throws for a station whose process is not its fleet\'s, or with no recipe', () => {
+    const station: MachineRequest = { fleetId: FLEET.EDGER, machineId: 'edge-02' };
+    expect(() => defineMachine({ ...station, process: PROCESS.MOUNTING, recipe: 'RCP' })).toThrow('works mounting, but fleet edger works edging');
+    expect(() => defineMachine({ ...station, recipe: '' })).toThrow('needs a recipe');
+  });
+
+  it('puts every machine on the line it names, line-01 when it names none', () => {
+    expect(defineMachine({ fleetId: FLEET.GANTRY, machineId: 'gantry-02', lineId: 'line-2' }).machine.line).toBe('line-2');
+    expect(defineMachine({ fleetId: FLEET.INSPECTOR, machineId: 'inspect-02', recipe: 'R' }).machine.line).toBe('line-01');
   });
 
   it('throws for a missing id or an unknown fleet', () => {

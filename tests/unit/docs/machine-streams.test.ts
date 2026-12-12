@@ -44,7 +44,8 @@ function receiptEvents(rig: StationHarness): void {
     const event = JSON.parse(msg.payload);
     const at = parseSpecTopic(STATION_TOPIC_ROOT, msg.topic);
     if (!at || !RECEIPTED.includes(event.message_name)) return;
-    const ident = Machines.identOf(rig.fleet, rig.fleet.machines.find((m) => m.address === at.address)!.machineId);
+    const station = rig.fleets.flatMap((fleet) => fleet.machines).find((m) => m.address === at.address)!.machineId;
+    const ident = Machines.identOf(rig.fleetOf(station), station);
     for (const wire of encodeReceipts(STATION_TOPIC_ROOT, TIMEZONE, ident, [event.message_id])) rig.broker.publish(wire.topic, wire.payload);
   });
 }
@@ -123,7 +124,8 @@ describe('the machine streams in docs/machine-streams', () => {
   it('station: scans a carrier in, reads its files, works it, passes it on, and each event is receipted', async () => {
     const outline = shareFile('outline.json', '{"frame":"round-48"}');
     const rig = makeStationHarness({}, {}, { [outline.artifact.file_path]: outline.content });
-    const stream = recordStream(rig.broker, STATION_TOPIC_ROOT, rig.fleet.siteId, rig.fleet.fleetId);
+    const edger = rig.fleetOf('edge-01');
+    const stream = recordStream(rig.broker, STATION_TOPIC_ROOT, edger.siteId, edger.fleetId);
     receiptEvents(rig);
     await rig.start();
     rig.arrive(PROCESS.EDGING, 'PL-004821');

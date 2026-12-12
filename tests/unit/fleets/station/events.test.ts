@@ -7,7 +7,7 @@ import { WORKFLOW } from '../../../../src/modules/constants';
 import { floorFleet } from '../../../helpers/station-harness';
 import { EVENTS_TOPIC, fromEdge } from '../../../helpers/spec-messages';
 
-const codec = specCodec({ root: 'line/v1', fleet: floorFleet('line-01'), timezone: 'America/Chicago', commands: STATION_COMMANDS, events: stationEvents });
+const codec = specCodec({ root: 'line/v1', fleet: floorFleet('edger'), timezone: 'America/Chicago', commands: STATION_COMMANDS, events: stationEvents });
 const decodeOne = (message: Record<string, unknown>) => {
   const out = codec.decode(EVENTS_TOPIC, JSON.stringify(message));
   expect(out).toHaveLength(1);
@@ -18,7 +18,7 @@ describe('stationEvents', () => {
   it('reads an entry scan as a request for a job, under the scan\'s own id, to be receipted', () => {
     const scan = fromEdge(MESSAGE.PRODUCT_ENTRY_SCAN, { scan_data: 'PL-7', scan_status: 'READ' });
     const seen = decodeOne(scan);
-    expect(seen.parsed).toMatchObject({ kind: 'report', key: MESSAGE.PRODUCT_ENTRY_SCAN, ident: { machineId: 'edge-01', lineId: 'line-01' } });
+    expect(seen.parsed).toMatchObject({ kind: 'report', key: MESSAGE.PRODUCT_ENTRY_SCAN, ident: { machineId: 'edge-01', lineId: 'edger' } });
     expect(seen.answer).toEqual({ op: MESSAGE.PROCESS_JOB_CREATE, ref: scan.message_id, workflow: { type: WORKFLOW.PLATE_IN } });
     expect(seen.receiptId).toBe(scan.message_id);
     expect(seen.body?.id).toBe(scan.message_id);

@@ -8,7 +8,7 @@ import { STATION_COMMANDS } from '../../../../src/fleets/station/commands';
 import { floorFleet } from '../../../helpers/station-harness';
 import { EVENTS_TOPIC, TELEMETRY_TOPIC, fromEdge } from '../../../helpers/spec-messages';
 
-const codec = specCodec({ root: 'line/v1', fleet: floorFleet('line-01'), timezone: 'America/Chicago', commands: STATION_COMMANDS, events: stationEvents });
+const codec = specCodec({ root: 'line/v1', fleet: floorFleet('edger'), timezone: 'America/Chicago', commands: STATION_COMMANDS, events: stationEvents });
 const decodeOne = (message: Record<string, unknown>, topic = EVENTS_TOPIC) => {
   const out = codec.decode(topic, JSON.stringify(message));
   expect(out).toHaveLength(1);
@@ -40,12 +40,12 @@ describe('spec decode', () => {
     const scan = JSON.stringify(fromEdge(MESSAGE.PRODUCT_ENTRY_SCAN));
     expect(codec.decode(EVENTS_TOPIC.replace('eqp-host', 'host-eqp'), scan)).toEqual([]);
     expect(codec.decode(EVENTS_TOPIC.replace(/[0-9a-f-]{36}/, 'nobody'), scan)).toEqual([]);
-    expect(codec.decode(EVENTS_TOPIC.replace('line-01', 'line-02'), scan)).toEqual([]);
+    expect(codec.decode(EVENTS_TOPIC.replace('/edger/', '/mounter/'), scan)).toEqual([]);
     expect(codec.decode(EVENTS_TOPIC, '{not json')).toEqual([]);
   });
 
   it('remembers the attempt each receipted event arrived as, once, for its receipt', () => {
-    const reader = specReader('line/v1', floorFleet('line-01'), stationEvents);
+    const reader = specReader('line/v1', floorFleet('edger'), stationEvents);
     const scan = fromEdge(MESSAGE.PRODUCT_ENTRY_SCAN, { carrier_id: 'PL-1', scan_data: 'PL-1', scan_status: 'READ', retry: 2 });
     reader.decode(EVENTS_TOPIC, JSON.stringify(scan));
     expect(reader.retryOf(String(scan.message_id))).toBe(2);
@@ -55,7 +55,7 @@ describe('spec decode', () => {
   it('writes each receipt with the attempt of the event it confirms', () => {
     const scan = fromEdge(MESSAGE.PRODUCT_ENTRY_SCAN, { carrier_id: 'PL-1', scan_data: 'PL-1', scan_status: 'READ', retry: 1 });
     codec.decode(EVENTS_TOPIC, JSON.stringify(scan));
-    const ident = Machines.identOf(floorFleet('line-01'), 'edge-01');
+    const ident = Machines.identOf(floorFleet('edger'), 'edge-01');
     const [receipt] = codec.receipt!(ident, [String(scan.message_id)]);
     expect(JSON.parse(receipt.payload)).toMatchObject({ message_name: MESSAGE.EVENT_RECEIPT, responding_to_uuid: scan.message_id, retry_attempt_no: 1 });
   });

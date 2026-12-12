@@ -5,13 +5,13 @@ import { FLEET } from '../../../src/modules/constants';
 
 describe('stationMessageOf', () => {
   it('returns a gateway message as it arrived', () => {
-    const message: StationMessage = { rowId: 'row-1', siteId: 'site-1', lineId: FLEET.STATION, machineId: 'edge-01', ref: 'r1', event: { carrier_id: 'PLT-1' } };
+    const message: StationMessage = { rowId: 'row-1', siteId: 'site-1', lineId: FLEET.EDGER, machineId: 'edge-01', ref: 'r1', event: { carrier_id: 'PLT-1' } };
     expect(stationMessageOf(message)).toBe(message);
   });
 
   it('builds the message for a plate a person admits', () => {
     expect(stationMessageOf({ machineId: 'edge-01', carrierId: 'PLT-1' })).toEqual({
-      lineId: FLEET.STATION, machineId: 'edge-01', event: { carrier_id: 'PLT-1' },
+      lineId: '', machineId: 'edge-01', event: { carrier_id: 'PLT-1' },
     });
   });
 

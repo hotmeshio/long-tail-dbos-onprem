@@ -1,29 +1,41 @@
+import type { LTBrokerConfig } from '@hotmeshio/long-tail';
 import { describe, expect, it } from 'vitest';
 
-import { GANTRY_COMMANDS, PRINTER_COMMANDS, STATION_COMMANDS, fleetCodecs } from '../../../src/fleets';
-import { FLEET } from '../../../src/modules/constants';
+import { FLEET_ORDER, GANTRY_COMMANDS, PRINTER_COMMANDS, STATION_COMMANDS, siteFleets } from '../../../src/fleets';
+import { FLEET, ROLE } from '../../../src/modules/constants';
 import { rowOpNames } from '../../helpers/row-ops';
 
-const SITE = 'site-1';
+const SITE = { siteId: 'site-1', root: 'line/v1', timezone: 'America/Chicago' };
 const opsOf = (commands: { own: readonly { op: string }[] }) => commands.own.map(({ op }) => op);
+const governor: LTBrokerConfig = { name: 'printing', run: async () => undefined };
+const fleets = siteFleets(SITE, { [FLEET.PRINTER]: [governor] });
+const fleet = (fleetId: string) => fleets.find((each) => each.fleetId === fleetId)!;
+const codecOf = (fleetId: string) => (fleet(fleetId).codec as (f: unknown) => any)({ siteId: SITE.siteId, fleetId, machines: [] });
 
-describe('fleetCodecs', () => {
-  const codecs = fleetCodecs(SITE, 'line/v1', 'America/Chicago');
-  const codecOf = (fleetId: string) => codecs[`${SITE}/${fleetId}`]({ siteId: SITE, fleetId, machines: [] });
-
-  it('keys one codec to each fleet of the site', () => {
-    expect(Object.keys(codecs).sort()).toEqual([`${SITE}/${FLEET.GANTRY}`, `${SITE}/${FLEET.PRINTER}`, `${SITE}/${FLEET.STATION}`].sort());
+describe('siteFleets', () => {
+  it('declares one cell per kind of machine, staged in the order a unit meets them', () => {
+    expect(FLEET_ORDER).toEqual([FLEET.PRINTER, FLEET.GANTRY, FLEET.MOUNTER, FLEET.EDGER, FLEET.INSPECTOR]);
+    expect(fleets.map((each) => [each.fleetId, each.stage])).toEqual(FLEET_ORDER.map((fleetId, i) => [fleetId, i + 1]));
   });
 
-  it('gives each fleet the commands its family declares', () => {
+  it('seeds each fleet empty for the registry to own, so its machines join as the site provisions them', () => {
+    for (const each of fleets) expect(each).toMatchObject({ siteId: 'site-1', machines: [], reset: false });
+  });
+
+  it('names the queues each cell takes work from, and binds governors to their fleet', () => {
+    expect(fleet(FLEET.EDGER).roles).toEqual({ receivers: [ROLE.EDGING] });
+    expect(fleet(FLEET.GANTRY).roles).toEqual({ receivers: [ROLE.HARVESTING, ROLE.PLATING] });
+    expect(fleet(FLEET.PRINTER).governors).toEqual([governor]);
+    expect(fleet(FLEET.GANTRY)).not.toHaveProperty('governors');
+  });
+
+  it('gives each fleet the commands its family declares, and only the printers control ops', () => {
     expect(rowOpNames(codecOf(FLEET.PRINTER))).toEqual(opsOf(PRINTER_COMMANDS));
     expect(rowOpNames(codecOf(FLEET.GANTRY))).toEqual(opsOf(GANTRY_COMMANDS));
-    expect(rowOpNames(codecOf(FLEET.STATION))).toEqual(opsOf(STATION_COMMANDS));
-  });
-
-  it('gives only the printers control ops', () => {
+    for (const station of [FLEET.MOUNTER, FLEET.EDGER, FLEET.INSPECTOR]) {
+      expect(rowOpNames(codecOf(station))).toEqual(opsOf(STATION_COMMANDS));
+      expect(codecOf(station).controlOps).toEqual([]);
+    }
     expect(codecOf(FLEET.PRINTER).controlOps).toEqual(PRINTER_COMMANDS.controls.map(({ op }) => op));
-    expect(codecOf(FLEET.GANTRY).controlOps).toEqual([]);
-    expect(codecOf(FLEET.STATION).controlOps).toEqual([]);
   });
 });
