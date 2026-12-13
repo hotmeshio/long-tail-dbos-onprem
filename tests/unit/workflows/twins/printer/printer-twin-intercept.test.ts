@@ -101,7 +101,7 @@ describe('a person steps in on a printer', () => {
     expect(service.envelope).toEqual({ formDefaults: { line: 'line-01', position: 1, cell: 'print', filament: 'PLA', nozzle: '0.4', note: 'bed is cracked' } });
   });
 
-  it('still binds an order from the broker, which carries no action', async () => {
+  it('still binds an order from the broker, which carries no action, and keeps progress on the print watch alone', async () => {
     scriptWaits(waits, { [`${ID}-1-idling`]: { needId: 'need-2', unitId: 'T-9002', gcodeUrl: 'u', sha256: 's' }, [`${ID}-2-printing`]: null });
     vi.mocked(files.stageOnPrinter).mockResolvedValue({ ok: true, name: 'T-9002-1.gcode.3mf', url: 'ftps://x' } as never);
     await printerTwin(input({ state: PRINTER_STATE.IDLING, carrierId: 'PL-1' }));
@@ -114,6 +114,6 @@ describe('a person steps in on a printer', () => {
     expect(waitConfig(waits, `${ID}-1-idling`).metadata).not.toHaveProperty('filament');
     expect(waitConfig(waits, `${ID}-1-idling`).metadata).toMatchObject({ fleetId: 'printer', lineId: 'printer' });
     expect(parked.metadata).not.toHaveProperty('watch');
-    expect(JSON.parse(parked.envelope as string).watch.take.progress).toMatchObject({ step: 25 });
+    expect(parked).not.toHaveProperty('envelope');
   });
 });

@@ -101,6 +101,26 @@ describe('needs', () => {
     escalations.accumulate.mockResolvedValue({ status: 409, error: 'Escalation not available for accumulation' });
     expect(await noteNeedAs('bot-prn-001', 'need-1', 'edge-01:product_exit', {})).toBe(false);
   });
+  it('looks a fleet\'s account up once', async () => {
+    bots.listBots.mockResolvedValue({ status: 200, data: { bots: [{ id: 'edger-bot-id', external_id: 'bot-edger' }] } });
+    escalations.release.mockResolvedValue({ status: 200 });
+    await releaseNeedAs('bot-edger', 'need-1');
+    await releaseNeedAs('bot-edger', 'need-2');
+    expect(bots.listBots).toHaveBeenCalledTimes(1);
+    expect(createClient).toHaveBeenCalledWith({ auth: { userId: 'edger-bot-id' } });
+  });
+
+  it('looks again for a fleet account it has not found, acting as the workflow bot meanwhile', async () => {
+    bots.listBots.mockResolvedValue({ status: 200, data: { bots: [] } });
+    escalations.release.mockResolvedValue({ status: 200 });
+    await releaseNeedAs('bot-mounter', 'need-1');
+    bots.listBots.mockResolvedValue({ status: 200, data: { bots: [{ id: 'mounter-bot-id', external_id: 'bot-mounter' }] } });
+    await releaseNeedAs('bot-mounter', 'need-1');
+    expect(bots.listBots).toHaveBeenCalledTimes(2);
+    expect(bot.workflowBotId).toHaveBeenCalledTimes(1);
+    expect(createClient).toHaveBeenCalledWith({ auth: { userId: 'mounter-bot-id' } });
+  });
+
   it('tells whether a need keeps a message under a key', async () => {
     escalations.getItems.mockResolvedValue({ status: 200, data: { items: [{ itemKey: 'edge-01:process_end' }] } });
     expect(await needHasNote('need-1', 'edge-01:process_end')).toBe(true);

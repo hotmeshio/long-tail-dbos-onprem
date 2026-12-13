@@ -119,6 +119,8 @@ export class SiteStack extends cdk.Stack {
         MACHINE_MQTT_URL: config.mqttUrl,
         // The line spec confirms each event with its own receipt as soon as the site has saved it.
         MACHINE_RECEIPT_DELAY_MS: '0',
+        // Broker status is display only; a pass, recovery or backoff still writes at once.
+        LT_BROKER_STATUS_GAP_MS: '60000',
         ...(config.oauthIssuer ? { LT_OAUTH_ISSUER: config.oauthIssuer } : {}),
         ...(config.mockFloor
           ? { SITE_FLOOR: MOCK_FLOOR.FLOOR, BAMBU_HOSTS: MOCK_FLOOR.PRINTER_HOSTS, BAMBU_FTPS_PORTS: MOCK_FLOOR.PRINTER_FTPS_PORTS, BAMBU_ACCESS_CODES: MOCK_FLOOR.PRINTER_CODES }

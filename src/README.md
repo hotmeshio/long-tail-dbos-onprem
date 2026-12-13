@@ -10,7 +10,7 @@ The site is Long Tail on DBOS. Every wait is an escalation, every queue is a rol
 | 4 | [`workflows/twins/printer/`](workflows/twins/printer/) | A machine's twin: one escalation open per state, woken by the fleet's gateway or a broker's bind |
 | 5 | [`brokers/prioritizing/`](brokers/prioritizing/) | A broker reads the queue, asks its pure policy, and reserves printers all or none in one call |
 | 6 | [`fleets/station/`](fleets/station/) | A codec: the commands a station takes, and how its reports become requests and notices |
-| 7 | [`workflows/plates/`](workflows/plates/) | The station's side: a scan asks the site a question, and `plateIn` answers it |
+| 7 | [`handlers/plates.ts`](handlers/plates.ts), [`workflows/plates/`](workflows/plates/) | The station's side: a scan asks the site a question, and `plateIn` answers it in place, or as a workflow once its need is there |
 | 8 | [`brokers/cloud-intake/`](brokers/cloud-intake/) | How sales orders arrive: claimed from the cloud on a loop, and reported back by signal key |
 | 9 | [`../mock/`](../mock/) | The other side of the wire: the mock machines that answer every command above |
 

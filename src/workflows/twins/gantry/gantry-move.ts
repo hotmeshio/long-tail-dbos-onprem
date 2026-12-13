@@ -80,11 +80,11 @@ export function moveHandoff(key: string, gantry: GantryIdent, stop: GantryStopJo
   };
 }
 
-/** The watch on one action: the plate read at pick, each stage, and how it ended. */
+/** The watch on one action: the plate read at pick, the tray it picked, and how it ended. */
 export const MOVE_WATCH = {
   take: {
     started: { key: 'started', keep: ['carrierId'] },
-    stage: { key: 'stage:{stage}', keep: ['stage', 'detail'] },
+    stage: { key: 'stage:{stage}', keep: ['stage', 'detail'], when: { stage: GANTRY_EVENT.TRAY_PICKED } },
     arrived: { key: 'arrived', keep: ['carrierId', 'detail'] },
     withdrawn: { key: 'withdrawn', keep: ['reason'] },
   },

@@ -26,11 +26,17 @@ function clientFor(userId: string): LTClient {
   return client;
 }
 
+/** Fleet accounts already found, by external id. An account not found yet is looked up again. */
+const fleetBots = new Map<string, string>();
+
 /** The client that acts as a fleet: its account when it has one, else the workflow bot. */
 async function fleetClient(fleetAccount: string): Promise<LTClient> {
+  const known = fleetBots.get(fleetAccount);
+  if (known) return clientFor(known);
   const listed = ok<{ bots?: Bot[] } | Bot[]>('list bots', await api.botAccounts.listBots({ search: fleetAccount, limit: PAGE }));
   const bots = Array.isArray(listed) ? listed : listed.bots ?? [];
   const bot = bots.find((candidate) => candidate.external_id === fleetAccount);
+  if (bot) fleetBots.set(fleetAccount, bot.id);
   return clientFor(bot?.id ?? await workflowBotId());
 }
 

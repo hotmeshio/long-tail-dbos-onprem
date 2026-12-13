@@ -51,6 +51,7 @@ services:
       MACHINE_TRANSPORT: mqtt
       MACHINE_MQTT_URL: mqtt://mosquitto:1883
       MACHINE_RECEIPT_DELAY_MS: ${MACHINE_RECEIPT_DELAY_MS:-0}
+      LT_BROKER_STATUS_GAP_MS: ${LT_BROKER_STATUS_GAP_MS:-60000}
       LT_BASE_URL: http://localhost:3000
     env_file:
       - path: .env

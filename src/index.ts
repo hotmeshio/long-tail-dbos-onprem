@@ -13,6 +13,7 @@ import {
 } from './config';
 import { SITE_DOMAIN } from './config/domain';
 import { siteFleets } from './fleets';
+import { plateHandlers } from './handlers/plates';
 import { HttpCloudClient, configureCloud } from './lib/cloud-client';
 import { log } from './lib/logger';
 import { SITE_ROUTE } from './floor/line-route';
@@ -58,7 +59,7 @@ async function main(): Promise<void> {
     search,
     workers,
     brokers,
-    machines: { fleets },
+    machines: { fleets, handlers: plateHandlers },
     mcp: { domainDictionary: SITE_DOMAIN },
     branding: { themes: [midnightTheme] },
   });

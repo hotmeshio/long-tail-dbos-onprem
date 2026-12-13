@@ -139,6 +139,7 @@ describe('SiteStack', () => {
     const [app, mock] = definition.Properties.ContainerDefinitions;
     expect(app.Environment).toContainEqual({ Name: 'SITE_FLOOR', Value: 'tutorial' });
     expect(app.Environment).toContainEqual({ Name: 'MACHINE_RECEIPT_DELAY_MS', Value: '0' });
+    expect(app.Environment).toContainEqual({ Name: 'LT_BROKER_STATUS_GAP_MS', Value: '60000' });
     expect(mock).toMatchObject({
       Name: 'mock-floor',
       Essential: false,

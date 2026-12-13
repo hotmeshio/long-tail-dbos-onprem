@@ -185,7 +185,7 @@ The unit parks its need for the station before the carrier gets there: an unclai
 
 | # | Message | Direction | Fields that matter | What the site does |
 |---|---|---|---|---|
-| 1 | `product_entry_scan` | events | `carrier_id`, `scan_data`, `scan_status: READ` | `plateIn` claims the parked need at that station by `carrierId` and keeps the scan on it |
+| 1 | `product_entry_scan` | events | `carrier_id`, `scan_data`, `scan_status: READ` | `plateIn` claims the parked need at that station by `carrierId`, keeps the scan on it, and answers in place; with no need yet, the scan parks and its workflow waits for one |
 | 2 | `event_receipt` | commands | `responding_to_uuid`: the scan's `message_id`, `retry_attempt_no`, `committed_at` | The scan is saved |
 | 3 | `process_job_create` | commands | `retry`, `command_id`, `process_job_id` (`pj-<need key>`), `process_type`, `processing_mode: PROCESS`, `recipe` with `artifacts` (each file's UNC path on the share, `sha256`, `size_bytes`) and `process_parameters`, `units` with `product_id` (the order), `work_order_id`, `carrier_id`, `nest_id` | The job is kept on the need |
 | 4 | `process_job_create_ack` | events | `result: ACCEPTED`, `responding_to_uuid`: the job's `message_id`, `process_job_id`, `detail` | Kept on the line; a refused job settles the need through `plateOut`. A station reads and checks every file before it acknowledges |
