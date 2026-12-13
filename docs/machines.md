@@ -255,7 +255,7 @@ A `commands.ts` file is the whole list for its family. Each entry names the `op`
 
 A fourth printer with the serial number `PRN-004`:
 
-1. **Provision it.** On the dashboard, open Invoke and choose Provision Machine: fleet `printer`, machine id `p1s-04`, serial number `PRN-004`, position `4`. The printers' gateway takes the machine on, listening under `line/v1/site-1/printer/PRN-004/`, and the printer's twin starts.
+1. **Provision it.** On the dashboard, open the printer fleet's page and choose **Provision a machine**, which opens Invoke on Provision Machine with the fleet filled in: fleet `printer`, machine id `p1s-04`, serial number `PRN-004`, position `4`. The printers' gateway takes the machine on, listening under `line/v1/site-1/printer/PRN-004/`, and the printer's twin starts.
 2. **Reach it.** For a real printer, bridge its broker to the site's (`device/<serial>/` to `line/v1/site-1/printer/PRN-004/`, see [long-tail-mqtt-printer's bridge](https://github.com/hotmeshio/long-tail-mqtt-printer/blob/main/src/site/bridge.ts)) and give the site its FTPS host and access code in `BAMBU_HOSTS` and `BAMBU_ACCESS_CODES`. For a mock one, add its FTPS port to `BAMBU_FTPS_PORTS` and start it:
 
    ```bash

@@ -2,7 +2,7 @@ import type { LTBrokerConfig } from '@hotmeshio/long-tail';
 import { describe, expect, it } from 'vitest';
 
 import { FLEET_ORDER, GANTRY_COMMANDS, PRINTER_COMMANDS, STATION_COMMANDS, siteFleets } from '../../../src/fleets';
-import { FLEET, ROLE } from '../../../src/modules/constants';
+import { FLEET, ROLE, WORKFLOW } from '../../../src/modules/constants';
 import { rowOpNames } from '../../helpers/row-ops';
 
 const SITE = { siteId: 'site-1', root: 'line/v1', timezone: 'America/Chicago' };
@@ -18,8 +18,8 @@ describe('siteFleets', () => {
     expect(fleets.map((each) => [each.fleetId, each.stage])).toEqual(FLEET_ORDER.map((fleetId, i) => [fleetId, i + 1]));
   });
 
-  it('seeds each fleet empty for the registry to own, so its machines join as the site provisions them', () => {
-    for (const each of fleets) expect(each).toMatchObject({ siteId: 'site-1', machines: [], reset: false });
+  it('seeds each fleet empty for the registry to own, its machines joining through provisionMachine', () => {
+    for (const each of fleets) expect(each).toMatchObject({ siteId: 'site-1', machines: [], reset: false, provision: WORKFLOW.PROVISION_MACHINE });
   });
 
   it('names the queues each cell takes work from, and binds governors to their fleet', () => {

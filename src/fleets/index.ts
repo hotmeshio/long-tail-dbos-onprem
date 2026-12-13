@@ -2,7 +2,7 @@ import type { FleetDef, LTBrokerConfig } from '@hotmeshio/long-tail';
 
 import { FLEET_RECEIVERS } from '../floor/tutorial-floor';
 import { LINE_STATIONS } from '../floor/line-route';
-import { FLEET, STATION_FLEET, type FleetId } from '../modules/constants';
+import { FLEET, STATION_FLEET, WORKFLOW, type FleetId } from '../modules/constants';
 import type { LineCodec } from './command-codec';
 import { gantryCodec } from './gantry/codec';
 import { printerCodec } from './printer/codec';
@@ -25,7 +25,8 @@ function codecOf(fleetId: FleetId, root: string, timezone: string): (fleet: Flee
 /**
  * The site's fleets, one cell per kind of machine, each with its codec, the
  * queues its machines take work from and its governors. Code seeds each
- * fleet once; its machines join as the site provisions them.
+ * fleet once; its machines join through `provisionMachine`, which each fleet
+ * names so its page on the dashboard links to the Provision Machine form.
  */
 export function siteFleets(
   site: { siteId: string; root: string; timezone: string },
@@ -39,6 +40,7 @@ export function siteFleets(
     stage: index + 1,
     codec: codecOf(fleetId, site.root, site.timezone),
     roles: { receivers: FLEET_RECEIVERS[fleetId] },
+    provision: WORKFLOW.PROVISION_MACHINE,
     ...(governors[fleetId]?.length ? { governors: governors[fleetId] } : {}),
   }));
 }

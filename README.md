@@ -299,7 +299,7 @@ A person can speak for a station. On the dashboard, open Invoke and choose Plate
 
 ## Add a machine
 
-Machines join a running site. On the dashboard, open Invoke and choose Provision Machine. The form asks for the fleet and the machine id, the line it serves, then the fields that fleet uses: a printer's position, model and filament, or a station's recipe; a station works its fleet's process. A machine serves `line-01`, and a printer carries a 0.4 mm nozzle, unless its definition says otherwise. [`src/floor/machine-request.ts`](src/floor/machine-request.ts) fills in the rest of the definition for each kind. The fleet's gateway takes the machine on at once and its twin starts. A new printer posts a need in `plating`, the gantry sets its plate, and it joins the printers on offer.
+Machines join a running site through one workflow, `provisionMachine`. Each fleet names it as its `provision` ([`src/fleets/index.ts`](src/fleets/index.ts)), so the fleet's page on the dashboard shows **Provision a machine**, which opens Invoke on Provision Machine with the fleet filled in. The form asks for the fleet and the machine id, the line it serves, then the fields that fleet uses: a printer's position, model and filament, or a station's recipe; a station works its fleet's process. A machine serves `line-01`, and a printer carries a 0.4 mm nozzle, unless its definition says otherwise. [`src/floor/machine-request.ts`](src/floor/machine-request.ts) fills in the rest of the definition for each kind. The fleet's gateway takes the machine on at once and its twin starts. A new printer posts a need in `plating`, the gantry sets its plate, and it joins the printers on offer.
 
 Play a new printer on the mock floor, under the serial number given at provisioning:
 
