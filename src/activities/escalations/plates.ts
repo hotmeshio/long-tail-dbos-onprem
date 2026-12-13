@@ -79,14 +79,16 @@ const AFTER: Record<string, string> = {
  * Reports reach the site moments apart and are kept in parallel. Each waits a
  * moment for the report before it to be kept, so the need reads in the order
  * the station spoke, and the end is kept before the exit closes the need.
+ * True when the report before it is kept, or it follows none.
  */
-async function awaitPrevious(station: Station, needId: string, name: string): Promise<void> {
+async function awaitPrevious(station: Station, needId: string, name: string, checks = PREVIOUS_CHECKS): Promise<boolean> {
   const previous = AFTER[name];
-  if (!previous) return;
-  for (let check = 0; check < PREVIOUS_CHECKS; check++) {
-    if (await needHasNote(needId, noteKey(station, previous))) return;
-    await new Promise((resolve) => setTimeout(resolve, PREVIOUS_CHECK_MS));
+  if (!previous) return true;
+  for (let check = 0; check < checks; check++) {
+    if (await needHasNote(needId, noteKey(station, previous))) return true;
+    if (check < checks - 1) await new Promise((resolve) => setTimeout(resolve, PREVIOUS_CHECK_MS));
   }
+  return false;
 }
 
 /** Keep a report on the need after the report before it. */
@@ -143,20 +145,26 @@ async function inService(lt: LTClient, station: Station): Promise<boolean> {
   return Boolean(rows?.length);
 }
 
+/** What a carrier's arrival comes to: the job to send, when there is one, or why the plate is held. */
+interface Admission {
+  accepted: boolean;
+  needId?: string;
+  held?: boolean;
+  reason?: string;
+  job?: Record<string, unknown>;
+}
+
 /**
  * A carrier arrived at a station. The station claims the carrier's need on its
- * own queue and is sent the job. A carrier with no need there is sent a
- * BYPASS job, or left unanswered when the caller will ask again. A carrier no
- * order knows, and any carrier at a station in station servicing, is sent
- * nothing: the station holds the plate until a person sees to it.
+ * own queue and is sent the job; a claim the station already holds is claimed
+ * again, so the same scan comes to the same job. A carrier with no need there
+ * is sent a BYPASS job, or left unanswered when the caller will ask again. A
+ * carrier no order knows, and any carrier at a station in station servicing,
+ * is sent nothing: the station holds the plate until a person sees to it.
  */
-export async function admitPlate(message: StationMessage, bypass = true): Promise<{ accepted: boolean; needId?: string; held?: boolean }> {
-  const lt = await siteClient();
+async function admission(lt: LTClient, message: StationMessage, bypass: boolean): Promise<Admission> {
   const station = await stationOf(message);
-  if (await inService(lt, station)) {
-    if (message.rowId) await lt.escalations.resolve({ id: message.rowId, resolverPayload: { held: true, reason: `${station.machineId} is in station servicing` } });
-    return { accepted: false, held: true };
-  }
+  if (await inService(lt, station)) return { accepted: false, held: true, reason: `${station.machineId} is in station servicing` };
   const carrierId = carrierOf(message.event);
   const claimed: Result = await lt.escalations.claimByMetadata({
     key: 'carrierId',
@@ -170,22 +178,36 @@ export async function admitPlate(message: StationMessage, bypass = true): Promis
   const need = claimed.status < 400 ? data?.escalation ?? data : undefined;
   if (!need?.id && !bypass) return { accepted: false };
   const order = need?.id ? undefined : await orderOn(lt, carrierId);
-  if (!need?.id && !order) {
-    if (message.rowId) await lt.escalations.resolve({ id: message.rowId, resolverPayload: { held: true, reason: `${carrierId} rides with no order` } });
-    return { accepted: false, held: true };
-  }
+  if (!need?.id && !order) return { accepted: false, held: true, reason: `${carrierId} rides with no order` };
   const scanId = String(message.event.message_id ?? message.ref ?? carrierId);
-  const job = need?.id ? processJob(station, carrierId, need) : bypassJob(station, carrierId, scanId, order);
-  const args = job as unknown as Record<string, unknown>;
-  if (need?.id) {
-    await note(station, need.id, MESSAGE.PRODUCT_ENTRY_SCAN, message.event);
-    await note(station, need.id, MESSAGE.PROCESS_JOB_CREATE, args);
+  const job = (need?.id ? processJob(station, carrierId, need) : bypassJob(station, carrierId, scanId, order)) as unknown as Record<string, unknown>;
+  if (!need?.id) return { accepted: false, job };
+  await note(station, need.id, MESSAGE.PRODUCT_ENTRY_SCAN, message.event);
+  await note(station, need.id, MESSAGE.PROCESS_JOB_CREATE, job);
+  return { accepted: true, needId: need.id, job };
+}
+
+/** A carrier's arrival on a parked scan: the job is added to the scan's row as its answer, and a held plate closes the row. */
+export async function admitPlate(message: StationMessage, bypass = true): Promise<{ accepted: boolean; needId?: string; held?: boolean }> {
+  const lt = await siteClient();
+  const { job, reason, ...admitted } = await admission(lt, message, bypass);
+  if (message.rowId && admitted.held) await lt.escalations.resolve({ id: message.rowId, resolverPayload: { held: true, reason } });
+  if (message.rowId && job) {
+    const answered: Result = await lt.escalations.accumulate({ id: message.rowId, ...Machines.answerItem(job, MESSAGE.PROCESS_JOB_CREATE) });
+    if (answered.status >= 400) throw new Error(`answer station ${message.machineId}: ${answered.error ?? answered.status}`);
   }
-  if (message.rowId) {
-    const answered: Result = await lt.escalations.accumulate({ id: message.rowId, ...Machines.answerItem(args, MESSAGE.PROCESS_JOB_CREATE) });
-    if (answered.status >= 400) throw new Error(`answer station ${station.serialNumber}: ${answered.error ?? answered.status}`);
-  }
-  return need?.id ? { accepted: true, needId: need.id } : { accepted: false };
+  return admitted;
+}
+
+/**
+ * A carrier's arrival answered in place: the job for the need the station
+ * claims. Null when the plate is held or its need is not there yet; the scan
+ * then parks, and its workflow waits for the need as it always has.
+ */
+export async function answerPlate(message: StationMessage): Promise<{ job: Record<string, unknown> } | { park: string }> {
+  const { job, held, reason } = await admission(await siteClient(), message, false);
+  if (job) return { job };
+  return { park: held ? reason ?? 'the plate is held' : 'the carrier has no need at this station yet' };
 }
 
 /** The need a report belongs to: by its job id, else by its carrier. */
@@ -238,6 +260,21 @@ export async function closePlate(message: StationMessage): Promise<{ needId: str
   const outcome = needId ? await settle(station, needId, event) : 'none';
   if (message.rowId) await lt.escalations.resolve({ id: message.rowId, resolverPayload: { needId, outcome } });
   return { needId, outcome };
+}
+
+/**
+ * A station's closing report taken in place. False when the report before it
+ * is not kept yet; the report then parks, and its workflow waits for it.
+ */
+export async function closePlateInPlace(message: StationMessage): Promise<boolean> {
+  const station = await stationOf(message);
+  const { event } = message;
+  const needId = await needOf(station, event);
+  const name = nameOf(event);
+  if (needId && name && !await awaitPrevious(station, needId, name, 1)) return false;
+  if (needId && name) await note(station, needId, name, event);
+  if (needId) await settle(station, needId, event);
+  return true;
 }
 
 /** A station reported progress on a carrier it holds: the report is kept on the carrier's need. */

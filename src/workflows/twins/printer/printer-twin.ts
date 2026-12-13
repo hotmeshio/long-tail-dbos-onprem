@@ -161,7 +161,6 @@ function printJobRow(key: string, input: PrinterTwinInput, twin: PrinterTwinStat
       artifactSha256: job.sha256,
       attempt: job.attempt,
     },
-    envelope: JSON.stringify({ watch: { take: { progress: PROGRESS_ITEM }, aggregate: { percent: { from: 'progress.percent', reduce: 'latest' } } } }),
     signal_key: Machines.signalKeys.handoff(key, 0, 1),
     accumulate: {},
   };

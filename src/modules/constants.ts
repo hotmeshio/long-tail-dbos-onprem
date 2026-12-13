@@ -94,6 +94,12 @@ export const WORKFLOW = {
   FLOOR_TRIAL_SUITE: 'floorTrialSuite',
 } as const;
 
+/** Handlers the station codec names on a scan or a closing report: taken in place, parked as a workflow when they cannot be. */
+export const HANDLER = {
+  PLATE_IN: 'plateIn',
+  PLATE_OUT: 'plateOut',
+} as const;
+
 /**
  * The one action the gantry is sent at a time: lift a printed plate onto the
  * outfeed and seat a blank one in the same visit, seat a blank plate on a bare
