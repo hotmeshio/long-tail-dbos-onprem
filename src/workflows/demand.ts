@@ -11,22 +11,22 @@ export interface Demand {
   printers: number;
   profile: ManufacturingProfile;
   /** Set once a sales order has a line: its units' later prints stay on it. */
-  lineId?: string;
+  line?: string;
   reprint: boolean;
 }
 
 /** What the prioritizing broker resolves a request with. */
 export interface Reservation {
-  lineId: string;
+  line: string;
   printers: string[];
 }
 
-const subtypeOf = (demand: Demand) => (demand.lineId ? ESCALATION_SUBTYPE.UNIT : ESCALATION_SUBTYPE.SALES_ORDER);
+const subtypeOf = (demand: Demand) => (demand.line ? ESCALATION_SUBTYPE.UNIT : ESCALATION_SUBTYPE.SALES_ORDER);
 
 /** How a request reads: `S-1001 needs 3 printers (P1S, PLA)`, `T-8410-1 needs a printer on line-01`. */
 export function demandDescription(demand: Demand): string {
   const { printerModel, filament } = demand.profile;
-  if (demand.lineId) return `${demand.ownerId} needs a printer on ${demand.lineId}${demand.reprint ? ' (reprint)' : ''}`;
+  if (demand.line) return `${demand.ownerId} needs a printer on ${demand.line}${demand.reprint ? ' (reprint)' : ''}`;
   return `${demand.ownerId} needs ${demand.printers === 1 ? 'a printer' : `${demand.printers} printers`} (${printerModel}, ${filament})`;
 }
 
@@ -47,7 +47,7 @@ export function prioritize(key: string, demand: Demand) {
       salesOrderId: demand.salesOrderId,
       printers: demand.printers,
       ...demand.profile,
-      ...(demand.lineId ? { lineId: demand.lineId } : {}),
+      ...(demand.line ? { line: demand.line } : {}),
       reprint: demand.reprint,
     },
     signalKey: key,

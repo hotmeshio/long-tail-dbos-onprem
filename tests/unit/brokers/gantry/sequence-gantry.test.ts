@@ -28,7 +28,7 @@ describe('sequenceGantry', () => {
     const { ctx, escalations } = floor([gantry()]);
     await sequenceGantry(ctx);
     expect(escalations.searchByFacets).toHaveBeenCalledWith({
-      role: ROLE.GANTRY, status: ESCALATION_STATUS.PENDING, subtypes: [GANTRY_STATE.WAITING], limit: 1,
+      role: ROLE.GANTRY, status: ESCALATION_STATUS.PENDING, subtypes: [GANTRY_STATE.WAITING], limit: 20,
     });
     expect(escalations.listAvailable).toHaveBeenCalledWith({ role: ROLE.HARVESTING, type: ROW_TYPE.NEED, limit: PAGE });
     expect(escalations.listAvailable).toHaveBeenCalledWith({ role: ROLE.PLATING, type: ROW_TYPE.NEED, limit: PAGE });
@@ -109,5 +109,22 @@ describe('sequenceGantry', () => {
     const stops = fakeBrokerContext({ [ROLE.GANTRY]: page([gantry()]), [ROLE.PLATING]: { status: 500 } });
     await expect(sequenceGantry(stops.ctx)).rejects.toThrow('read escalations: 500');
     expect(stops.escalations.bind).not.toHaveBeenCalled();
+  });
+
+  it('sends each line\'s gantry to a printer on its own line, never across', async () => {
+    const one = gantry({ id: 'g-1', signal_key: 'twin-gantry-01', metadata: { serialNumber: 'GAN-001', siteId: 'site-1', line: 'line-01', position: 1 } });
+    const two = gantry({ id: 'g-2', signal_key: 'twin-gantry-02', metadata: { serialNumber: 'GAN-002', siteId: 'site-1', line: 'line-02', position: 1 } });
+    const stops = [stop(2, STOP_KIND.HARVEST, { line: 'line-02' }), stop(3, STOP_KIND.HARVEST, { line: 'line-01' })];
+    const { ctx, escalations } = floor([one, two], stops);
+    expect(await sequenceGantry(ctx)).toEqual({ counts: { free: 2, stops: 2, sent: 2 } });
+    const binds = escalations.bind.mock.calls.map(([input]: [Record<string, any>]) => [input.offer.signalKey, input.need.id]);
+    expect(binds).toEqual([['twin-gantry-01', 'stop-3'], ['twin-gantry-02', 'stop-2']]);
+  });
+
+  it('leaves a printer on a line with no free gantry', async () => {
+    const one = gantry({ metadata: { serialNumber: 'GAN-001', siteId: 'site-1', line: 'line-01', position: 1 } });
+    const { ctx, escalations } = floor([one], [stop(2, STOP_KIND.HARVEST, { line: 'line-02' })]);
+    expect(await sequenceGantry(ctx)).toEqual({ counts: { free: 1, stops: 1, sent: 0 } });
+    expect(escalations.bind).not.toHaveBeenCalled();
   });
 });

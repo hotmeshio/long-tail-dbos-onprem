@@ -43,7 +43,7 @@ export function orderPipelineInput(overrides: Partial<OrderPipelineInput> = {}):
     salesOrderId: SALES_ORDER_ID,
     item: stagedItem('A-1042', 2),
     profile: PROFILE,
-    lineId: LINE,
+    line: LINE,
     serialNumber: 'PRN-001',
     ...overrides,
   };

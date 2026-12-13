@@ -15,6 +15,11 @@ vi.mock('@hotmeshio/long-tail-dbos', () => ({ conditional: vi.fn() }));
 vi.mock('../../../../../src/lib/durable', () => ({ proxySteps: vi.fn((activities: unknown) => activities), STEP_ONCE: {} }));
 vi.mock('../../../../../src/workflows/twins/twin-restart', () => ({ registerTwin: vi.fn((fn: unknown) => fn) }));
 vi.mock('../../../../../src/activities/escalations/needs', () => ({ loseNeedsOf: vi.fn(async () => 0) }));
+vi.mock('../../../../../src/activities/machines/fleet', () => ({
+  readMachine: vi.fn(async () => ({ machineId: 'm', line: 'line-01', attributes: { cell: 'print', plateType: 'textured-pei' } })),
+  changeMachine: vi.fn(async () => ({ ok: true, machine: {} })),
+}));
+
 
 const waits = conditional as unknown as Mock;
 const UUID = 'c709ebb8-f0d3-4313-a781-b455b29d5db0';

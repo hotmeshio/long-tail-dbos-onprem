@@ -39,7 +39,7 @@ function postNeed(key: string, input: OrderPipelineInput, state: OrderState, pla
   const atStation = isAtStation(state.step, route);
   const facets = atStation
     ? { carrierId: state.carrierId, processJobId: processJobId(key), job: plan.stations[state.step as StationProcess] }
-    : { ...plan.print, serialNumber: state.serialNumber, lineId: input.lineId };
+    : { ...plan.print, serialNumber: state.serialNumber, line: input.line };
   return conditional<NeedResolution>(key, {
     role: state.step,
     type: ROW_TYPE.NEED,
@@ -61,7 +61,7 @@ function postReservation(key: string, input: OrderPipelineInput, state: OrderSta
     salesOrderId: input.salesOrderId,
     printers: 1,
     profile: input.profile,
-    lineId: input.lineId,
+    line: input.line,
     reprint: Boolean(state.reprint),
   });
 }

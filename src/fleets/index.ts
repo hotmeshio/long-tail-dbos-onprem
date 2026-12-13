@@ -1,5 +1,6 @@
 import type { FleetDef, LTBrokerConfig } from '@hotmeshio/long-tail';
 
+import { FACETS_OF_FLEET, UNIQUE_OF_FLEET } from '../config/machine-settings';
 import { FLEET_RECEIVERS } from '../floor/tutorial-floor';
 import { LINE_STATIONS } from '../floor/line-route';
 import { FLEET, STATION_FLEET, WORKFLOW, type FleetId } from '../modules/constants';
@@ -23,10 +24,11 @@ function codecOf(fleetId: FleetId, root: string, timezone: string): (fleet: Flee
 }
 
 /**
- * The site's fleets, one cell per kind of machine, each with its codec, the
- * queues its machines take work from and its governors. Code seeds each
- * fleet once; its machines join through `provisionMachine`, which each fleet
- * names so its page on the dashboard links to the Provision Machine form.
+ * The site's fleets, one per kind of machine, each with its codec, the queues
+ * its machines take work from and its governors. Code seeds each fleet once;
+ * its machines join through `provisionMachine`, which each fleet names so its
+ * page on the dashboard links to the Provision Machine form. Each names the
+ * tags its rows carry from the registry, and what no two machines may share.
  */
 export function siteFleets(
   site: { siteId: string; root: string; timezone: string },
@@ -41,6 +43,8 @@ export function siteFleets(
     codec: codecOf(fleetId, site.root, site.timezone),
     roles: { receivers: FLEET_RECEIVERS[fleetId] },
     provision: WORKFLOW.PROVISION_MACHINE,
+    facets: FACETS_OF_FLEET[fleetId],
+    ...(UNIQUE_OF_FLEET[fleetId] ? { unique: UNIQUE_OF_FLEET[fleetId] } : {}),
     ...(governors[fleetId]?.length ? { governors: governors[fleetId] } : {}),
   }));
 }

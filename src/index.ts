@@ -11,6 +11,7 @@ import { dbosRuns } from './brokers/cloud-intake';
 import {
   WORKER_QUEUES, accountRegistry, people, roleRegistry, roles, scanSchemes, search, seedPeople, workers, workflowConnection,
 } from './config';
+import { SITE_DOMAIN } from './config/domain';
 import { siteFleets } from './fleets';
 import { HttpCloudClient, configureCloud } from './lib/cloud-client';
 import { log } from './lib/logger';
@@ -58,6 +59,7 @@ async function main(): Promise<void> {
     workers,
     brokers,
     machines: { fleets },
+    mcp: { domainDictionary: SITE_DOMAIN },
     branding: { themes: [midnightTheme] },
   });
   configureLongTail(await workflowConnection());

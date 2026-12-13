@@ -56,11 +56,6 @@ describe('provisionMachine', () => {
       machineId: 'p1s-03',
       serialNumber: 'PRN-003',
       generation: 0,
-      position: 3,
-      printerModel: 'P1S',
-      filament: 'PLA',
-      nozzle: '0.6',
-      lineId: 'line-02',
       printTimeout: '4h',
     });
     expect(addMachine.mock.invocationCallOrder[0]).toBeLessThan(readTwinSeat.mock.invocationCallOrder[0]);

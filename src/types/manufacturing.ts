@@ -67,7 +67,7 @@ export interface OrderPipelineInput {
   salesOrderId: string;
   item: StagedItem;
   profile: ManufacturingProfile;
-  lineId: string;
+  line: string;
   /** The printer reserved for the unit's first print. */
   serialNumber: string;
 }

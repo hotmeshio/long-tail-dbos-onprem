@@ -100,6 +100,24 @@ A broker's bind carries no `action`, so it still binds an idle printer to an ord
 
 On the mock floor, a [floor trial](trials.md) has a printer pause with `0300-8008`, run out of filament with `07FF-8011`, or fail its print, for the units the trial names.
 
+## A machine's settings
+
+A machine's settings are its line, its cell, and what its fleet keeps about it: a printer's position, filament and nozzle; the gantry's plate type. They are declared once, in [`src/config/machine-settings.ts`](../src/config/machine-settings.ts), and both Provision Machine and every servicing form offer them. Add a setting there and both forms ask for it.
+
+The machine registry holds them. Each fleet names the tags its rows carry (`facets`), so every row for a machine carries its line, cell and settings as they are now, and the brokers read them there: the prioritizing broker reserves idle printers by line, model, filament and nozzle, and each line's gantry serves the printers on its own line. No two printers on a line share a position, and a line has one gantry (`unique`).
+
+### Move a printer, or change what is loaded
+
+Settings change when a machine is signed back from servicing:
+
+1. **Send it home.** On the printer's state row, **Step in** with **Send home** and a reason. `print-servicing` opens.
+2. **Sign it back.** The servicing form fills in its settings as they stand. Change what changed: a new line, position and cell for a move, or the filament and nozzle now fitted. Say which plate is on its bed.
+3. **It carries on with them.** The twin writes the changed settings to the registry, then asks for a plate or idles. Its next rows carry the new line and settings, so its new line's gantry and orders take it. Earlier rows keep the line they ended on.
+
+A change the fleet refuses, such as a position another printer holds on that line, comes back as a new servicing row with the reason and the person's answers kept, and they choose again. A printer moved to another line gives up a paused print, and the unit prints again on its own line. The gantry and the stations sign back the same way with their own settings ([`src/workflows/twins/sign-back.ts`](../src/workflows/twins/sign-back.ts)).
+
+A machine moves to another fleet by removing it and provisioning it on the other.
+
 ## A machine drops off the network
 
 Every machine publishes a retained `presence` of `online` when it connects and leaves `offline` with the broker as its last will, so the broker announces a machine whose connection is lost.
@@ -255,7 +273,7 @@ A `commands.ts` file is the whole list for its family. Each entry names the `op`
 
 A fourth printer with the serial number `PRN-004`:
 
-1. **Provision it.** On the dashboard, open the printer fleet's page and choose **Provision a machine**, which opens Invoke on Provision Machine with the fleet filled in: fleet `printer`, machine id `p1s-04`, serial number `PRN-004`, position `4`. The printers' gateway takes the machine on, listening under `line/v1/site-1/printer/PRN-004/`, and the printer's twin starts.
+1. **Provision it.** On the dashboard, open the printer fleet's page and choose **Provision a machine**, which opens Invoke on Provision Machine with the fleet filled in: fleet `printer`, machine id `p1s-04`, serial number `PRN-004`, line `line-01`, position `4`, and its cell, model, filament and nozzle. The printers' gateway takes the machine on, listening under `line/v1/site-1/printer/PRN-004/`, and the printer's twin starts.
 2. **Reach it.** For a real printer, bridge its broker to the site's (`device/<serial>/` to `line/v1/site-1/printer/PRN-004/`, see [long-tail-mqtt-printer's bridge](https://github.com/hotmeshio/long-tail-mqtt-printer/blob/main/src/site/bridge.ts)) and give the site its FTPS host and access code in `BAMBU_HOSTS` and `BAMBU_ACCESS_CODES`. For a mock one, add its FTPS port to `BAMBU_FTPS_PORTS` and start it:
 
    ```bash

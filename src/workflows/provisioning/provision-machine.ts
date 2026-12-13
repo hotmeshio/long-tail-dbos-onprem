@@ -3,7 +3,7 @@ import { DBOS } from '@dbos-inc/dbos-sdk';
 import * as fleetActivities from '../../activities/machines/fleet';
 import { defineMachine, type MachineRequest } from '../../floor/machine-request';
 import { proxySteps } from '../../lib/durable';
-import { FLEET, NOZZLE_DEFAULT, PLATE_TYPE_DEFAULT, WORKFLOW } from '../../modules/constants';
+import { FLEET, PLATE_TYPE_DEFAULT, WORKFLOW } from '../../modules/constants';
 import { gantryTwinWorkflow } from '../twins/gantry/gantry-twin';
 import { printerTwinWorkflow } from '../twins/printer/printer-twin';
 import { stationTwinWorkflow } from '../twins/station/station-twin';
@@ -40,15 +40,7 @@ export async function provisionMachine(input: MachineRequest | { data: MachineRe
   // 3. Its twin starts
   const base = { siteId, fleetId, machineId, serialNumber, generation };
   if (fleetId === FLEET.PRINTER) {
-    await DBOS.startWorkflow(printerTwinWorkflow, { workflowID })({
-      ...base,
-      position,
-      printerModel: String(attributes.model ?? ''),
-      filament: String(attributes.filament ?? ''),
-      nozzle: String(attributes.nozzle ?? NOZZLE_DEFAULT),
-      lineId: added.line,
-      printTimeout: added.printTimeout,
-    });
+    await DBOS.startWorkflow(printerTwinWorkflow, { workflowID })({ ...base, printTimeout: added.printTimeout });
   } else if (fleetId === FLEET.GANTRY) {
     await DBOS.startWorkflow(gantryTwinWorkflow, { workflowID })({
       ...base, position, moveTimeout: added.moveTimeout, plateType: String(attributes.plateType ?? PLATE_TYPE_DEFAULT),

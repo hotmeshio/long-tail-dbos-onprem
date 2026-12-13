@@ -21,13 +21,17 @@ vi.mock('../../../../../src/activities/escalations/needs', () => ({
 }));
 vi.mock('../../../../../src/activities/machines/printer-files', () => ({ stageOnPrinter: vi.fn(), clearFromPrinter: vi.fn() }));
 vi.mock('../../../../../src/activities/machines/handoff', () => ({ openHandoff: vi.fn() }));
+vi.mock('../../../../../src/activities/machines/fleet', () => ({
+  readMachine: vi.fn(async () => ({ machineId: 'p1s-01', line: 'line-01', attributes: { position: 1, cell: 'print', filament: 'PLA', nozzle: '0.4' } })),
+  changeMachine: vi.fn(async () => ({ ok: true, machine: {} })),
+}));
 
 const waits = conditional as unknown as Mock;
 const ID = 'twin-p1s-01';
 const JOB = { needId: 'need-1', unitId: 'T-9001-1', orderId: 'T-9001', gcodeUrl: 'http://files/T-9001.3mf', sha256: 'abc', attempt: 1, file: { name: 'T-9001-1.gcode.3mf', url: 'ftps://p1s-01/T-9001-1.gcode.3mf' }, jobId: `${ID}-0-printing` };
 const input = (overrides: Partial<PrinterTwinInput>): PrinterTwinInput => ({
-  siteId: 'site-1', fleetId: 'printer', machineId: 'p1s-01', serialNumber: 'PRN-001', printerModel: 'P1S', filament: 'PLA', nozzle: '0.4', lineId: 'line-01',
-  position: 1, printTimeout: '6h', ...overrides,
+  siteId: 'site-1', fleetId: 'printer', machineId: 'p1s-01', serialNumber: 'PRN-001',
+  printTimeout: '6h', ...overrides,
 });
 const opName = (key: string) => (waitConfig(waits, key).metadata as Record<string, unknown>).op;
 
@@ -63,7 +67,7 @@ describe('a person steps in on a printer', () => {
     const service = waitConfig(waits, `${ID}-2-${PRINTER_STATE.SERVICING}`);
     expect(service.description).toContain('sent-home:spaghetti');
     expect(service.metadata).toMatchObject({ code: 'sent-home:spaghetti', unitId: JOB.unitId });
-    expect(service.envelope).toEqual({ formDefaults: { note: 'defects: stringing · layer 42' } });
+    expect(service.envelope).toEqual({ formDefaults: { line: 'line-01', position: 1, cell: 'print', filament: 'PLA', nozzle: '0.4', note: 'defects: stringing · layer 42' } });
   });
 
   it('paused for inspection: holds the print, and servicing can resume it', async () => {
@@ -94,7 +98,7 @@ describe('a person steps in on a printer', () => {
     expect(waitConfig(waits, `${ID}-1-plating`).formSchema).toBeDefined();
     const service = waitConfig(waits, `${ID}-2-${PRINTER_STATE.SERVICING}`);
     expect(service.metadata.code).toBe('sent-home:other');
-    expect(service.envelope).toEqual({ formDefaults: { note: 'bed is cracked' } });
+    expect(service.envelope).toEqual({ formDefaults: { line: 'line-01', position: 1, cell: 'print', filament: 'PLA', nozzle: '0.4', note: 'bed is cracked' } });
   });
 
   it('still binds an order from the broker, which carries no action', async () => {
@@ -107,7 +111,8 @@ describe('a person steps in on a printer', () => {
     expect(parked).not.toHaveProperty('task_queue');
     expect(waitConfig(waits, `${ID}-2-printing`).description).toBe('PRN-001 is printing T-9002');
     expect(waitConfig(waits, `${ID}-1-idling`).description).toBe('PRN-001 is idling');
-    expect(waitConfig(waits, `${ID}-1-idling`).metadata).toMatchObject({ printerModel: 'P1S', filament: 'PLA', nozzle: '0.4', lineId: 'line-01' });
+    expect(waitConfig(waits, `${ID}-1-idling`).metadata).not.toHaveProperty('filament');
+    expect(waitConfig(waits, `${ID}-1-idling`).metadata).toMatchObject({ fleetId: 'printer', lineId: 'printer' });
     expect(parked.metadata).not.toHaveProperty('watch');
     expect(JSON.parse(parked.envelope as string).watch.take.progress).toMatchObject({ step: 25 });
   });

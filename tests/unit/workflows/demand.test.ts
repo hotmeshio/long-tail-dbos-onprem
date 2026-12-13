@@ -11,16 +11,16 @@ const waits = conditional as unknown as Mock;
 const KEY = 'prioritize-S-1001';
 
 const salesOrder: Demand = { ownerId: SALES_ORDER_ID, salesOrderId: SALES_ORDER_ID, printers: 3, profile: PROFILE, reprint: false };
-const unit: Demand = { ownerId: 'A-1042-1', salesOrderId: SALES_ORDER_ID, printers: 1, profile: PROFILE, lineId: LINE, reprint: true };
+const unit: Demand = { ownerId: 'A-1042-1', salesOrderId: SALES_ORDER_ID, printers: 1, profile: PROFILE, line: LINE, reprint: true };
 
 beforeEach(() => {
   waits.mockReset();
-  waits.mockResolvedValue({ lineId: LINE, printers: ['PRN-001'] });
+  waits.mockResolvedValue({ line: LINE, printers: ['PRN-001'] });
 });
 
 describe('prioritize', () => {
   it("parks a sales order's request in prioritizing with its profile and printer count", async () => {
-    expect(await prioritize(KEY, salesOrder)).toEqual({ lineId: LINE, printers: ['PRN-001'] });
+    expect(await prioritize(KEY, salesOrder)).toEqual({ line: LINE, printers: ['PRN-001'] });
     expect(waits).toHaveBeenCalledWith(KEY, {
       role: ROLE.PRIORITIZING,
       type: ESCALATION_TYPE.DEMAND,
@@ -38,13 +38,13 @@ describe('prioritize', () => {
     expect(waits.mock.calls[0][1]).toMatchObject({
       subtype: ESCALATION_SUBTYPE.UNIT,
       priority: 2,
-      metadata: { ownerId: 'A-1042-1', printers: 1, lineId: LINE, reprint: true },
+      metadata: { ownerId: 'A-1042-1', printers: 1, line: LINE, reprint: true },
     });
   });
 
   it('leaves the line out of a request that has none', async () => {
     await prioritize(KEY, salesOrder);
-    expect(waits.mock.calls[0][1].metadata).not.toHaveProperty('lineId');
+    expect(waits.mock.calls[0][1].metadata).not.toHaveProperty('line');
   });
 
   it('passes a cancelled or expired wait through', async () => {

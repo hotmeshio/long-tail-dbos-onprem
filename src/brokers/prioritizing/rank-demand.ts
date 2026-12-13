@@ -8,7 +8,7 @@ export interface DemandRow {
   printers: number;
   profile: ManufacturingProfile;
   /** Set for a unit's later print: its printer comes from its sales order's line. */
-  lineId?: string;
+  line?: string;
   reprint: boolean;
   priority: number;
   createdAt: string;
@@ -21,7 +21,7 @@ export const demandOf = (row: BrokerRow): DemandRow => {
     ownerId: String(md.ownerId ?? ''),
     printers: Math.max(1, Number(md.printers ?? 1)),
     profile: { printerModel: String(md.printerModel ?? ''), filament: String(md.filament ?? ''), nozzle: String(md.nozzle ?? '') },
-    ...(md.lineId ? { lineId: String(md.lineId) } : {}),
+    ...(md.line ? { line: String(md.line) } : {}),
     reprint: md.reprint === true,
     priority: Number(row.priority ?? 3),
     createdAt: String(row.created_at ?? ''),
@@ -38,5 +38,5 @@ export function rankDemand(demand: DemandRow[]): DemandRow[] {
 
 /** The lines a demand may be served on: its own line once it has one, else every line the site runs. */
 export function linesFor(demand: DemandRow, lines: string[]): string[] {
-  return demand.lineId ? [demand.lineId] : lines;
+  return demand.line ? [demand.line] : lines;
 }

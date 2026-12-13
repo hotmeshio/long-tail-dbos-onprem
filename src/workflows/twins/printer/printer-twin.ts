@@ -7,13 +7,14 @@ import * as printFileActivities from '../../../activities/machines/printer-files
 import * as handoffActivities from '../../../activities/machines/handoff';
 import { STEP_ONCE, proxySteps } from '../../../lib/durable';
 import {
-  HARVEST_CANCELLED_CODE, OFFLINE_CODE, OUTCOME, PRINT_ABOARD, PRINTER_ACTION, PRINTER_STATE, PROCESS, ROLE, ROW_TYPE, STOP_KIND, WAIT_TIMEOUT, WORKFLOW,
+  FLEET, HARVEST_CANCELLED_CODE, OFFLINE_CODE, OUTCOME, PRINT_ABOARD, PRINTER_ACTION, PRINTER_STATE, PROCESS, ROLE, ROW_TYPE, STOP_KIND, WAIT_TIMEOUT, WORKFLOW,
   GANTRY_FAIL, GANTRY_MOVE, actionCode, isFaultAtPrinter, twinWorkflowId, type Outcome, type PrintAboard,
 } from '../../../modules/constants';
 import type { NeedResolution } from '../../order/order-states';
 import { nextPrinterState, type PrintJob, type PrinterState, type PrinterTwinState, type PrinterWake } from './printer-states';
 import { interceptNote, interceptOf, printerFormFor, type PrinterIntercept } from './printer-form';
 import { registerTwin } from '../twin-restart';
+import { signBack } from '../sign-back';
 import { ALARM, ALARM_ITEM, OFFLINE, PRESENCE_ITEM, RECONNECT, latestAlarm, wakeKind, type WatchWake } from '../twin-watch';
 
 const { cancelNeedOf, resolveNeedAs, stamp } = proxySteps(needActivities);
@@ -35,11 +36,6 @@ export interface PrinterTwinInput {
   fleetId: string;
   machineId: string;
   serialNumber: string;
-  printerModel: string;
-  filament: string;
-  nozzle: string;
-  lineId: string;
-  position: number;
   printTimeout: string;
   generation?: number;
   state?: PrinterState;
@@ -50,12 +46,12 @@ export interface PrinterTwinInput {
   note?: string | null;
 }
 
+/** The facets the twin names on its rows; its line, cell, position and profile come from the registry. */
 const facetsOf = (input: PrinterTwinInput) => ({
   siteId: input.siteId,
   fleetId: input.fleetId,
   machineId: input.machineId,
   serialNumber: input.serialNumber,
-  position: input.position,
 });
 
 /** A person sent the printer home from its row: it leaves the pool for servicing, with their reason. */
@@ -93,10 +89,6 @@ async function awaitOrder(key: string, input: PrinterTwinInput, twin: PrinterTwi
       ...row.metadata,
       ...facetsOf(input),
       signalKey: key,
-      printerModel: input.printerModel,
-      filament: input.filament,
-      nozzle: input.nozzle,
-      lineId: input.lineId,
       carrierId: twin.carrierId,
     },
     formSchema: printerFormFor(PRINTER_STATE.IDLING),
@@ -325,42 +317,47 @@ async function missedHarvest(input: PrinterTwinInput, twin: PrinterTwinState, ha
   return { kind: 'again' };
 }
 
+/** What a person says when they sign a printer back: what is aboard. Its settings ride beside it. */
+type ServiceAnswer = { carrierId?: string; note?: string; print?: PrintAboard };
+
 /**
- * A person sees to the printer and says which plate, if any, it holds. When the
- * printer paused a print with an error, they also say whether the print can
- * carry on: resumed, it continues on this printer; lost, it is stopped and the
- * order prints again elsewhere.
+ * A person sees to the printer and signs it back: which plate, if any, it holds,
+ * and its settings as they are now (signBack). When the printer paused a print
+ * with an error, they also say whether the print can carry on: resumed, it
+ * continues on this printer; lost, it is stopped and the order prints again
+ * elsewhere. A printer moved to another line gives its print up.
  */
 async function awaitService(key: string, input: PrinterTwinInput, twin: PrinterTwinState): Promise<PrinterWake> {
   const paused = twin.job?.paused ? twin.job : null;
-  const serviced = await conditional<{ carrierId?: string; note?: string; print?: PrintAboard }>(key, {
+  const signed = await signBack<ServiceAnswer>(key, FLEET.PRINTER, input.machineId, twin.note ? { note: twin.note } : {}, ({ defaults, refusal }) => ({
     role: ROLE.PRINT_SERVICING,
     type: ROW_TYPE.SERVICE,
     subtype: PRINTER_STATE.SERVICING,
-    description: twin.code ? `${input.serialNumber} needs servicing: ${twin.code}` : `${input.serialNumber} needs servicing`,
+    description: `${input.serialNumber} needs servicing${refusal ? `: ${refusal}` : twin.code ? `: ${twin.code}` : ''}`,
     priority: 2,
     metadata: {
       ...facetsOf(input),
       ...(twin.unitId ? { unitId: twin.unitId } : {}),
       ...(twin.code ? { code: twin.code } : {}),
       ...(paused ? { printAboard: true, file: paused.file?.name } : {}),
+      ...(refusal ? { refusal } : {}),
       carrierId: twin.carrierId,
       machineState: PRINTER_STATE.SERVICING,
     },
-    ...(twin.note ? { envelope: { formDefaults: { note: twin.note } } } : {}),
-    signalKey: key,
+    envelope: { formDefaults: defaults },
     timeout: SERVICE_TIMEOUT,
-  });
-  if (serviced === null) return { kind: 'stop' };
-  if (!serviced) return { kind: 'again' };
-  if (paused && serviced.print === PRINT_ABOARD.RESUME) {
+  }));
+  if (signed === null) return { kind: 'stop' };
+  if (!signed) return { kind: 'again' };
+  const { answer, change } = signed;
+  if (paused && answer.print === PRINT_ABOARD.RESUME && change.line === undefined) {
     return (await command(`${key}-resume`, input, Machines.OP.RESUME, {}, `${input.serialNumber} resumes ${paused.unitId}`)) ? { kind: 'resumed' } : { kind: 'again' };
   }
   if (paused) {
     await command(`${key}-stop`, input, Machines.OP.CANCEL, { jobId: paused.jobId }, `${input.serialNumber} stops ${paused.unitId}`);
     await failPrint(input, paused, twin.code ?? 'print-lost');
   }
-  return { kind: 'serviced', carrierId: serviced.carrierId?.trim() || null };
+  return { kind: 'serviced', carrierId: answer.carrierId?.trim() || null };
 }
 
 const WAITS: Record<PrinterState, (key: string, input: PrinterTwinInput, twin: PrinterTwinState) => Promise<PrinterWake>> = {

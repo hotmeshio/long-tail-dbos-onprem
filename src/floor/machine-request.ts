@@ -1,5 +1,7 @@
 import type { MachineDef } from '@hotmeshio/long-tail';
 
+import { CELL_OF_FLEET } from '../config/machine-settings';
+
 import {
   FLEET, GANTRY_RECIPE, LINE_DEFAULT, NOZZLE_DEFAULT, PACE_BY_READY, PLATE_TYPE_DEFAULT, PROCESS, ROLE, processOfFleet, type FleetId, type StationProcess,
 } from '../modules/constants';
@@ -20,8 +22,14 @@ export interface MachineRequest {
   position?: number;
   model?: string;
   filament?: string;
-  /** The manufacturing line the machine serves. */
+  /** The nozzle fitted, in millimetres. */
+  nozzle?: string;
+  /** The production line the machine serves. */
+  line?: string;
+  /** The production line, as earlier requests name it. */
   lineId?: string;
+  /** The cell it works in; its fleet's when unset. */
+  cell?: string;
   /** The one plate type a gantry handles. */
   plateType?: string;
   /** The step a station works; its fleet's when unset. */
@@ -35,7 +43,8 @@ export const STATION_PROCESSES: StationProcess[] = [PROCESS.MOUNTING, PROCESS.ED
 
 const BASE = { carrier: 'none' as const, changeoverSec: 0, materials: [], measurements: [], faults: {} };
 
-const lineOf = (request: MachineRequest) => request.lineId || LINE_DEFAULT;
+const lineOf = (request: MachineRequest) => request.line || request.lineId || LINE_DEFAULT;
+const cellOf = (request: MachineRequest) => request.cell || CELL_OF_FLEET[request.fleetId];
 
 function definePrinter(request: MachineRequest): MachineDef {
   const position = Number(request.position);
@@ -55,8 +64,9 @@ function definePrinter(request: MachineRequest): MachineDef {
     attributes: {
       model: request.model || PRINTER_DEFAULTS.model,
       filament: request.filament || PRINTER_DEFAULTS.filament,
-      nozzle: PRINTER_DEFAULTS.nozzle,
+      nozzle: request.nozzle || PRINTER_DEFAULTS.nozzle,
       position,
+      cell: cellOf(request),
     },
     line: lineOf(request),
   };
@@ -75,7 +85,7 @@ function defineGantry(request: MachineRequest): MachineDef {
     recipes: { [GANTRY_RECIPE]: ['1'] },
     // One action at a time: the gateway sends the next once the gantry says it is ready for work.
     paceBy: PACE_BY_READY,
-    attributes: { plateType: request.plateType || PLATE_TYPE_DEFAULT },
+    attributes: { plateType: request.plateType || PLATE_TYPE_DEFAULT, cell: cellOf(request) },
     line: lineOf(request),
   };
 }
@@ -96,6 +106,7 @@ function defineStation(request: MachineRequest, worked: StationProcess): Machine
     rejectReason: 'STATION-FAILED',
     recipes: { [recipe]: ['1'] },
     software: '1.4.0',
+    attributes: { cell: cellOf(request) },
     line: lineOf(request),
   };
 }

@@ -1,7 +1,8 @@
 import { Machines, type LTRoleConfig } from '@hotmeshio/long-tail';
 
 import { LINE_ROUTE } from '../floor/line-route';
-import { OUTCOME, PRINT_ABOARD, ROLE } from '../modules/constants';
+import { FLEET, OUTCOME, PRINT_ABOARD, ROLE } from '../modules/constants';
+import { SETTINGS_OF_FLEET, serviceSettingFields } from './machine-settings';
 
 const ENTITY = { FACET: 'serialNumber', BY_SUBTYPE: 'subtype', BY_ROLE: 'role' } as const;
 const UNIT = { entity_facet: 'unitId', entity_state_source: ENTITY.BY_ROLE } as const;
@@ -89,16 +90,20 @@ export const STOP_LIST = {
   ],
 };
 
-/** What a person signs when a machine is serviced. */
+const SETTINGS_SECTION = 'Its settings now';
+const SETTINGS_HELP = 'Its line, cell and settings are filled in as they stand. Change any that changed while it was serviced, such as a move to another line or a new filament; the printer offers itself with them from now on.';
+
+/** What a person signs when a printer is serviced: what is aboard, and its settings as they are now. */
 export const SERVICE_FORM = {
   title: 'Sign the machine back',
-  'x-lt-order': ['serialNumber', 'print', 'carrierId', 'note'],
+  'x-lt-help': SETTINGS_HELP,
+  'x-lt-order': ['serialNumber', 'print', 'carrierId', 'note', ...SETTINGS_OF_FLEET[FLEET.PRINTER]],
   properties: {
     serialNumber: { type: 'string', title: 'Machine', readOnly: true },
     print: {
       type: 'string',
       title: 'The print aboard',
-      description: 'The printer paused its print with an error',
+      description: 'The printer paused its print with an error. Moving it to another line gives the print up',
       'x-lt-showIf': 'metadata.printAboard',
       'x-lt-options': [
         { value: PRINT_ABOARD.RESUME, label: 'Resume the print' },
@@ -107,17 +112,31 @@ export const SERVICE_FORM = {
     },
     carrierId: { type: 'string', title: 'Plate on the bed', description: 'Leave empty when the bed is bare' },
     note: { type: 'string', format: 'textarea', title: 'Note' },
+    ...serviceSettingFields(FLEET.PRINTER, SETTINGS_SECTION),
+  },
+};
+
+/** What a person signs when the gantry is serviced, with its settings as they are now. */
+export const GANTRY_SERVICE_FORM = {
+  title: 'Sign the gantry back',
+  'x-lt-help': 'Its line, cell and plate type are filled in as they stand. Change any that changed while it was serviced; printers wait for it until it is signed back.',
+  'x-lt-order': ['serialNumber', 'note', ...SETTINGS_OF_FLEET[FLEET.GANTRY]],
+  properties: {
+    serialNumber: { type: 'string', title: 'Machine', readOnly: true },
+    note: { type: 'string', format: 'textarea', title: 'What was done' },
+    ...serviceSettingFields(FLEET.GANTRY, SETTINGS_SECTION),
   },
 };
 
 /** What a person signs when a stopped station is serviced. */
 export const STATION_SERVICE_FORM = {
   title: 'Sign the station back',
-  'x-lt-help': '**{{metadata.machineId}}** stopped on **{{metadata.code}}**. The plate it held went to the reviewer. Plates wait on the conveyor until the station is signed back.',
-  'x-lt-order': ['serialNumber', 'note'],
+  'x-lt-help': '**{{metadata.machineId}}** stopped on **{{metadata.code}}**. The plate it held went to the reviewer. Plates wait on the conveyor until the station is signed back. Its line and cell are filled in as they stand.',
+  'x-lt-order': ['serialNumber', 'note', ...SETTINGS_OF_FLEET[FLEET.MOUNTER]],
   properties: {
     serialNumber: { type: 'string', title: 'Station', readOnly: true },
     note: { type: 'string', format: 'textarea', title: 'What was done' },
+    ...serviceSettingFields(FLEET.MOUNTER, SETTINGS_SECTION),
   },
 };
 
@@ -208,7 +227,7 @@ export const PRIORITIZING_LIST = {
     { label: 'For', value: '{{metadata.ownerId}}', priority: 1 },
     { label: 'Printers', value: '{{metadata.printers}}', priority: 1 },
     { label: 'Profile', value: '{{metadata.printerModel}} {{metadata.filament}} {{metadata.nozzle}}', priority: 2 },
-    { label: 'Line', value: '{{metadata.lineId}}', priority: 2 },
+    { label: 'Line', value: '{{metadata.line}}', priority: 2 },
     { label: 'Reprint', value: '{{metadata.reprint}}', priority: 2 },
     { label: 'Waiting', value: '{{escalation.created_at}}', format: 'age' },
   ],
@@ -269,7 +288,7 @@ const cellRoles: LTRoleConfig[] = [
     properties: { on_cancel: 'The unit aboard goes to the reviewer and the printer to print servicing. With no unit aboard, the printer leaves the floor.' },
   },
   { role: ROLE.PRINT_SERVICING, title: 'Print servicing', form_schema: SERVICE_FORM, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
-  { role: ROLE.GANTRY_SERVICING, title: 'Gantry servicing', form_schema: SERVICE_FORM, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
+  { role: ROLE.GANTRY_SERVICING, title: 'Gantry servicing', form_schema: GANTRY_SERVICE_FORM, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
   { role: ROLE.STATION_SERVICING, title: 'Station servicing', form_schema: STATION_SERVICE_FORM, entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE },
 ];
 

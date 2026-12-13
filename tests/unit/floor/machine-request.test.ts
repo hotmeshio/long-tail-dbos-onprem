@@ -19,6 +19,12 @@ describe('defineMachine', () => {
     });
   });
 
+  it('places each machine in its fleet\'s cell unless the request names one, and reads its line and nozzle', () => {
+    expect(defineMachine(printer({})).machine.attributes).toMatchObject({ cell: 'print', nozzle: '0.4' });
+    expect(defineMachine(printer({ cell: 'addon', nozzle: '0.6', line: 'line-02' })).machine).toMatchObject({ line: 'line-02', attributes: { cell: 'addon', nozzle: '0.6' } });
+    expect(defineMachine({ fleetId: FLEET.EDGER, machineId: 'edge-01', recipe: 'REC-EDGE-STD' }).machine.attributes).toEqual({ cell: 'finishing' });
+  });
+
   it('reads empty text as absent', () => {
     const { machine } = defineMachine(printer({ serialNumber: '', description: '', model: '', filament: '' }));
     expect(machine.address).toBe('p1s-04');
@@ -48,7 +54,7 @@ describe('defineMachine', () => {
   it('paces the gantry by its ready signal, with one plate type', () => {
     const { machine } = defineMachine({ fleetId: FLEET.GANTRY, machineId: 'gantry-02', process: '', recipe: '' });
     expect(machine).toMatchObject({ paceBy: 'ready', attributes: { plateType: PLATE_TYPE_DEFAULT } });
-    expect(defineMachine({ fleetId: FLEET.GANTRY, machineId: 'gantry-03', plateType: 'smooth-pei' }).machine.attributes).toEqual({ plateType: 'smooth-pei' });
+    expect(defineMachine({ fleetId: FLEET.GANTRY, machineId: 'gantry-03', plateType: 'smooth-pei' }).machine.attributes).toEqual({ plateType: 'smooth-pei', cell: 'print' });
   });
 
   it('defines a station in its process\'s fleet, from its recipe', () => {

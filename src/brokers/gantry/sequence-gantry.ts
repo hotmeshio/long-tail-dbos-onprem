@@ -17,31 +17,45 @@ const stopOf = (row: BrokerRow): Stop => ({
   row,
 });
 
-/** Send the free gantry to the printer the policy chooses. */
+/** The most gantries one pass sends: one per line. */
+const GANTRIES = 20;
+
+/** The line a row's machine serves, as the registry stamps it; empty for a machine that names none. */
+const lineOf = (row: BrokerRow): string => String(row.metadata?.line ?? '');
+
+/** Send the free gantry on each line to the printer on that line the policy chooses. */
 export async function sequenceGantry({ lt, signal }: BrokerContext): Promise<BrokerPass> {
   const offers = rowsOf(await lt.escalations.searchByFacets({
     role: ROLE.GANTRY,
     status: ESCALATION_STATUS.PENDING,
     subtypes: [GANTRY_STATE.WAITING],
-    limit: 1,
-  }));
-  const gantry = offers[0];
-  const signalKey = gantry?.signal_key ?? (gantry?.metadata?.signalKey as string | undefined);
-  if (!gantry || !signalKey || signal.aborted) return { counts: { free: 0, sent: 0 } };
+    limit: GANTRIES,
+  })).filter((row) => row.signal_key ?? row.metadata?.signalKey);
+  if (!offers.length || signal.aborted) return { counts: { free: 0, sent: 0 } };
 
   const [harvests, plates] = await Promise.all([
     lt.escalations.listAvailable({ role: ROLE.HARVESTING, type: ROW_TYPE.NEED, limit: PAGE }),
     lt.escalations.listAvailable({ role: ROLE.PLATING, type: ROW_TYPE.NEED, limit: PAGE }),
   ]);
   const stops = [...rowsOf(harvests), ...rowsOf(plates)].map(stopOf);
-  const stop = nextStop(Number(gantry.metadata?.position ?? 0), stops);
-  if (!stop) return { counts: { free: 1, stops: 0, sent: 0 } };
 
+  let sent = 0;
+  for (const gantry of offers) {
+    if (signal.aborted) break;
+    const line = lineOf(gantry);
+    const stop = nextStop(Number(gantry.metadata?.position ?? 0), stops.filter((s) => lineOf(s.row) === line));
+    if (stop && (await sendGantry(lt, gantry, stop))) sent++;
+  }
+  return { counts: { free: offers.length, stops: stops.length, sent } };
+}
+
+/** Bind the printer's need to the gantry, as one action; false when another pass took either first. */
+async function sendGantry(lt: BrokerContext['lt'], gantry: BrokerRow, stop: Stop): Promise<boolean> {
   const facets = stop.row.metadata ?? {};
   const result = await lt.escalations.bind({
     need: { id: stop.id, holdMinutes: GANTRY_HOLD_MINUTES, metadata: { gantry: gantry.metadata?.serialNumber } },
     offer: {
-      signalKey,
+      signalKey: String(gantry.signal_key ?? gantry.metadata?.signalKey),
       payload: {
         needId: stop.id,
         serialNumber: facets.serialNumber,
@@ -55,6 +69,5 @@ export async function sequenceGantry({ lt, signal }: BrokerContext): Promise<Bro
     },
     assignee: fleetAccountOf(gantry),
   });
-  const sent = (result as { data?: { bound?: boolean } }).data?.bound ? 1 : 0;
-  return { counts: { free: 1, stops: stops.length, sent } };
+  return (result as { data?: { bound?: boolean } }).data?.bound === true;
 }

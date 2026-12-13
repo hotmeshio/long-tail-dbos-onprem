@@ -4,7 +4,7 @@ import { PROVISION_MACHINE_INPUT_SCHEMA as schema } from '../../../../src/config
 import { tutorialMachines } from '../../../../src/floor/tutorial-floor';
 import { FLEET } from '../../../../src/modules/constants';
 
-const fields = schema.properties;
+const fields = schema.properties as Record<string, any>;
 
 describe('PROVISION_MACHINE_INPUT_SCHEMA', () => {
   it('orders every field it declares', () => {
@@ -16,16 +16,21 @@ describe('PROVISION_MACHINE_INPUT_SCHEMA', () => {
   });
 
   it('offers each fleet by name', () => {
-    expect(fields.fleetId['x-lt-options'].map((option) => option.value)).toEqual([FLEET.PRINTER, FLEET.GANTRY, FLEET.MOUNTER, FLEET.EDGER, FLEET.INSPECTOR]);
+    expect(fields.fleetId['x-lt-options'].map((option: { value: string }) => option.value)).toEqual([FLEET.PRINTER, FLEET.GANTRY, FLEET.MOUNTER, FLEET.EDGER, FLEET.INSPECTOR]);
   });
 
   it('shows the printer fields for a printer and the station fields for a station', () => {
-    for (const name of ['position', 'model', 'filament'] as const) expect(fields[name]['x-lt-showIf']).toBe('input.fleetId=printer');
+    expect(fields.model['x-lt-showIf']).toBe('input.fleetId=printer');
+    const printerOnly = ['input.fleetId!=gantry', 'input.fleetId!=mounter', 'input.fleetId!=edger', 'input.fleetId!=inspector'];
+    for (const name of ['position', 'filament', 'nozzle'] as const) expect(fields[name]['x-lt-showIf']).toEqual(printerOnly);
+    expect(fields.plateType['x-lt-showIf']).toEqual(['input.fleetId!=printer', 'input.fleetId!=mounter', 'input.fleetId!=edger', 'input.fleetId!=inspector']);
     expect(fields.recipe['x-lt-showIf']).toEqual(['input.fleetId!=printer', 'input.fleetId!=gantry']);
   });
 
-  it('asks every machine for its line, line-01 by default', () => {
-    expect(fields.lineId).toMatchObject({ default: 'line-01' });
+  it('asks every machine for its line, line-01 by default, and the cell it works in', () => {
+    expect(fields.line).toMatchObject({ default: 'line-01' });
+    expect(fields.cell['x-lt-options'].map((option: { value: string }) => option.value)).toEqual(['print', 'addon', 'finishing']);
+    expect(fields.cell['x-lt-showIf']).toBeUndefined();
   });
 
   it('covers every key the tutorial machines send, and accepts their ids', () => {

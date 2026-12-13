@@ -4,16 +4,19 @@ import { conditional } from '@hotmeshio/long-tail-dbos';
 
 import * as needActivities from '../../../activities/escalations/needs';
 import * as handoffActivities from '../../../activities/machines/handoff';
+import * as fleetActivities from '../../../activities/machines/fleet';
 import { proxySteps } from '../../../lib/durable';
-import { GANTRY_FAIL, GANTRY_STATE, OFFLINE_CODE, OUTCOME, ROLE, ROW_TYPE, WORKFLOW, gantryActionCode, twinWorkflowId, type GantryMove } from '../../../modules/constants';
+import { FLEET, GANTRY_FAIL, GANTRY_STATE, OFFLINE_CODE, OUTCOME, ROLE, ROW_TYPE, WORKFLOW, gantryActionCode, twinWorkflowId, type GantryMove } from '../../../modules/constants';
 import { nextGantryState, type GantryState, type GantryStopJob, type GantryTwinState, type GantryWake } from './gantry-states';
 import { registerTwin } from '../twin-restart';
+import { signBack } from '../sign-back';
 import { ALARM, ALARM_ITEM, OFFLINE, PRESENCE_ITEM, RECONNECT, latestAlarm, wakeKind, type WatchWake } from '../twin-watch';
 import { GANTRY_FORM, gantryInterceptNote, gantryInterceptOf } from './gantry-form';
 import { MOVE_WATCH, moveDescription, moveHandoff, moveOf, pickedOf, readMove, type MoveOutcome } from './gantry-move';
 
 const { resolveNeedAs } = proxySteps(needActivities);
 const { openHandoff, withdrawHandoff } = proxySteps(handoffActivities);
+const { readMachine } = proxySteps(fleetActivities);
 
 const STATES_PER_RUN = Number(process.env.TWIN_STATES_PER_RUN ?? 50);
 const WAIT_WATCH = '2d';
@@ -126,7 +129,7 @@ async function awaitMoves(key: string, input: GantryTwinInput, twin: GantryTwinS
   const move = moveOf(stop);
 
   // 1. The action, sent when the gantry says it is ready for work
-  const handoff = await openHandoff(moveHandoff(key, { ...input, generation: input.generation ?? 0 }, stop));
+  const handoff = await openHandoff(moveHandoff(key, { ...input, plateType: twin.plateType ?? input.plateType, generation: input.generation ?? 0 }, stop));
 
   // 2. Its reports, until it ends
   const wake = await watchMove(key, input, stop);
@@ -142,13 +145,13 @@ async function awaitMoves(key: string, input: GantryTwinInput, twin: GantryTwinS
   return { kind: 'moved', ok: outcome.ok, code: outcome.code };
 }
 
-/** A person clears the gantry. */
+/** A person clears the gantry and signs it back with its settings as they are now (signBack). */
 async function awaitService(key: string, input: GantryTwinInput, twin: GantryTwinState): Promise<GantryWake> {
-  const serviced = await conditional<{ note?: string }>(key, {
+  const signed = await signBack<{ note?: string }>(key, FLEET.GANTRY, input.machineId, twin.note ? { note: twin.note } : {}, ({ defaults, refusal }) => ({
     role: ROLE.GANTRY_SERVICING,
     type: ROW_TYPE.SERVICE,
     subtype: GANTRY_STATE.SERVICING,
-    description: twin.code ? `${input.serialNumber} needs servicing: ${twin.code}` : `${input.serialNumber} needs servicing`,
+    description: `${input.serialNumber} needs servicing${refusal ? `: ${refusal}` : twin.code ? `: ${twin.code}` : ''}`,
     priority: 1,
     metadata: {
       siteId: input.siteId,
@@ -157,14 +160,16 @@ async function awaitService(key: string, input: GantryTwinInput, twin: GantryTwi
       serialNumber: input.serialNumber,
       position: twin.position,
       ...(twin.code ? { code: twin.code } : {}),
+      ...(refusal ? { refusal } : {}),
       machineState: GANTRY_STATE.SERVICING,
     },
-    ...(twin.note ? { envelope: { formDefaults: { note: twin.note } } } : {}),
-    signalKey: key,
+    envelope: { formDefaults: defaults },
     timeout: SERVICE_TIMEOUT,
-  });
-  if (serviced === null) return { kind: 'stop' };
-  return serviced ? { kind: 'serviced' } : { kind: 'again' };
+  }));
+  if (signed === null) return { kind: 'stop' };
+  if (!signed) return { kind: 'again' };
+  const plateType = signed.change.attributes?.set?.plateType;
+  return { kind: 'serviced', ...(plateType ? { plateType: String(plateType) } : {}) };
 }
 
 const WAITS: Record<GantryState, (key: string, input: GantryTwinInput, twin: GantryTwinState) => Promise<GantryWake>> = {
@@ -178,8 +183,10 @@ const WAITS: Record<GantryState, (key: string, input: GantryTwinInput, twin: Gan
 export async function gantryTwin(input: GantryTwinInput): Promise<{ machineId: string; stopped: boolean }> {
   const generation = input.generation ?? 0;
   const id = twinWorkflowId(input.machineId, generation);
+  const stored = await readMachine(FLEET.GANTRY, input.machineId);
   let twin: GantryTwinState = {
     state: input.state ?? GANTRY_STATE.WAITING, position: input.position, stop: input.stop ?? null, code: input.code ?? null, note: input.note ?? null,
+    plateType: String(stored?.attributes?.plateType ?? input.plateType),
   };
   for (let n = 1; n <= STATES_PER_RUN; n++) {
     const wake = await WAITS[twin.state](`${id}-${n}-${twin.state}`, input, twin);
@@ -192,4 +199,4 @@ export async function gantryTwin(input: GantryTwinInput): Promise<{ machineId: s
   return { machineId: input.machineId, stopped: false };
 }
 
-export const gantryTwinWorkflow = registerTwin(gantryTwin, WORKFLOW.GANTRY_TWIN, ['state', 'stop', 'code', 'note']);
+export const gantryTwinWorkflow = registerTwin(gantryTwin, WORKFLOW.GANTRY_TWIN, ['state', 'stop', 'code', 'note', 'plateType']);
