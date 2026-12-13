@@ -27,7 +27,7 @@ export interface NeedResolution {
   next?: OrderStep;
   note?: string;
   /** Prioritizing: the line and the printers reserved, one per unit asked for. */
-  lineId?: string;
+  line?: string;
   printers?: string[];
   /** Packaging, rejected: why, and where the unit goes back to. */
   reason?: string;

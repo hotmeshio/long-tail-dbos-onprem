@@ -1,6 +1,6 @@
 import { Machines, type MachineDef } from '@hotmeshio/long-tail';
 
-import { requestApi } from '../../lib/api-request';
+import { ApiRequestError, requestApi } from '../../lib/api-request';
 import { signIn } from '../../lib/floor-client';
 import { log } from '../../lib/logger';
 import { loadConfig } from '../../modules/config';
@@ -49,13 +49,59 @@ export async function addMachine(fleetId: FleetId, machine: MachineDef): Promise
     moveTimeout: config.gantry.moveTimeout,
   };
 
-  const listed = await Machines.listMachines({ site: siteId, fleet: fleetId, limit: Machines.MAX_MACHINE_PAGE });
-  if (listed.machines.some((row) => row.machineId === machine.machineId)) return provisioned;
+  // A machine already in the registry is left as it is, and its twin takes the registry's facts.
+  const stored = await Machines.machineOf(siteId, fleetId, machine.machineId);
+  if (stored) return provisionedOf(provisioned, stored.machine);
 
   const token = await adminToken(baseUrl);
   await requestApi(baseUrl, { method: 'PUT', path: `/api/machines/lines/${siteId}/${fleetId}/machines/${machine.machineId}`, token, body: { machine } });
   log(LOG_EVENTS.MACHINE_PROVISIONED, { siteId, fleetId, machineId: machine.machineId });
   return provisioned;
+}
+
+/** A provisioned machine as the registry holds it. */
+function provisionedOf(requested: ProvisionedMachine, stored: MachineDef): ProvisionedMachine {
+  return {
+    ...requested,
+    serialNumber: stored.address ?? stored.machineId,
+    process: stored.process,
+    line: stored.line ?? LINE_DEFAULT,
+    attributes: stored.attributes ?? {},
+  };
+}
+
+/** What became of a change to a machine's settings: made, or refused with the registry's reason. */
+export type SettingsOutcome = { ok: true; machine: MachineDef } | { ok: false; refusal: string };
+
+/** Refusals the registry gives for a change that breaks the fleet's rules or a stale read. */
+const REFUSED = new Set([409, 422]);
+
+/**
+ * Change a machine's facts in the registry. The fleet's unique rules decide: a position
+ * already taken is refused with the registry's reason, and nothing is written. A change
+ * that alters nothing writes nothing, so a retried step is safe.
+ */
+export async function changeMachine(fleetId: FleetId, machineId: string, change: Machines.MachineChange): Promise<SettingsOutcome> {
+  const config = loadConfig();
+  const baseUrl = `http://127.0.0.1:${config.port}`;
+  const token = await adminToken(baseUrl);
+  try {
+    const out = await requestApi<{ machine: MachineDef }>(baseUrl, {
+      method: 'PATCH', path: `/api/machines/lines/${config.siteId}/${fleetId}/machines/${machineId}`, token, body: { change },
+    });
+    log(LOG_EVENTS.MACHINE_CHANGED, { siteId: config.siteId, fleetId, machineId, change });
+    return { ok: true, machine: out.machine };
+  } catch (err) {
+    if (err instanceof ApiRequestError && err.status !== undefined && REFUSED.has(err.status)) {
+      return { ok: false, refusal: String((err.body as { error?: unknown } | undefined)?.error ?? err.message) };
+    }
+    throw err;
+  }
+}
+
+/** The machine as the registry holds it now. */
+export async function readMachine(fleetId: FleetId, machineId: string): Promise<MachineDef | null> {
+  return (await Machines.machineOf(loadConfig().siteId, fleetId, machineId))?.machine ?? null;
 }
 
 /** The site's fleets as the registry holds them, and the retiring of one. */

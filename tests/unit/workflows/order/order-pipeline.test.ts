@@ -80,7 +80,7 @@ describe('orderPipeline', () => {
       subtype: ROLE.PRINTING,
       description: `${U} needs printing`,
       priority: 3,
-      metadata: { ...FACETS, attempt: 1, priority: 3, ...PRINT, serialNumber: 'PRN-001', lineId: LINE },
+      metadata: { ...FACETS, attempt: 1, priority: 3, ...PRINT, serialNumber: 'PRN-001', line: LINE },
       withResolution: true,
       timeout: WAIT_TIMEOUT.OPERATOR,
     });
@@ -117,7 +117,7 @@ describe('orderPipeline', () => {
     scriptWaits(waits, {
       [`${U}-1-printing`]: { outcome: OUTCOME.FAILED, code: 'spaghetti' },
       [`${U}-2-reviewer`]: { next: 'printing' },
-      [`${U}-3-prioritizing`]: { lineId: LINE, printers: ['PRN-002'] },
+      [`${U}-3-prioritizing`]: { line: LINE, printers: ['PRN-002'] },
       ...happyPath(4, 'PRN-002'),
       [`${U}-8-packaging`]: BAGGED,
     });
@@ -132,7 +132,7 @@ describe('orderPipeline', () => {
       role: ROLE.PRIORITIZING,
       subtype: ESCALATION_SUBTYPE.UNIT,
       priority: 2,
-      metadata: { ownerId: U, salesOrderId: SALES_ORDER_ID, printers: 1, ...PROFILE, lineId: LINE, reprint: true },
+      metadata: { ownerId: U, salesOrderId: SALES_ORDER_ID, printers: 1, ...PROFILE, line: LINE, reprint: true },
     });
     expect(waitConfig(waits, `${U}-4-printing`).metadata).toMatchObject({ serialNumber: 'PRN-002', attempt: 2, priority: 2 });
   });
@@ -140,7 +140,7 @@ describe('orderPipeline', () => {
   it('asks again as the same attempt when its reservation lapsed', async () => {
     scriptWaits(waits, {
       [`${U}-1-printing`]: { outcome: OUTCOME.UNRESERVED, code: 'PRN-001 was not free' },
-      [`${U}-2-prioritizing`]: { lineId: LINE, printers: ['PRN-003'] },
+      [`${U}-2-prioritizing`]: { line: LINE, printers: ['PRN-003'] },
       ...happyPath(3, 'PRN-003'),
       [`${U}-7-packaging`]: BAGGED,
     });
@@ -173,12 +173,12 @@ describe('orderPipeline', () => {
       ...happyPath(1),
       [`${U}-5-packaging`]: { $trigger: 'resolve', $accumulated: [], outcome: OUTCOME.REJECTED, reason: 'cosmetic', returnTo: 'printing' },
       [`${U}-6-reviewer`]: { next: 'printing' },
-      [`${U}-7-prioritizing`]: { lineId: LINE, printers: ['PRN-002'] },
+      [`${U}-7-prioritizing`]: { line: LINE, printers: ['PRN-002'] },
       ...happyPath(8, 'PRN-002'),
       [`${U}-12-packaging`]: BAGGED,
     });
     expect((await orderPipeline(input)).bagged).toBe(true);
-    expect(waitConfig(waits, `${U}-7-prioritizing`).metadata).toMatchObject({ reprint: true, lineId: LINE });
+    expect(waitConfig(waits, `${U}-7-prioritizing`).metadata).toMatchObject({ reprint: true, line: LINE });
     expect(waitConfig(waits, `${U}-8-printing`).metadata).toMatchObject({ serialNumber: 'PRN-002', attempt: 2 });
   });
 
@@ -187,7 +187,7 @@ describe('orderPipeline', () => {
       [`${U}-1-printing`]: { outcome: OUTCOME.FAILED, code: 'spaghetti' },
       [`${U}-2-reviewer`]: false,
       [`${U}-3-reviewer`]: { next: 'printing' },
-      [`${U}-4-prioritizing`]: { lineId: LINE, printers: ['PRN-001'] },
+      [`${U}-4-prioritizing`]: { line: LINE, printers: ['PRN-001'] },
       ...happyPath(5),
       [`${U}-9-packaging`]: BAGGED,
     });

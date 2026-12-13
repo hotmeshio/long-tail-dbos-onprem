@@ -46,7 +46,7 @@ async function startUnits(input: SalesOrderInput, reservation: Reservation, unit
       salesOrderId: input.salesOrderId,
       item,
       profile: input.profile,
-      lineId: reservation.lineId,
+      line: reservation.line,
       serialNumber: reservation.printers[i],
     };
     await DBOS.startWorkflow(orderPipelineWorkflow, { workflowID: unitWorkflowId(runId, unitId) })(unit);

@@ -44,7 +44,7 @@ beforeEach(() => {
   planSalesOrder.mockResolvedValue(PLAN);
   verifyAssets.mockResolvedValue({ verified: true } as Awaited<ReturnType<typeof assetActivities.verifyAssets>>);
   report.mockResolvedValue(ORDER_STATUS.REPORTED);
-  scriptWaits(waits, { [PRIORITIZE]: { lineId: LINE, printers: PRINTERS }, [COLLATE]: bag(UNITS) });
+  scriptWaits(waits, { [PRIORITIZE]: { line: LINE, printers: PRINTERS }, [COLLATE]: bag(UNITS) });
 });
 
 describe('unitsOf', () => {
@@ -68,7 +68,7 @@ describe('salesOrderPipeline', () => {
   it('starts one unit run per reserved printer, on the reserved line', async () => {
     await salesOrderPipeline(input);
     expect(startWorkflow.mock.calls).toEqual(UNITS.map((unitId) => [orderPipelineWorkflow, { workflowID: unitWorkflowId('esc-1001', unitId) }]));
-    expect(startUnit.mock.calls.map(([unit]) => [unit.unitId, unit.serialNumber, unit.lineId])).toEqual(
+    expect(startUnit.mock.calls.map(([unit]) => [unit.unitId, unit.serialNumber, unit.line])).toEqual(
       UNITS.map((unitId, i) => [unitId, PRINTERS[i], LINE]),
     );
     expect(startUnit.mock.calls[2][0]).toMatchObject({ escalationId: 'esc-1001', salesOrderId: SALES_ORDER_ID, profile: PROFILE, item: { orderId: 'A-1043' } });
@@ -100,7 +100,7 @@ describe('salesOrderPipeline', () => {
   });
 
   it('reports a bag that closed short as not completed, with the units it holds', async () => {
-    scriptWaits(waits, { [PRIORITIZE]: { lineId: LINE, printers: PRINTERS }, [COLLATE]: bag(UNITS.slice(0, 2), 'timeout') });
+    scriptWaits(waits, { [PRIORITIZE]: { line: LINE, printers: PRINTERS }, [COLLATE]: bag(UNITS.slice(0, 2), 'timeout') });
     await salesOrderPipeline(input);
     expect(report.mock.calls[0][2]).toEqual({
       completed: false, site: 'site-1', salesOrderId: SALES_ORDER_ID, units: UNITS.slice(0, 2), notes: `${SALES_ORDER_ID} bagged 2 of 3 units`,
@@ -108,7 +108,7 @@ describe('salesOrderPipeline', () => {
   });
 
   it('reports an expired bag as not completed', async () => {
-    scriptWaits(waits, { [PRIORITIZE]: { lineId: LINE, printers: PRINTERS }, [COLLATE]: false });
+    scriptWaits(waits, { [PRIORITIZE]: { line: LINE, printers: PRINTERS }, [COLLATE]: false });
     await salesOrderPipeline(input);
     expect(report.mock.calls[0][2]).toMatchObject({ completed: false, units: [], notes: `${SALES_ORDER_ID} bagged 0 of 3 units` });
   });
@@ -130,7 +130,7 @@ describe('salesOrderPipeline', () => {
   });
 
   it('starts no unit when fewer printers came back than units', async () => {
-    scriptWaits(waits, { [PRIORITIZE]: { lineId: LINE, printers: PRINTERS.slice(0, 2) } });
+    scriptWaits(waits, { [PRIORITIZE]: { line: LINE, printers: PRINTERS.slice(0, 2) } });
     await salesOrderPipeline(input);
     expect(startWorkflow).not.toHaveBeenCalled();
     expect(report.mock.calls[0][2].completed).toBe(false);

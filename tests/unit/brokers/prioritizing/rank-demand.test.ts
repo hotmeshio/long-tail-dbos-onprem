@@ -13,17 +13,17 @@ describe('demandOf', () => {
   it('reads the owner, printer count, profile, line and reprint from the row', () => {
     const row: BrokerRow = {
       id: 'd-1', priority: 2, created_at: '2026-01-01T00:00:05Z',
-      metadata: { ownerId: 'A-1042-1', printers: 1, ...PROFILE, lineId: 'line-02', reprint: true },
+      metadata: { ownerId: 'A-1042-1', printers: 1, ...PROFILE, line: 'line-02', reprint: true },
     };
     expect(demandOf(row)).toEqual({
-      id: 'd-1', ownerId: 'A-1042-1', printers: 1, profile: PROFILE, lineId: 'line-02', reprint: true, priority: 2, createdAt: '2026-01-01T00:00:05Z',
+      id: 'd-1', ownerId: 'A-1042-1', printers: 1, profile: PROFILE, line: 'line-02', reprint: true, priority: 2, createdAt: '2026-01-01T00:00:05Z',
     });
   });
 
   it('defaults a bare row to one printer, no line, a first print at priority 3', () => {
     const read = demandOf({ id: 'd-2', metadata: null });
     expect(read).toMatchObject({ ownerId: '', printers: 1, reprint: false, priority: 3, createdAt: '' });
-    expect(read).not.toHaveProperty('lineId');
+    expect(read).not.toHaveProperty('line');
   });
 
   it('counts at least one printer and reads reprint only when it is true', () => {
@@ -57,6 +57,6 @@ describe('linesFor', () => {
   });
 
   it('keeps a demand with a line on that line', () => {
-    expect(linesFor(demand('A-1042-1', { lineId: 'line-02' }), LINES)).toEqual(['line-02']);
+    expect(linesFor(demand('A-1042-1', { line: 'line-02' }), LINES)).toEqual(['line-02']);
   });
 });

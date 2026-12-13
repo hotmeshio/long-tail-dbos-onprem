@@ -19,13 +19,17 @@ vi.mock('../../../../../src/activities/escalations/needs', () => ({
 }));
 vi.mock('../../../../../src/activities/machines/printer-files', () => ({ stageOnPrinter: vi.fn(), clearFromPrinter: vi.fn() }));
 vi.mock('../../../../../src/activities/machines/handoff', () => ({ openHandoff: vi.fn() }));
+vi.mock('../../../../../src/activities/machines/fleet', () => ({
+  readMachine: vi.fn(async () => ({ machineId: 'p1s-01', line: 'line-01', attributes: { position: 1, cell: 'print', filament: 'PLA', nozzle: '0.4' } })),
+  changeMachine: vi.fn(async () => ({ ok: true, machine: {} })),
+}));
 
 const waits = conditional as unknown as Mock;
 const ID = 'twin-p1s-01';
 const JOB = { needId: 'need-1', unitId: 'T-9001-1', orderId: 'T-9001', gcodeUrl: 'u', sha256: 's', attempt: 1, jobId: `${ID}-0-printing` };
 const input = (overrides: Partial<PrinterTwinInput>): PrinterTwinInput => ({
-  siteId: 'site-1', fleetId: 'printer', machineId: 'p1s-01', serialNumber: 'PRN-001', printerModel: 'P1S', filament: 'PLA', nozzle: '0.4', lineId: 'line-01',
-  position: 1, printTimeout: '6h', ...overrides,
+  siteId: 'site-1', fleetId: 'printer', machineId: 'p1s-01', serialNumber: 'PRN-001',
+  printTimeout: '6h', ...overrides,
 });
 const harvesting = () => input({ state: PRINTER_STATE.HARVESTING, carrierId: 'PL-1', job: JOB, unitId: 'T-9001-1' });
 

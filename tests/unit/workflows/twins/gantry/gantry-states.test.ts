@@ -69,4 +69,12 @@ describe('nextGantryState', () => {
     expect(nextGantryState(busy, { kind: 'offline' })).toBe(busy);
     expect(nextGantryState(busy, { kind: 'online' })).toBe(busy);
   });
+
+  it('takes the plate type the person signed it back with, and keeps it through its actions', () => {
+    const twin = { state: GANTRY_STATE.SERVICING, position: 2, stop: null, code: 'jam', note: null, plateType: 'textured-pei' };
+    const serviced = nextGantryState(twin, { kind: 'serviced', plateType: 'smooth-pei' })!;
+    expect(serviced).toMatchObject({ state: GANTRY_STATE.WAITING, plateType: 'smooth-pei' });
+    expect(nextGantryState(serviced, { kind: 'serviced' })!.plateType).toBe('smooth-pei');
+    expect(nextGantryState({ ...serviced, state: GANTRY_STATE.WORKING }, { kind: 'moved', ok: true })!.plateType).toBe('smooth-pei');
+  });
 });

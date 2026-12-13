@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   COLLATING_FORM, COLLATING_LIST, HUMAN_ROLES, MACHINE_LIST, NEED_FORM, NEED_LIST, PACKAGING_FORM, PACKAGING_LIST, PRIORITIZING_LIST,
-  REVIEW_FORM, SERVICE_FORM, STOP_FORM, STOP_LIST, roles,
+  GANTRY_SERVICE_FORM, REVIEW_FORM, SERVICE_FORM, STATION_SERVICE_FORM, STOP_FORM, STOP_LIST, roles,
 } from '../../../src/config/roles';
 import { OUTCOME, ROLE } from '../../../src/modules/constants';
 
@@ -78,14 +78,18 @@ describe('roles', () => {
     }
   });
 
-  it('gives the servicing queues the form that signs a machine back', () => {
-    for (const name of [ROLE.PRINT_SERVICING, ROLE.GANTRY_SERVICING]) {
-      expect(roleOf(name)).toMatchObject({ form_schema: SERVICE_FORM, entity_facet: 'serialNumber' });
-    }
+  it('gives each servicing queue the form that signs its machine back with its settings', () => {
+    expect(roleOf(ROLE.PRINT_SERVICING)).toMatchObject({ form_schema: SERVICE_FORM, entity_facet: 'serialNumber' });
+    expect(roleOf(ROLE.GANTRY_SERVICING)).toMatchObject({ form_schema: GANTRY_SERVICE_FORM, entity_facet: 'serialNumber' });
+    expect(roleOf(ROLE.STATION_SERVICING)).toMatchObject({ form_schema: STATION_SERVICE_FORM });
+    expect(Object.keys(SERVICE_FORM.properties)).toEqual(expect.arrayContaining(['line', 'cell', 'position', 'filament', 'nozzle']));
+    expect(Object.keys(GANTRY_SERVICE_FORM.properties)).toEqual(expect.arrayContaining(['line', 'cell', 'plateType']));
+    expect(GANTRY_SERVICE_FORM.properties).not.toHaveProperty('carrierId');
+    expect(Object.keys(STATION_SERVICE_FORM.properties)).toEqual(expect.arrayContaining(['line', 'cell']));
   });
 
   it('lists every field of its own forms in the order it shows', () => {
-    for (const form of [NEED_FORM, REVIEW_FORM, STOP_FORM, SERVICE_FORM, PACKAGING_FORM, COLLATING_FORM]) {
+    for (const form of [NEED_FORM, REVIEW_FORM, STOP_FORM, SERVICE_FORM, GANTRY_SERVICE_FORM, STATION_SERVICE_FORM, PACKAGING_FORM, COLLATING_FORM]) {
       expect(form['x-lt-order']).toEqual(Object.keys(form.properties));
     }
   });

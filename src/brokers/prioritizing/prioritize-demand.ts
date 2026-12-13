@@ -14,13 +14,13 @@ const claimedOf = (result: Result): BrokerRow[] => {
 };
 
 /** Claim the demand's printers on one line, all or none, for the reservation window. */
-async function reserve(lt: LTClient, demand: DemandRow, lineId: string): Promise<BrokerRow[]> {
+async function reserve(lt: LTClient, demand: DemandRow, line: string): Promise<BrokerRow[]> {
   const result: Result = await lt.escalations.claimByFacets({
     query: {
       role: ROLE.PRINTER,
       subtypes: [PRINTER_STATE.IDLING],
       status: ESCALATION_STATUS.PENDING,
-      facets: { lineId, ...demand.profile },
+      facets: { line, model: demand.profile.printerModel, filament: demand.profile.filament, nozzle: demand.profile.nozzle },
     },
     limit: demand.printers,
     durationMinutes: RESERVATION_MINUTES,
@@ -30,9 +30,9 @@ async function reserve(lt: LTClient, demand: DemandRow, lineId: string): Promise
 }
 
 /** Give the demand its line and printers. A demand that ended meanwhile hands its printers back. */
-async function award(lt: LTClient, demand: DemandRow, lineId: string, claimed: BrokerRow[]): Promise<boolean> {
+async function award(lt: LTClient, demand: DemandRow, line: string, claimed: BrokerRow[]): Promise<boolean> {
   const printers = claimed.map((row) => String(row.metadata?.serialNumber ?? ''));
-  const result: Result = await lt.escalations.resolve({ id: demand.id, resolverPayload: { lineId, printers } });
+  const result: Result = await lt.escalations.resolve({ id: demand.id, resolverPayload: { line, printers } });
   if (result.status < 400) return true;
   for (const row of claimed) await lt.escalations.release({ id: row.id, quiet: true });
   return false;
@@ -40,9 +40,9 @@ async function award(lt: LTClient, demand: DemandRow, lineId: string, claimed: B
 
 /** Serve one demand on the first line that has every printer it asks for. */
 async function serve(lt: LTClient, demand: DemandRow, lines: string[]): Promise<boolean> {
-  for (const lineId of linesFor(demand, lines)) {
-    const claimed = await reserve(lt, demand, lineId);
-    if (claimed.length === demand.printers) return award(lt, demand, lineId, claimed);
+  for (const line of linesFor(demand, lines)) {
+    const claimed = await reserve(lt, demand, line);
+    if (claimed.length === demand.printers) return award(lt, demand, line, claimed);
   }
   return false;
 }

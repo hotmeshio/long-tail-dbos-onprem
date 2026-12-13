@@ -22,6 +22,13 @@ describe('siteFleets', () => {
     for (const each of fleets) expect(each).toMatchObject({ siteId: 'site-1', machines: [], reset: false, provision: WORKFLOW.PROVISION_MACHINE });
   });
 
+  it('names the tags each fleet\'s rows carry from the registry, and what no two machines may share', () => {
+    expect(fleet(FLEET.PRINTER)).toMatchObject({ facets: ['line', 'cell', 'position', 'model', 'filament', 'nozzle'], unique: [['line', 'position']] });
+    expect(fleet(FLEET.GANTRY)).toMatchObject({ facets: ['line', 'cell', 'plateType'], unique: [['line']] });
+    expect(fleet(FLEET.EDGER)).toMatchObject({ facets: ['line', 'cell'] });
+    expect(fleet(FLEET.EDGER)).not.toHaveProperty('unique');
+  });
+
   it('names the queues each cell takes work from, and binds governors to their fleet', () => {
     expect(fleet(FLEET.EDGER).roles).toEqual({ receivers: [ROLE.EDGING] });
     expect(fleet(FLEET.GANTRY).roles).toEqual({ receivers: [ROLE.HARVESTING, ROLE.PLATING] });

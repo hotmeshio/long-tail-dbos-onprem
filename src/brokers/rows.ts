@@ -23,5 +23,5 @@ export function rowsOf(result: { status: number; data?: unknown; error?: string 
 /** The account of the fleet a machine's row belongs to. */
 export function fleetAccountOf(row: BrokerRow): string {
   const md = row.metadata ?? {};
-  return Machines.controllerName(String(md.siteId ?? ''), String(md.fleetId ?? md.lineId ?? ''));
+  return Machines.controllerName(String(md.siteId ?? ''), String(Machines.rowFleetId(md) ?? ''));
 }

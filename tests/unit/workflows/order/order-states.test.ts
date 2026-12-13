@@ -38,11 +38,11 @@ describe('the first state and the final step', () => {
 describe('a unit asking for a printer', () => {
   it('prints on the first printer reserved for it, as the same attempt', () => {
     const asking = reprinting(2, 'HMS-0300');
-    expect(nextOrderState(asking, { lineId: 'line-01', printers: ['PRN-003'] })).toEqual({ step: PRINTING, attempt: 2, serialNumber: 'PRN-003' });
+    expect(nextOrderState(asking, { line: 'line-01', printers: ['PRN-003'] })).toEqual({ step: PRINTING, attempt: 2, serialNumber: 'PRN-003' });
   });
 
   it('goes to review when no printer was reserved', () => {
-    expect(nextOrderState(reprinting(2, 'x'), { lineId: 'line-01', printers: [] })).toMatchObject({ step: REVIEWER, stoppedAt: PRIORITIZING, reason: 'no printer was reserved' });
+    expect(nextOrderState(reprinting(2, 'x'), { line: 'line-01', printers: [] })).toMatchObject({ step: REVIEWER, stoppedAt: PRIORITIZING, reason: 'no printer was reserved' });
   });
 });
 

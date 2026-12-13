@@ -25,6 +25,8 @@ export interface GantryTwinState {
   code: string | null;
   /** What a person said when they sent it there. */
   note?: string | null;
+  /** The plate type it handles, as the registry holds it. */
+  plateType?: string;
 }
 
 export type GantryWake =
@@ -35,7 +37,7 @@ export type GantryWake =
   | { kind: 'trouble'; code?: string | null; note?: string | null }
   | { kind: 'bound'; stop: GantryStopJob }
   | { kind: 'moved'; ok: boolean; code?: string | null }
-  | { kind: 'serviced' };
+  | { kind: 'serviced'; plateType?: string };
 
 /** The gantry's next state. Null ends the twin. */
 export function nextGantryState(twin: GantryTwinState, wake: GantryWake): GantryTwinState | null {
@@ -56,6 +58,7 @@ export function nextGantryState(twin: GantryTwinState, wake: GantryWake): Gantry
       // A bed with no part is the printer's fault: the gantry did its part and waits for the next stop.
       const sound = wake.ok || isFaultAtPrinter(wake.code);
       return {
+        ...twin,
         state: sound ? GANTRY_STATE.WAITING : GANTRY_STATE.SERVICING,
         position: twin.stop?.position ?? twin.position,
         stop: null,
@@ -64,6 +67,6 @@ export function nextGantryState(twin: GantryTwinState, wake: GantryWake): Gantry
       };
     }
     case 'serviced':
-      return { ...twin, state: GANTRY_STATE.WAITING, stop: null, code: null, note: null };
+      return { ...twin, state: GANTRY_STATE.WAITING, stop: null, code: null, note: null, ...(wake.plateType ? { plateType: wake.plateType } : {}) };
   }
 }

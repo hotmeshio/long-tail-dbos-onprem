@@ -1,11 +1,15 @@
 import { PRINTER_DEFAULTS } from '../../floor/machine-request';
-import { FLEET, LINE_DEFAULT, type FleetId } from '../../modules/constants';
+import { FLEET, type FleetId } from '../../modules/constants';
+import { machineSettingFields } from '../machine-settings';
 
 const SECTION_MACHINE = 'The machine';
 const SECTION_PRINTER = 'The printer';
 const SECTION_STATION = 'The station';
 
 const showFor = (fleetId: FleetId) => `input.fleetId=${fleetId}`;
+/** The settings a machine is onboarded with; its servicing forms offer the same. */
+const settings = machineSettingFields('input.fleetId', SECTION_MACHINE);
+
 /** Every station fleet: neither printers nor the gantry. */
 const SHOW_FOR_STATION = [`input.fleetId!=${FLEET.PRINTER}`, `input.fleetId!=${FLEET.GANTRY}`];
 
@@ -25,8 +29,9 @@ export const PROVISION_MACHINE_INPUT_SCHEMA = {
     '| mounter, edger, inspector | A station | Its twin runs and takes plates as they arrive |',
     '',
     'The machine id is the name the machine uses on MQTT. The serial number is what its label and its scans read.',
+    'Its line, cell and settings can change later, when it is signed back from servicing.',
   ].join('\n'),
-  'x-lt-order': ['fleetId', 'machineId', 'serialNumber', 'description', 'lineId', 'position', 'model', 'filament', 'recipe'],
+  'x-lt-order': ['fleetId', 'machineId', 'serialNumber', 'description', 'line', 'cell', 'position', 'model', 'filament', 'nozzle', 'plateType', 'recipe'],
   required: ['fleetId', 'machineId', 'position', 'recipe'],
   properties: {
     fleetId: {
@@ -65,37 +70,12 @@ export const PROVISION_MACHINE_INPUT_SCHEMA = {
       description: 'A line for the Machines page',
       'x-lt-section': SECTION_MACHINE,
     },
-    lineId: {
-      type: 'string',
-      title: 'Line',
-      description: 'The production line it serves',
-      default: LINE_DEFAULT,
-      pattern: '^[a-z0-9]+(-[a-z0-9]+)*$',
-      'x-lt-pattern-error': 'Lowercase letters, digits and dashes',
-      'x-lt-section': SECTION_MACHINE,
-    },
-    position: {
-      type: 'integer',
-      title: 'Position',
-      description: 'Its place in the printer row, counted from 1; the gantry travels by it',
-      minimum: 1,
-      'x-lt-section': SECTION_PRINTER,
-      'x-lt-showIf': showFor(FLEET.PRINTER),
-    },
+    ...settings,
     model: {
       type: 'string',
       title: 'Model',
       description: 'Orders ask for a printer by model',
       default: PRINTER_DEFAULTS.model,
-      'x-lt-section': SECTION_PRINTER,
-      'x-lt-showIf': showFor(FLEET.PRINTER),
-    },
-    filament: {
-      type: 'string',
-      title: 'Filament',
-      description: 'The material loaded',
-      enum: ['PLA', 'PETG'],
-      default: PRINTER_DEFAULTS.filament,
       'x-lt-section': SECTION_PRINTER,
       'x-lt-showIf': showFor(FLEET.PRINTER),
     },

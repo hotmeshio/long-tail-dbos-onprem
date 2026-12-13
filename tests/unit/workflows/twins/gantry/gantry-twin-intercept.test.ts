@@ -19,6 +19,11 @@ vi.mock('../../../../../src/lib/durable', () => ({ proxySteps: vi.fn((activities
 vi.mock('../../../../../src/workflows/twins/twin-restart', () => ({ registerTwin: vi.fn((fn: unknown) => fn) }));
 vi.mock('../../../../../src/activities/escalations/needs', () => ({ resolveNeedAs: vi.fn(async () => true) }));
 vi.mock('../../../../../src/activities/machines/handoff', () => ({ openHandoff: vi.fn(async () => ({ id: 'h-1' })), withdrawHandoff: vi.fn(async () => true) }));
+vi.mock('../../../../../src/activities/machines/fleet', () => ({
+  readMachine: vi.fn(async () => ({ machineId: 'm', line: 'line-01', attributes: { cell: 'print', plateType: 'textured-pei' } })),
+  changeMachine: vi.fn(async () => ({ ok: true, machine: {} })),
+}));
+
 
 const waits = conditional as unknown as Mock;
 const ID = 'twin-gantry-01';
@@ -63,7 +68,7 @@ describe('a person steps in on the gantry', () => {
     const service = waitConfig(waits, `${ID}-2-${GANTRY_STATE.SERVICING}`);
     expect(service.description).toBe('gantry-01 needs servicing: sent-to-servicing:other');
     expect(service.metadata).toMatchObject({ code: 'sent-to-servicing:other' });
-    expect(service.envelope).toEqual({ formDefaults: { note: 'plate stuck in the gripper' } });
+    expect(service.envelope).toEqual({ formDefaults: { line: 'line-01', cell: 'print', plateType: 'textured-pei', note: 'plate stuck in the gripper' } });
   });
 
   it('names the printer and the order on a swap, and sends the action as a handoff before it watches', async () => {

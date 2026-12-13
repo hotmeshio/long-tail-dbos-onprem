@@ -5,7 +5,8 @@ import { conditional } from '@hotmeshio/long-tail-dbos';
 import * as needActivities from '../../../activities/escalations/needs';
 import { proxySteps } from '../../../lib/durable';
 import { registerTwin } from '../twin-restart';
-import { ALARM_LEVEL, ROLE, ROW_TYPE, STATION_REPORT_EVERY, STATION_STATE, WORKFLOW, twinWorkflowId } from '../../../modules/constants';
+import { signBack } from '../sign-back';
+import { ALARM_LEVEL, ROLE, ROW_TYPE, STATION_REPORT_EVERY, STATION_STATE, WORKFLOW, twinWorkflowId, type FleetId } from '../../../modules/constants';
 import { nextStationState, type StationState } from './station-states';
 import { ALARM, ALARM_CLEARED, ALARM_ITEM, OFFLINE, ONLINE, latestAlarm, wakeKind, type WatchWake } from '../twin-watch';
 import { stationFormFor } from './station-form';
@@ -58,25 +59,26 @@ function watchStation(key: string, input: StationTwinInput, state: WatchedState)
 }
 
 /**
- * A stopped station waits for a person in station servicing. Its plates wait
- * on the conveyor meanwhile: the site answers no scan from it.
+ * A stopped station waits for a person in station servicing, who signs it back
+ * with its line and cell as they are now (signBack). Its plates wait on the
+ * conveyor meanwhile: the site answers no scan from it.
  */
 async function awaitService(key: string, input: StationTwinInput, code: string | null): Promise<ServiceWake> {
-  const serviced = await conditional<{ note?: string }>(key, {
+  const signed = await signBack<{ note?: string }>(key, input.fleetId as FleetId, input.machineId, {}, ({ defaults, refusal }) => ({
     role: ROLE.STATION_SERVICING,
     type: ROW_TYPE.SERVICE,
     subtype: STATION_STATE.FAULTED,
-    description: code ? `${input.machineId} needs servicing: ${code}` : `${input.machineId} needs servicing`,
+    description: `${input.machineId} needs servicing${refusal ? `: ${refusal}` : code ? `: ${code}` : ''}`,
     priority: 1,
     metadata: {
       siteId: input.siteId, fleetId: input.fleetId, machineId: input.machineId, serialNumber: input.serialNumber, process: input.process,
-      ...(code ? { code } : {}), machineState: STATION_STATE.FAULTED,
+      ...(code ? { code } : {}), ...(refusal ? { refusal } : {}), machineState: STATION_STATE.FAULTED,
     },
-    signalKey: key,
+    envelope: { formDefaults: defaults },
     timeout: SERVICE_TIMEOUT,
-  });
-  if (serviced === null) return 'cancelled';
-  return serviced ? 'serviced' : 'again';
+  }));
+  if (signed === null) return 'cancelled';
+  return signed ? 'serviced' : 'again';
 }
 
 /**

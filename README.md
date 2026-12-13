@@ -128,7 +128,7 @@ A sales order on this site is a DBOS workflow, [`salesOrderPipeline`](src/workfl
 
 Every machine has a twin: a DBOS workflow in [`src/workflows/twins/`](src/workflows/twins/) that keeps one escalation open for the state the machine is in. The fleet's gateway hears the machine over MQTT and wakes the twin when the state ends. Every escalation carries the machine's `serialNumber`, so a machine's history is one facet search.
 
-The tutorial floor ([`src/floor/tutorial-floor.ts`](src/floor/tutorial-floor.ts)) is four printers in a row, a gantry over them and three stations on a conveyor. Each kind of machine is a fleet, a cell, and every machine names the line it serves, `line-01`. The start config seeds the five fleets in the order a unit meets them (`stage`), with their governors ([`src/fleets/index.ts`](src/fleets/index.ts)); the Fleets page draws them as site-1 > line-01 > printer, gantry, mounter, edger, inspector.
+The tutorial floor ([`src/floor/tutorial-floor.ts`](src/floor/tutorial-floor.ts)) is four printers in a row, a gantry over them and three stations on a conveyor. Each kind of machine is a fleet, and every machine names the line it serves, `line-01`, and the cell it works in: the printers and the gantry in `print`, the stations in `finishing`. The start config seeds the five fleets in the order a unit meets them (`stage`), with their governors and the tags their rows carry from the registry ([`src/fleets/index.ts`](src/fleets/index.ts)). A machine moves to another line or cell when it is signed back from servicing ([a machine's settings](docs/machines.md#a-machines-settings)).
 
 | Fleet | Machines | Twin |
 |---|---|---|
@@ -142,7 +142,7 @@ The tutorial floor ([`src/floor/tutorial-floor.ts`](src/floor/tutorial-floor.ts)
 | `idling` | The printing broker binds the unit it is reserved for, or the printer goes offline |
 | `printing` | The job finishes or stops |
 | `harvesting` | The gantry or a person lifts the plate off |
-| `print-servicing` | A person signs the machine back |
+| `print-servicing` | A person signs the machine back, with its line, cell and settings as they are now |
 | `offline` | The printer is seen again and idles on the plate it held, or the grace period runs out and it moves to `print-servicing` |
 
 Each state is a pure function in a `*-states.ts` file beside its twin (for example [`printer-states.ts`](src/workflows/twins/printer/printer-states.ts)), so the whole state machine reads and tests without DBOS.
@@ -237,7 +237,7 @@ The scans run the rules in `scan-schemes.ts`, so the agent's scan and Pat's scan
 
 ## Code owns the configuration
 
-The roles, forms, list schemas, scan schemes, search, people and workers are owned by code: every boot applies [`src/config/`](src/config/) to the site's database. The machine registry owns the fleets, so a provisioned machine stays across restarts.
+The roles, forms, list schemas, scan schemes, search, people, workers and the domain dictionary are owned by code: every boot applies [`src/config/`](src/config/) to the site's database. The dictionary ([`src/config/domain.ts`](src/config/domain.ts)) gives MCP clients the floor's words, which rows are which, and runbooks such as moving a printer, in the server's instructions and through `get_domain_context`. The machine registry owns the fleets, so a provisioned machine stays across restarts.
 
 ## Run the full simulation
 
