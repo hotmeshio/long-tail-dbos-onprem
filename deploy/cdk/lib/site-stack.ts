@@ -7,7 +7,7 @@ import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import { Construct } from 'constructs';
 
-import { ASSET_PORT, CONTAINER_PORT, POSTGRES_PORT, type DeployConfig } from './config';
+import { ASSET_PORT, CONTAINER_PORT, MQTT_PROTOCOL, MQTT_USERNAME, POSTGRES_PORT, type DeployConfig } from './config';
 import { CLOUD_BOT_FIELD } from './storage-stack';
 
 const LAUNCH_TYPE = 'EXTERNAL';
@@ -48,8 +48,8 @@ export interface SiteStackProps extends cdk.StackProps {
 /**
  * The site as ECS sees it: a cluster the machine registers into through
  * Systems Manager, the role the machine holds, and the app as one service on
- * that machine. The app shares the machine's network, where Postgres, NATS
- * and Mosquitto listen.
+ * that machine. The app shares the machine's network, where Postgres and
+ * NATS listen.
  */
 export class SiteStack extends cdk.Stack {
   public readonly instanceRole: iam.Role;
@@ -117,6 +117,8 @@ export class SiteStack extends cdk.Stack {
         ASSET_BASE_URL: config.assetBaseUrl,
         MACHINE_TRANSPORT: 'mqtt',
         MACHINE_MQTT_URL: config.mqttUrl,
+        MACHINE_MQTT_PROTOCOL: MQTT_PROTOCOL,
+        MACHINE_MQTT_USERNAME: MQTT_USERNAME,
         // The line spec confirms each event with its own receipt as soon as the site has saved it.
         MACHINE_RECEIPT_DELAY_MS: '0',
         // Broker status is display only; a pass, recovery or backoff still writes at once.
@@ -130,6 +132,7 @@ export class SiteStack extends cdk.Stack {
         JWT_SECRET: ecs.Secret.fromSecretsManager(props.jwtSecret),
         LT_ADMIN_PASSWORD: ecs.Secret.fromSecretsManager(props.adminPasswordSecret),
         NATS_TOKEN: ecs.Secret.fromSecretsManager(props.natsTokenSecret),
+        MACHINE_MQTT_PASSWORD: ecs.Secret.fromSecretsManager(props.natsTokenSecret),
         POSTGRES_PASSWORD: ecs.Secret.fromSecretsManager(props.postgresPasswordSecret),
         CLOUD_API_KEY: ecs.Secret.fromSecretsManager(props.cloudBotSecret, CLOUD_BOT_FIELD.API_KEY),
         CLOUD_BOT_ID: ecs.Secret.fromSecretsManager(props.cloudBotSecret, CLOUD_BOT_FIELD.BOT_ID),
@@ -151,6 +154,8 @@ export class SiteStack extends cdk.Stack {
         environment: {
           SITE_ID: config.siteId,
           MACHINE_MQTT_URL: config.mqttUrl,
+          MACHINE_MQTT_PROTOCOL: MQTT_PROTOCOL,
+          MACHINE_MQTT_USERNAME: MQTT_USERNAME,
           PRINT_SECONDS: String(config.mockPrintSeconds),
           STATION_SECONDS: MOCK_FLOOR.STATION_SECONDS,
           BAMBU_FTPS_PORTS: MOCK_FLOOR.PRINTER_FTPS_PORTS,
@@ -159,6 +164,7 @@ export class SiteStack extends cdk.Stack {
           SHARE_USER: MOCK_FLOOR.SHARE_USER,
           SHARE_PASSWORD: MOCK_FLOOR.SHARE_PASSWORD,
         },
+        secrets: { MACHINE_MQTT_PASSWORD: ecs.Secret.fromSecretsManager(props.natsTokenSecret) },
         logging: logTo(MOCK_FLOOR.NAME),
         enableRestartPolicy: true,
       });

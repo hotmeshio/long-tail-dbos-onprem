@@ -28,7 +28,6 @@ import { holdTwinRestarts, provisionMachineWorkflow, salesOrderPipelineWorkflow 
 try { require('dotenv/config'); } catch { /* env comes from the platform */ }
 
 const SHUTDOWN_GRACE_MS = 8000;
-const TRIAL_MQTT_VERSION = 5;
 const TRIAL_CLIENT = 'trial-programs';
 
 async function main(): Promise<void> {
@@ -105,7 +104,7 @@ async function main(): Promise<void> {
 
   // 8. Trials publish their programs to the mock floor's machines
   if (config.conveyor) {
-    const link = new Machines.MqttMachineLink({ url: config.conveyor.mqttUrl, protocolVersion: TRIAL_MQTT_VERSION });
+    const link = new Machines.MqttMachineLink(config.conveyor.mqtt);
     configureTrials({ siteId: config.siteId, publish: mqttPublish(config.siteId, link, TRIAL_CLIENT) });
   }
 

@@ -6,9 +6,13 @@ export const NATS_PORT = 4222;
 export const NATS_WS_PORT = 9222;
 export const POSTGRES_PORT = 5432;
 export const MQTT_PORT = 1883;
+/** MQTT 3.1.1, the version the NATS listener speaks. */
+export const MQTT_PROTOCOL = '4';
+/** NATS takes its token as the MQTT password; each client sends its own id as the username. */
+export const MQTT_USERNAME = '{clientId}';
 export const GITHUB_OIDC_HOST = 'token.actions.githubusercontent.com';
 
-/** Postgres, NATS and Mosquitto run on the machine itself; the app shares its network. */
+/** Postgres and NATS run on the machine itself; the app shares its network. */
 const HOST = '127.0.0.1';
 
 /** Log groups the machine ships to: the app, the services beside it, and the system journal. */

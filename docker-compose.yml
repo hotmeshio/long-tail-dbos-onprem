@@ -1,5 +1,5 @@
-# A factory site on one machine: Long Tail on DBOS, Postgres, NATS for the
-# dashboard's live updates, Mosquitto for the machines, and mock machines for
+# A factory site on one machine: Long Tail on DBOS, Postgres, one NATS server
+# for the dashboard's live updates and the machines' MQTT, and mock machines for
 # every fleet: printers, the gantry, and the stations on the conveyor.
 # The site takes its work from a cloud Long Tail at CLOUD_URL; the default
 # points at the long-tail-temporal-cloud stack on this machine.
@@ -49,7 +49,10 @@ services:
       PEOPLE_PASSWORD: ${PEOPLE_PASSWORD:-}
       PRINT_TIMEOUT: ${PRINT_TIMEOUT:-10m}
       MACHINE_TRANSPORT: mqtt
-      MACHINE_MQTT_URL: mqtt://mosquitto:1883
+      MACHINE_MQTT_URL: mqtt://nats:1883
+      MACHINE_MQTT_PROTOCOL: "4"
+      MACHINE_MQTT_USERNAME: "{clientId}"
+      MACHINE_MQTT_PASSWORD: dev_api_secret
       MACHINE_RECEIPT_DELAY_MS: ${MACHINE_RECEIPT_DELAY_MS:-0}
       LT_BROKER_STATUS_GAP_MS: ${LT_BROKER_STATUS_GAP_MS:-60000}
       LT_BASE_URL: http://localhost:3000
@@ -67,7 +70,6 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       nats: { condition: service_healthy }
-      mosquitto: { condition: service_healthy }
 
   # The site's file share: the stations read each job's files from it over SMB.
   share:
@@ -84,7 +86,10 @@ services:
     command: ["npx", "tsx", "mock/main.ts"]
     environment:
       SITE_ID: ${SITE_ID:-site-1}
-      MACHINE_MQTT_URL: mqtt://mosquitto:1883
+      MACHINE_MQTT_URL: mqtt://nats:1883
+      MACHINE_MQTT_PROTOCOL: "4"
+      MACHINE_MQTT_USERNAME: "{clientId}"
+      MACHINE_MQTT_PASSWORD: dev_api_secret
       PRINT_SECONDS: ${PRINT_SECONDS:-120}
       GANTRY_SECONDS: ${GANTRY_SECONDS:-2}
       STATION_SECONDS: ${STATION_SECONDS:-3}
@@ -99,7 +104,7 @@ services:
       - ./src:/app/src
       - ./mock:/app/mock
     depends_on:
-      mosquitto: { condition: service_healthy }
+      nats: { condition: service_healthy }
       share: { condition: service_started }
 
   postgres:
@@ -118,31 +123,23 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
 
+  # One broker: NATS clients on 4222, and the machines over MQTT 3.1.1 on 1883.
   nats:
-    image: nats:2-alpine
+    image: nats:2.11-alpine
     command: ["-c", "/etc/nats/nats.conf", "--auth", "dev_api_secret"]
     ports:
       - "${NATS_HOST_PORT:-4822}:4222"
-    volumes:
-      - ./docker/nats.conf:/etc/nats/nats.conf:ro
-    healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8222/healthz"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
-  mosquitto:
-    image: eclipse-mosquitto:2.0.20
-    ports:
       - "${MQTT_HOST_PORT:-1893}:1883"
     volumes:
-      - ./docker/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./docker/nats.conf:/etc/nats/nats.conf:ro
+      - natsdata:/data
     healthcheck:
-      test: ["CMD-SHELL", "nc -z localhost 1883"]
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8222/healthz?js-enabled-only=true"]
       interval: 5s
       timeout: 3s
       retries: 20
 
 volumes:
   pgdata:
+  natsdata:
   workdir:

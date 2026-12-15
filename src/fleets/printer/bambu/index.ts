@@ -9,9 +9,9 @@
  *   catalog.ts    what its error codes mean to a person
  *   state.ts      the one merged report kept per printer
  *
- * The printer hosts its own broker (`device/<serial>/request|report`). The
- * site broker bridges both under `{root}/{site}/{fleet}/{address}/`, and adds
- * `.../bridge` (1 or 0): whether the printer is reachable.
+ * The printer hosts its own broker (`device/<serial>/request|report`). A
+ * connector carries both to the site broker under `{root}/{site}/{fleet}/{address}/`,
+ * and adds `.../bridge` (1 or 0): whether the printer is reachable.
  */
 
 import { Machines, type FleetDef } from '@hotmeshio/long-tail';

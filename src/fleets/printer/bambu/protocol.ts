@@ -9,8 +9,8 @@
  *   device/<serial>/request   commands in   (`print.project_file`, `print.pause`, `pushing.pushall`, ...)
  *   device/<serial>/report    reports out   (`print.push_status`, and each command's acknowledgement)
  *
- * The site broker bridges both under `{root}/{site}/{fleet}/<serial>/`, and adds
- * `.../bridge` (1 or 0): whether the printer is reachable.
+ * A connector carries both to the site broker under `{root}/{site}/{fleet}/<serial>/`,
+ * and adds `.../bridge` (1 or 0): whether the printer is reachable.
  */
 
 /** The channels under each printer's level of the fleet's topics. */

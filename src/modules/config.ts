@@ -45,9 +45,33 @@ export interface CloudConfig {
   retry: { retries: number; baseDelayMs: number; maxDelayMs: number };
 }
 
+/** The site's MQTT listener, as every client that is not a gateway reaches it. */
+export interface MachineMqttConfig {
+  url: string;
+  /** 4 is MQTT 3.1.1, 5 is MQTT 5. */
+  protocolVersion: 4 | 5;
+  /** `{clientId}` stands for the client's own id. */
+  username?: string;
+  password?: string;
+}
+
+const MQTT_PROTOCOL_DEFAULT = 4;
+
+/** Reads the same variables the gateways do, so every client of the site speaks one protocol with one login. */
+export function loadMachineMqtt(env: Env = process.env): MachineMqttConfig {
+  const protocolVersion = envInt(env, 'MACHINE_MQTT_PROTOCOL', MQTT_PROTOCOL_DEFAULT);
+  if (protocolVersion !== 4 && protocolVersion !== 5) throw new Error(`MACHINE_MQTT_PROTOCOL must be 4 or 5, got "${protocolVersion}"`);
+  return {
+    url: envRequired(env, 'MACHINE_MQTT_URL'),
+    protocolVersion,
+    username: env.MACHINE_MQTT_USERNAME || undefined,
+    password: env.MACHINE_MQTT_PASSWORD || undefined,
+  };
+}
+
 /** The mock floor's conveyor: the broker its stations listen on, and how long a plate rides to its station. */
 export interface ConveyorConfig {
-  mqttUrl: string;
+  mqtt: MachineMqttConfig;
   minAgeSeconds: number;
 }
 
@@ -56,7 +80,7 @@ function envConveyor(env: Env, floor: FloorName | undefined): ConveyorConfig | u
   if (!floor) return undefined;
   const minAgeSeconds = envInt(env, 'CONVEYOR_MIN_AGE_SECONDS', 30);
   if (minAgeSeconds < 0) throw new Error(`CONVEYOR_MIN_AGE_SECONDS must be 0 or more, got "${minAgeSeconds}"`);
-  return { mqttUrl: envRequired(env, 'MACHINE_MQTT_URL'), minAgeSeconds };
+  return { mqtt: loadMachineMqtt(env), minAgeSeconds };
 }
 
 export interface AppConfig {

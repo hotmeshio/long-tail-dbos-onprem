@@ -36,7 +36,7 @@ describe('siteBrokers', () => {
   });
 
   it('runs the conveyor and the crew only for a site playing the mock floor, each on its queues and a timer', () => {
-    const brokers = siteBrokers({ ...SITE, conveyor: { mqttUrl: 'mqtt://localhost:1883', minAgeSeconds: 30 } });
+    const brokers = siteBrokers({ ...SITE, conveyor: { mqtt: { url: 'mqtt://localhost:1883', protocolVersion: 4 }, minAgeSeconds: 30 } });
     const named = (name: string) => brokers.find((broker) => broker.name === name)!;
     expect(brokers.map((broker) => broker.name)).toEqual([BROKER.INTAKE, BROKER.CONVEYOR, BROKER.PACKING, BROKER.REVIEWING, BROKER.SERVICING]);
     expect(named(BROKER.CONVEYOR)).toMatchObject({ roles: [ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.TRIALS], every: '5s' });
