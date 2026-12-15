@@ -43,8 +43,8 @@ fi
 
 # 5. Directories and files
 install -d -m 0755 "$INSTALL_DIR" "$SITE_DATA_DIR" "${SITE_DATA_DIR}/work"
-install -d -m 0700 "$CONFIG_DIR" "${SITE_DATA_DIR}/postgres"
-install -m 0644 "${SOURCE_DIR}/docker-compose.yml" "${SOURCE_DIR}/nats.conf" "${SOURCE_DIR}/mosquitto.conf" "${SOURCE_DIR}/machine-paths.sh" "$INSTALL_DIR/"
+install -d -m 0700 "$CONFIG_DIR" "${SITE_DATA_DIR}/postgres" "${SITE_DATA_DIR}/nats"
+install -m 0644 "${SOURCE_DIR}/docker-compose.yml" "${SOURCE_DIR}/nats.conf" "${SOURCE_DIR}/machine-paths.sh" "$INSTALL_DIR/"
 install -m 0755 "${SOURCE_DIR}/provision.sh" "${SOURCE_DIR}/register.sh" "${SOURCE_DIR}/sync-secrets.sh" \
   "${SOURCE_DIR}/compose-services.sh" "${SOURCE_DIR}/join-tailnet.sh" "$INSTALL_DIR/"
 install -d -m 0755 "${INSTALL_DIR}/samba"
@@ -60,7 +60,7 @@ chmod 0600 "$SITE_ENV"
 # 6. Services unit, started by register.sh once the secrets are on disk
 cat > "/etc/systemd/system/${SERVICES_UNIT}" <<UNIT
 [Unit]
-Description=Postgres, NATS and Mosquitto for the site
+Description=Postgres and NATS for the site
 Requires=docker.service
 After=docker.service
 

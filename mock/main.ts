@@ -2,6 +2,7 @@ import { Machines, type FleetDef, type MachineDef } from '@hotmeshio/long-tail';
 
 import { tutorialFloor } from '../src/floor/tutorial-floor';
 import { log } from '../src/lib/logger';
+import { loadMachineMqtt, type MachineMqttConfig } from '../src/modules/config';
 import { LOG_EVENTS, PROCESS } from '../src/modules/constants';
 import { Floor } from './floor';
 import { printerLogin } from '../src/floor/printer-access';
@@ -14,16 +15,9 @@ type Played = MockPrinter | MockGantry | MockStation;
 
 try { require('dotenv/config'); } catch { /* env comes from the platform */ }
 
-const MQTT_VERSION = 5;
 const DEFAULTS = { SITE_ID: 'site-1', TOPIC_ROOT: 'line/v1', TIMEZONE: 'America/Chicago' } as const;
 const SECONDS_ENV: Record<string, string> = { [PROCESS.PRINT]: 'PRINT_SECONDS', [PROCESS.MOVE]: 'GANTRY_SECONDS' };
 const STATION_SECONDS = 'STATION_SECONDS';
-
-function required(name: string): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`${name} is required`);
-  return value;
-}
 
 /** Seconds from the environment, or the machine's own cycle time. */
 function seconds(name: string, def: MachineDef): number {
@@ -71,7 +65,7 @@ export function oneMachine(argv: string[], fleets: FleetDef[]): FleetDef | null 
   return { ...fleet, machines: [def] };
 }
 
-function machinesOf(fleet: FleetDef, url: string, floor: Floor, programs: Programs, stationCapacity: number, tls: () => CardTls, readFile: () => ReadFile): Played[] {
+function machinesOf(fleet: FleetDef, mqtt: MachineMqttConfig, floor: Floor, programs: Programs, stationCapacity: number, tls: () => CardTls, readFile: () => ReadFile): Played[] {
   return fleet.machines.map((def) => {
     const id = def.machineId;
     const settings: MachineSettings = {
@@ -79,7 +73,7 @@ function machinesOf(fleet: FleetDef, url: string, floor: Floor, programs: Progra
       cycleMs: seconds(SECONDS_ENV[def.process] ?? STATION_SECONDS, def) * 1000,
       heartbeats: true,
     };
-    const link = new Machines.MqttMachineLink({ url, protocolVersion: MQTT_VERSION });
+    const link = new Machines.MqttMachineLink(mqtt);
     if (def.process === PROCESS.PRINT) {
       const card = { ...printerLogin(id), tls: tls() };
       return new MockPrinter(def, fleet, link, { topicRoot: settings.topicRoot, cycleMs: settings.cycleMs, heartbeats: settings.heartbeats, programs, card });
@@ -93,10 +87,10 @@ function machinesOf(fleet: FleetDef, url: string, floor: Floor, programs: Progra
 }
 
 async function main(): Promise<void> {
-  const url = required('MACHINE_MQTT_URL');
+  const mqtt = loadMachineMqtt();
   const siteId = process.env.SITE_ID || DEFAULTS.SITE_ID;
   const programs = new Programs(siteId);
-  await programs.start(new Machines.MqttMachineLink({ url, protocolVersion: MQTT_VERSION }));
+  await programs.start(new Machines.MqttMachineLink(mqtt));
   const fleets = floorFleets(siteId);
   const one = oneMachine(process.argv, fleets);
   const floor = new Floor();
@@ -105,7 +99,7 @@ async function main(): Promise<void> {
   const tls = () => (made ??= cardTls());
   let reader: ReadFile | undefined;
   const readFile = () => (reader ??= smbReader(shareLogin()));
-  const machines = (one ? [one] : fleets).flatMap((fleet) => machinesOf(fleet, url, floor, programs, stationCapacity, tls, readFile));
+  const machines = (one ? [one] : fleets).flatMap((fleet) => machinesOf(fleet, mqtt, floor, programs, stationCapacity, tls, readFile));
   for (const machine of machines) await machine.start();
 
   const stop = () => void Promise.all(machines.map((machine) => machine.stop())).finally(() => process.exit(0));

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { CLOUD_ROLE, LINE_DEFAULT } from '../../../src/modules/constants';
-import { dbosSystemDatabaseUrl, envInt, envRequired, envStr, loadConfig } from '../../../src/modules/config';
+import { dbosSystemDatabaseUrl, envInt, envRequired, envStr, loadConfig, loadMachineMqtt } from '../../../src/modules/config';
 
 const KEYED = { CLOUD_URL: 'http://cloud.invalid', CLOUD_API_KEY: 'lt_bot_test', CLOUD_BOT_ID: 'bot-test' };
 const load = (env: NodeJS.ProcessEnv = {}) => loadConfig({ ...KEYED, ...env });
@@ -159,12 +159,31 @@ describe('SITE_FLOOR', () => {
   });
 });
 
+describe('loadMachineMqtt', () => {
+  const URL = { MACHINE_MQTT_URL: 'mqtt://broker:1883' };
+
+  it('speaks MQTT 3.1.1 unless told otherwise', () => {
+    expect(loadMachineMqtt(URL)).toEqual({ url: 'mqtt://broker:1883', protocolVersion: 4 });
+    expect(loadMachineMqtt({ ...URL, MACHINE_MQTT_PROTOCOL: '5' }).protocolVersion).toBe(5);
+  });
+
+  it('carries the login the gateways use', () => {
+    const mqtt = loadMachineMqtt({ ...URL, MACHINE_MQTT_USERNAME: '{clientId}', MACHINE_MQTT_PASSWORD: 'token' });
+    expect(mqtt).toMatchObject({ username: '{clientId}', password: 'token' });
+  });
+
+  it('throws for a protocol that is not 4 or 5, or no broker', () => {
+    expect(() => loadMachineMqtt({ ...URL, MACHINE_MQTT_PROTOCOL: '3' })).toThrow('MACHINE_MQTT_PROTOCOL must be 4 or 5, got "3"');
+    expect(() => loadMachineMqtt({})).toThrow('MACHINE_MQTT_URL is required');
+  });
+});
+
 describe('the conveyor', () => {
   const FLOOR = { SITE_FLOOR: 'tutorial', MACHINE_MQTT_URL: 'mqtt://broker:1883' };
 
   it('runs only with the mock floor', () => {
     expect(load().conveyor).toBeUndefined();
-    expect(load(FLOOR).conveyor).toEqual({ mqttUrl: 'mqtt://broker:1883', minAgeSeconds: 30 });
+    expect(load(FLOOR).conveyor).toEqual({ mqtt: { url: 'mqtt://broker:1883', protocolVersion: 4 }, minAgeSeconds: 30 });
   });
 
   it('takes how long a plate rides from CONVEYOR_MIN_AGE_SECONDS', () => {

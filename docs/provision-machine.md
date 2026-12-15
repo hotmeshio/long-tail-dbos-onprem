@@ -1,6 +1,6 @@
 # Provision the site machine
 
-The site machine is an Ubuntu 24.04 host with Docker. It runs Postgres, NATS and Mosquitto as services that start at boot, and the app as the ECS Anywhere service that a version tag deploys. This guide takes a fresh Ubuntu host to a running site in six steps. The scripts are in `deploy/machine`.
+The site machine is an Ubuntu 24.04 host with Docker. It runs Postgres and NATS as services that start at boot, and the app as the ECS Anywhere service that a version tag deploys. This guide takes a fresh Ubuntu host to a running site in six steps. The scripts are in `deploy/machine`.
 
 Before you start, complete the first deploy in [deploy/README.md](../deploy/README.md): the stacks exist, the cloud key is stored, and the service is at zero tasks.
 
@@ -97,7 +97,7 @@ aws secretsmanager get-secret-value --secret-id OnPremSite/AdminPassword \
 
 ## 5. Add a printer
 
-A site with a real printer points it at the machine's MQTT broker. Set `MQTT_BIND=0.0.0.0` in `/etc/onpremsite/site.env` and restart `onpremsite-services` to open port 1883 to the LAN.
+A site with a real machine points it at the site's MQTT listener, which NATS serves on port 1883. Set `MQTT_BIND=0.0.0.0` in `/etc/onpremsite/site.env` and restart `onpremsite-services` to open the port to the LAN. A machine connects with MQTT 3.1.1, any username, and the NATS token as its password. The token also opens NATS itself, so a site with machines it does not manage gives them their own users in `nats.conf`.
 
 A site with no printer yet runs the mock floor: set the repository variable `SITE_MOCK_FLOOR` to `true` and release. The mock floor runs beside the app from the same image and answers as every machine of the tutorial floor on the local broker: the printers, the gantry and the lens stations. The stations read each job's files over SMB from the `share` service in site-services, on 127.0.0.1:445 (`SHARE_BIND=0.0.0.0` in site.env opens it to the LAN). The app provisions those machines at start. A print takes 5 seconds and a station job 3; a gantry move takes its machine's `cycleSec`. Faults come from [floor trials](trials.md). To add a printer to a running site, see [Add a printer](machines.md#add-a-printer).
 
@@ -137,6 +137,25 @@ Then `/mcp`, choose the server, and authenticate.
 | Refresh secrets after a rotation | `sudo /opt/onpremsite/sync-secrets.sh`, then `sudo systemctl restart onpremsite-services` |
 
 The Postgres password is set when the database is first created. To rotate it, change it in Postgres with `ALTER USER`, store the same value in `OnPremSite/PostgresPassword`, run `sync-secrets.sh` and redeploy the app.
+
+## Three nodes
+
+A site that replicates across three machines runs one NATS server on each, joined as a cluster. Each server keeps its own `server_name`, lists the other two under `cluster { routes }`, and sets `mqtt { stream_replicas: 3 }`. JetStream then holds every MQTT session, queued QoS 1 message and retained topic on all three, and a machine that reconnects to any node resumes its session there.
+
+```
+server_name: site-1-a
+
+cluster {
+  name: site-1
+  port: 6222
+  routes: [nats://site-1-b:6222, nats://site-1-c:6222]
+}
+
+mqtt {
+  port: 1883
+  stream_replicas: 3
+}
+```
 
 ## Start over
 

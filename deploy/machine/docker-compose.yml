@@ -21,31 +21,21 @@ services:
     volumes:
       - ${SITE_DATA_DIR:?}/postgres:/var/lib/postgresql/data
 
+  # One broker: NATS clients on 4222, and the machines over MQTT 3.1.1 on 1883.
   nats:
-    image: nats:2-alpine
+    image: nats:2.11-alpine
     restart: always
     command: ["-c", "/etc/nats/nats.conf", "--auth", "${NATS_TOKEN:?run sync-secrets.sh}"]
     ports:
       - "127.0.0.1:4222:4222"
       - "127.0.0.1:9222:9222"
-    volumes:
-      - ./nats.conf:/etc/nats/nats.conf:ro
-    healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8222/healthz"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
-  mosquitto:
-    image: eclipse-mosquitto:2.0.20
-    restart: always
-    ports:
-      # MQTT_BIND=0.0.0.0 in site.env opens the broker to machines on the LAN.
+      # MQTT_BIND=0.0.0.0 in site.env opens MQTT to machines on the LAN.
       - "${MQTT_BIND:-127.0.0.1}:1883:1883"
     volumes:
-      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./nats.conf:/etc/nats/nats.conf:ro
+      - ${SITE_DATA_DIR:?}/nats:/data
     healthcheck:
-      test: ["CMD-SHELL", "nc -z localhost 1883"]
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8222/healthz?js-enabled-only=true"]
       interval: 5s
       timeout: 3s
       retries: 20

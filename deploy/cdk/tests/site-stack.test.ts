@@ -62,6 +62,8 @@ describe('SiteStack', () => {
       POSTGRES_HOST: '127.0.0.1',
       NATS_URL: 'nats://127.0.0.1:4222',
       MACHINE_MQTT_URL: 'mqtt://127.0.0.1:1883',
+      MACHINE_MQTT_PROTOCOL: '4',
+      MACHINE_MQTT_USERNAME: '{clientId}',
       CLOUD_URL: TEST_CLOUD_URL,
       WORK_DIR: '/work',
       DBOS__VMID: 'site-1',
@@ -70,7 +72,7 @@ describe('SiteStack', () => {
 
   it('injects every credential as a secret', () => {
     const names = (container.Secrets as Pair[]).map((pair) => pair.Name).sort();
-    expect(names).toEqual(['CLOUD_API_KEY', 'CLOUD_BOT_ID', 'JWT_SECRET', 'LT_ADMIN_PASSWORD', 'NATS_TOKEN', 'POSTGRES_PASSWORD']);
+    expect(names).toEqual(['CLOUD_API_KEY', 'CLOUD_BOT_ID', 'JWT_SECRET', 'LT_ADMIN_PASSWORD', 'MACHINE_MQTT_PASSWORD', 'NATS_TOKEN', 'POSTGRES_PASSWORD']);
     for (const name of names) expect(environment).not.toHaveProperty(name);
   });
 
@@ -154,11 +156,13 @@ describe('SiteStack', () => {
     expect(mock.Environment).toEqual(expect.arrayContaining([
       { Name: 'SITE_ID', Value: 'site-1' },
       { Name: 'MACHINE_MQTT_URL', Value: 'mqtt://127.0.0.1:1883' },
+      { Name: 'MACHINE_MQTT_PROTOCOL', Value: '4' },
+      { Name: 'MACHINE_MQTT_USERNAME', Value: '{clientId}' },
       { Name: 'SHARE_HOSTS', Value: '*:127.0.0.1' },
       { Name: 'SHARE_USER', Value: 'line' },
       { Name: 'PRINT_SECONDS', Value: '120' },
     ]));
-    expect(mock).not.toHaveProperty('Secrets');
+    expect(mock.Secrets.map((secret: { Name: string }) => secret.Name)).toEqual(['MACHINE_MQTT_PASSWORD']);
   });
 
   it('runs mock prints as long as the deploy says', () => {

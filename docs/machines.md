@@ -1,6 +1,6 @@
 # Machines on the wire
 
-Every machine on the floor speaks MQTT. The site's fleet gateways listen on the broker, and each machine's twin turns what the gateway hears into the escalation the dashboard shows. The mock floor ([`mock/`](../mock/README.md)) plays each machine with the same messages a real one sends, so a floor with no hardware runs the whole story.
+Every machine on the floor speaks MQTT 3.1.1 to the site's broker, a NATS server with its MQTT listener on port 1883. Commands and events travel at QoS 1, and the broker keeps each session, its queued messages and the retained topics in JetStream. The site's fleet gateways listen on the broker, and each machine's twin turns what the gateway hears into the escalation the dashboard shows. The mock floor ([`mock/`](../mock/README.md)) plays each machine with the same messages a real one sends, so a floor with no hardware runs the whole story.
 
 This page covers the topics, each machine's lifecycle message by message, the commands a person sends a machine by hand, how provisioning ties a machine to the program that plays it, and how to add a printer.
 
@@ -41,7 +41,7 @@ The files come from the mock machines themselves. `tests/unit/docs/machine-strea
 
 ## A printer prints
 
-A printer is a Bambu P1S in LAN Only mode with Developer Mode on. It hosts its own MQTT broker (`device/<serial>/request` and `device/<serial>/report`, port 8883, user `bblp`, its access code) and serves its SD card over implicit FTPS (port 990, the same login). The site's Mosquitto bridges the printer's two topics under `line/v1/site-1/printer/<serial>/` and adds `.../bridge` (1 or 0) for whether the printer is reachable. The messages are the ones Bambu's own software sends; the printers' codec ([`src/fleets/printer/bambu/`](../src/fleets/printer/bambu/)) is ported from [long-tail-mqtt-printer](https://github.com/hotmeshio/long-tail-mqtt-printer), whose sample reports come from a real P1S.
+A printer is a Bambu P1S in LAN Only mode with Developer Mode on. It hosts its own MQTT broker (`device/<serial>/request` and `device/<serial>/report`, port 8883, user `bblp`, its access code) and serves its SD card over implicit FTPS (port 990, the same login). A connector beside the printer carries its two topics to the site's broker under `line/v1/site-1/printer/<serial>/` and adds `.../bridge` (1 or 0) for whether the printer is reachable. The connector is a small MQTT client of both brokers; the mock printer speaks on the site's topics itself, and the reference ships no connector. The messages are the ones Bambu's own software sends; the printers' codec ([`src/fleets/printer/bambu/`](../src/fleets/printer/bambu/)) is ported from [long-tail-mqtt-printer](https://github.com/hotmeshio/long-tail-mqtt-printer), whose sample reports come from a real P1S.
 
 | # | Step | On the wire | The twin |
 |---|---|---|---|
@@ -274,7 +274,7 @@ A `commands.ts` file is the whole list for its family. Each entry names the `op`
 A fourth printer with the serial number `PRN-004`:
 
 1. **Provision it.** On the dashboard, open the printer fleet's page and choose **Provision a machine**, which opens Invoke on Provision Machine with the fleet filled in: fleet `printer`, machine id `p1s-04`, serial number `PRN-004`, line `line-01`, position `4`, and its cell, model, filament and nozzle. The printers' gateway takes the machine on, listening under `line/v1/site-1/printer/PRN-004/`, and the printer's twin starts.
-2. **Reach it.** For a real printer, bridge its broker to the site's (`device/<serial>/` to `line/v1/site-1/printer/PRN-004/`, see [long-tail-mqtt-printer's bridge](https://github.com/hotmeshio/long-tail-mqtt-printer/blob/main/src/site/bridge.ts)) and give the site its FTPS host and access code in `BAMBU_HOSTS` and `BAMBU_ACCESS_CODES`. For a mock one, add its FTPS port to `BAMBU_FTPS_PORTS` and start it:
+2. **Reach it.** For a real printer, run a connector that carries its broker's topics to the site's (`device/<serial>/` to `line/v1/site-1/printer/PRN-004/`, with `.../bridge` for reachability) and give the site its FTPS host and access code in `BAMBU_HOSTS` and `BAMBU_ACCESS_CODES`. For a mock one, add its FTPS port to `BAMBU_FTPS_PORTS` and start it:
 
    ```bash
    docker compose run -d --no-deps machines npx tsx mock/main.ts --machine p1s-04 --address PRN-004

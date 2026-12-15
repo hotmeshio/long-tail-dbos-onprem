@@ -14,7 +14,6 @@ export { configureIntake } from './cloud-intake';
 const INTAKE_EVERY = '15s';
 /** How often the conveyor looks for plates that have reached their station, between the wakes a station need gives it. */
 const CONVEYOR_EVERY = '5s';
-const CONVEYOR_MQTT_VERSION = 5;
 /** How often the crew looks for rows that have waited their time, between the wakes a row change gives them. */
 const CREW_EVERY = '5s';
 
@@ -42,7 +41,7 @@ export function fleetGovernors(site: { lines: string[] }): Partial<Record<FleetI
 export function siteBrokers(site: { siteId: string; conveyor?: ConveyorConfig }): LTBrokerConfig[] {
   const brokers: LTBrokerConfig[] = [{ name: BROKER.INTAKE, run: pullOrders, every: INTAKE_EVERY }];
   if (!site.conveyor) return brokers;
-  const publish = mqttPublish(site.siteId, new Machines.MqttMachineLink({ url: site.conveyor.mqttUrl, protocolVersion: CONVEYOR_MQTT_VERSION }));
+  const publish = mqttPublish(site.siteId, new Machines.MqttMachineLink(site.conveyor.mqtt));
   const run = moveConveyor({ siteId: site.siteId, minAgeSeconds: site.conveyor.minAgeSeconds, publish });
   return [
     ...brokers,
