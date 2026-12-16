@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { ROLE } from '../../../../src/modules/constants';
 import { MANUAL_STEP, SET_OUTCOME } from '../../../../src/modules/manual-line';
-import { firstSetState, isSetDone, nextSetState, type SetState } from '../../../../src/workflows/manual/set-states';
+import { MANUAL_ROUTE } from '../../../../src/knowledge';
+import { firstSetState, isSetDone, nextSetState as nextOn, type SetResolution, type SetState } from '../../../../src/workflows/manual/set-states';
+
+const nextSetState = (state: SetState, resolution: SetResolution | null | false) => nextOn(state, resolution, MANUAL_ROUTE.data);
 
 const FRAMES = [
   { unitId: 'S-1-A-1', serialNumber: 'PRN-005' },

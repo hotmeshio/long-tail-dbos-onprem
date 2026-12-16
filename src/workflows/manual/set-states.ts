@@ -1,4 +1,5 @@
-import { MANUAL_STATIONS, MANUAL_STEP, SET_OUTCOME, sendBackSteps, type ManualStation, type ManualStep } from '../../modules/manual-line';
+import type { ManualRoute } from '../../knowledge';
+import { MANUAL_STATIONS, MANUAL_STEP, SET_OUTCOME, type ManualStation, type ManualStep } from '../../modules/manual-line';
 import type { FramePrint } from './frame-print';
 
 /** One frame of the set: its unit, which print it is on, and the printer reserved for that print. */
@@ -108,8 +109,8 @@ function afterPrinting(state: SetState, prints: FramePrint[]): SetState {
   return { ...next, step: MANUAL_STEP.HARVESTING };
 }
 
-/** The good frames are in the bag. Failed frames print again; the set goes on to gluing once every frame is good. */
-function afterHarvest(state: SetState, answer: SetResolution): SetState {
+/** The good frames are in the bag. Failed frames print again; the set goes on to the route's first station once every frame is good. */
+function afterHarvest(state: SetState, answer: SetResolution, route: ManualRoute): SetState {
   const harvested = { ...state, bagged: true, printed: [] };
   const onPrinters = new Set(state.printed.map((frame) => frame.unitId));
   const failed = (answer.failed ?? []).filter((id) => onPrinters.has(id));
@@ -118,47 +119,47 @@ function afterHarvest(state: SetState, answer: SetResolution): SetState {
     return stop(harvested, `${state.unprinted.join(', ')} could not print`, MANUAL_STEP.PRINTING, frames);
   }
   if (failed.length) return reprint(harvested, failed);
-  return moveTo(harvested, MANUAL_STEP.GLUING);
+  return moveTo(harvested, route.stations[0]);
 }
 
-/** A station passes the set to the next one, or sends it back to an earlier step. */
-function afterStation(state: SetState, station: ManualStation, answer: SetResolution): SetState {
+/** A station passes the set to the next one on the route, or sends it back to a step the route allows. */
+function afterStation(state: SetState, station: ManualStation, answer: SetResolution, route: ManualRoute): SetState {
   if (answer.outcome === SET_OUTCOME.DONE) {
-    const next = MANUAL_STATIONS[MANUAL_STATIONS.indexOf(station) + 1];
+    const next = route.stations[route.stations.indexOf(station) + 1];
     return moveTo(state, next ?? MANUAL_STEP.DONE);
   }
   if (answer.outcome !== SET_OUTCOME.PROBLEM) return stop(state, `${station} was answered without an outcome`);
   const reason = answer.reason ?? answer.note ?? `${station} reported a problem`;
   const back = answer.sendBackTo;
-  if (back && sendBackSteps(station).includes(back)) {
+  if (back && (route.sendBack[station] ?? []).some((step) => step.value === back)) {
     return back === MANUAL_STEP.PRINTING ? reprint(state, answer.frames ?? []) : moveTo(state, back);
   }
   return stop(state, reason, MANUAL_STEP.PRINTING, answer.frames);
 }
 
-/** A set leaves review only for the step a person chose. A review that ends with no choice is posted again. */
-function afterReview(state: SetState, answer: SetResolution | null | false): SetState {
+/** A set leaves review only for a step on the route a person chose. A review that ends with no choice is posted again. */
+function afterReview(state: SetState, answer: SetResolution | null | false, route: ManualRoute): SetState {
   const next = answer ? answer.next : undefined;
   if (!next) return state;
   if (next === MANUAL_STEP.PRINTING) return reprint(state, (answer && answer.frames) || state.suggestedFrames || []);
-  return isStation(next) ? moveTo(state, next) : state;
+  return isStation(next) && route.stations.includes(next) ? moveTo(state, next) : state;
 }
 
 /**
  * The set's next state, from how its current wait ended: a resolution, a
  * cancellation (null) or an expiry (false). Printed frames go to the
- * harvester, then the set meets gluing, trimming and quality inspecting in
- * order, and is done when quality inspecting passes it.
+ * harvester, then the set meets the stations of the route it pinned in order,
+ * and is done when the last one passes it.
  */
-export function nextSetState(state: SetState, resolution: SetResolution | null | false): SetState {
-  if (state.step === MANUAL_STEP.REVIEWING) return afterReview(state, resolution);
+export function nextSetState(state: SetState, resolution: SetResolution | null | false, route: ManualRoute): SetState {
+  if (state.step === MANUAL_STEP.REVIEWING) return afterReview(state, resolution, route);
   if (!resolution) {
     const ended = resolution === null ? 'was cancelled' : 'expired';
     const onPrinters = state.printed.map((frame) => frame.unitId);
     return stop(state, `the ${state.step} wait ${ended}`, MANUAL_STEP.PRINTING, onPrinters);
   }
   if (state.step === MANUAL_STEP.PRINTING) return afterPrinting(state, resolution.prints ?? []);
-  if (state.step === MANUAL_STEP.HARVESTING) return afterHarvest(state, resolution);
-  if (isStation(state.step)) return afterStation(state, state.step, resolution);
+  if (state.step === MANUAL_STEP.HARVESTING) return afterHarvest(state, resolution, route);
+  if (isStation(state.step)) return afterStation(state, state.step, resolution, route);
   return state;
 }

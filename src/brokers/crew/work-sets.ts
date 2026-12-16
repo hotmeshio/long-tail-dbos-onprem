@@ -30,12 +30,12 @@ async function allChecked(lt: Lt, id: string): Promise<Record<string, boolean>> 
   return Object.fromEntries(items.map((item) => [item.id, true]));
 }
 
-/** The harvester picks the set; a programmed fault fails its frames on their first harvest. */
+/** The harvester checks and picks the set; a programmed fault fails its frames on their first harvest. */
 async function harvestSet(lt: Lt, row: BrokerRow, program: TrialProgram, salesOrderId: string) {
   const visit = await visitOf(lt, ROLE.HARVESTING, salesOrderId);
   const frames = Array.isArray(row.metadata?.frames) ? (row.metadata!.frames as string[]) : [];
   const failed = frames.filter((unitId) => strikes(program, AREA.MANUAL, { unitId, attempt: visit, process: ROLE.HARVESTING }) === MANUAL_FAULT.FRAME_FAILED);
-  return { failed, ...(failed.length ? { failReason: FRAME_FAIL_REASON } : {}), repair: [], note: CREW_NOTE };
+  return { checks: await allChecked(lt, row.id), failed, ...(failed.length ? { failReason: FRAME_FAIL_REASON } : {}), repair: [], note: CREW_NOTE };
 }
 
 /** A station works the set; a programmed fault sends it back from quality inspecting on its first visit. */

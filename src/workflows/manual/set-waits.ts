@@ -1,11 +1,14 @@
 import { conditional } from '@hotmeshio/long-tail-dbos';
 
 import { HARVEST_FORM } from '../../config/manual-forms';
-import { PRINT_FAILS, checksAt, reasonsAt, refsOf, type Pinned } from '../../knowledge';
+import { MANUAL_LOOKUPS, MANUAL_ROUTE, PRINTER_SERVICE_REASONS, PRINT_FAILS, checksAt, reasonsAt, refsOf, type Lookup, type Pinned } from '../../knowledge';
 import { ESCALATION_SUBTYPE, ESCALATION_TYPE, ROLE, ROW_TYPE, WAIT_TIMEOUT } from '../../modules/constants';
 import { MANUAL_STEP, type ManualStation } from '../../modules/manual-line';
 import type { ManualOrderInput } from '../../types/manufacturing';
 import type { Frame, SetResolution, SetState } from './set-states';
+
+/** The lookups a set pins when it starts: the manual line's, and the reasons a printer goes for repair. */
+export const SET_LOOKUPS: Lookup[] = [...MANUAL_LOOKUPS, PRINTER_SERVICE_REASONS];
 
 const FIRST_PRIORITY = 3;
 const AGAIN_PRIORITY = 2;
@@ -45,7 +48,7 @@ export function postHarvest(key: string, input: ManualOrderInput, state: SetStat
       printers: state.printed.map(({ serialNumber, unitId }) => ({ value: serialNumber, label: `${serialNumber} (printed ${unitId})` })),
     },
     formSchema: HARVEST_FORM,
-    lookups: refsOf(pinned, PRINT_FAILS),
+    lookups: refsOf(pinned, checksAt(ROLE.HARVESTING), PRINT_FAILS, PRINTER_SERVICE_REASONS),
     signalKey: key,
     timeout: WAIT_TIMEOUT.OPERATOR,
   });
@@ -62,7 +65,7 @@ export function postStation(key: string, input: ManualOrderInput, state: SetStat
     priority: again ? AGAIN_PRIORITY : FIRST_PRIORITY,
     metadata: setFacets(input),
     envelope: { frames: frameChoices(state.frames) },
-    lookups: refsOf(pinned, checksAt(station), reasonsAt(station)),
+    lookups: refsOf(pinned, checksAt(station), reasonsAt(station), MANUAL_ROUTE),
     signalKey: key,
     withResolution: true,
     timeout: WAIT_TIMEOUT.OPERATOR,
@@ -70,7 +73,7 @@ export function postStation(key: string, input: ManualOrderInput, state: SetStat
 }
 
 /** Ask a person where a stopped set goes next; the step and frames suggested start the form. */
-export function postReview(key: string, input: ManualOrderInput, state: SetState) {
+export function postReview(key: string, input: ManualOrderInput, state: SetState, pinned: Pinned) {
   const formDefaults = {
     ...(state.suggested ? { next: state.suggested } : {}),
     ...(state.suggested === MANUAL_STEP.PRINTING && state.suggestedFrames?.length ? { frames: state.suggestedFrames } : {}),
@@ -83,6 +86,7 @@ export function postReview(key: string, input: ManualOrderInput, state: SetState
     priority: AGAIN_PRIORITY,
     metadata: { ...setFacets(input), stoppedAt: state.stoppedAt, reason: state.reason },
     envelope: { frames: frameChoices(state.frames), formDefaults },
+    lookups: refsOf(pinned, MANUAL_ROUTE),
     signalKey: key,
     withResolution: true,
     timeout: WAIT_TIMEOUT.OPERATOR,

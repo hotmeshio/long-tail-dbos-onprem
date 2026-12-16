@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ROLE } from '../../../src/modules/constants';
 import {
-  LINE, MANUAL_STATIONS, MANUAL_STEP, crossesLines, framePrintRunId, handPickKey, lineOfSalesOrder, manualOrderRunId, repairCode, sendBackSteps,
+  LINE, MANUAL_STATIONS, MANUAL_STEP, crossesLines, framePrintRunId, handPickKey, lineOfSalesOrder, manualOrderRunId, repairCode,
 } from '../../../src/modules/manual-line';
 
 describe('lineOfSalesOrder', () => {
@@ -28,12 +28,6 @@ describe('the manual line', () => {
   it('meets gluing, trimming and quality inspecting in order', () => {
     expect(MANUAL_STATIONS).toEqual([ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING]);
     expect(MANUAL_STEP.REVIEWING).toBe(ROLE.MANUAL_REVIEWING);
-  });
-
-  it('lets a station send its set back to printing or any station before it', () => {
-    expect(sendBackSteps(ROLE.GLUING)).toEqual([MANUAL_STEP.PRINTING]);
-    expect(sendBackSteps(ROLE.TRIMMING)).toEqual([MANUAL_STEP.PRINTING, ROLE.GLUING]);
-    expect(sendBackSteps(ROLE.QUALITY_INSPECTING)).toEqual([MANUAL_STEP.PRINTING, ROLE.GLUING, ROLE.TRIMMING]);
   });
 
   it('names its runs and the row a printer holds a frame on', () => {

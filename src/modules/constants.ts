@@ -142,6 +142,9 @@ export const PRINTER_ACTION = { SEND_HOME: 'send-home', PAUSE: 'pause' } as cons
 export type PrinterAction = typeof PRINTER_ACTION[keyof typeof PRINTER_ACTION];
 
 /** Why a person sent a printer home or paused it. */
+/** The reason a person picks when no other fits; their own words go with it. */
+export const OTHER_REASON = 'other';
+
 export const PRINTER_REASON = {
   SPAGHETTI: 'spaghetti',
   FIRST_LAYER: 'first-layer',

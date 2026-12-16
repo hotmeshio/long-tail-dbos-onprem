@@ -2,7 +2,7 @@ import { DBOS } from '@dbos-inc/dbos-sdk';
 
 import * as knowledgeActivities from '../../activities/knowledge';
 import * as manualActivities from '../../activities/manual';
-import { MANUAL_LOOKUPS, lookupId, type Pinned } from '../../knowledge';
+import { MANUAL_ROUTE, dataOf, lookupId, type Pinned } from '../../knowledge';
 import { proxySteps, workflowId } from '../../lib/durable';
 import { WORKFLOW } from '../../modules/constants';
 import { MANUAL_STEP, NOT_PICKED_CODE, framePrintRunId, handPickKey } from '../../modules/manual-line';
@@ -10,7 +10,7 @@ import type { ManualOrderInput } from '../../types/manufacturing';
 import type { HandPick } from '../twins/printer/hand-pick';
 import { framePrintWorkflow, type FramePrint } from './frame-print';
 import { firstSetState, isSetDone, isStation, nextSetState, type SetResolution, type SetState } from './set-states';
-import { postHarvest, postReview, postStation } from './set-waits';
+import { SET_LOOKUPS, postHarvest, postReview, postStation } from './set-waits';
 
 const { printBagLabel, relayHandPick } = proxySteps(manualActivities);
 const { pinLookups } = proxySteps(knowledgeActivities);
@@ -80,7 +80,7 @@ function postWait(key: string, input: ManualOrderInput, state: SetState, pinned:
   if (state.step === MANUAL_STEP.PRINTING) return printFrames(input, state);
   if (state.step === MANUAL_STEP.HARVESTING) return harvest(key, input, state, pinned);
   if (isStation(state.step)) return postStation(key, input, state, state.step, pinned);
-  return postReview(key, input, state);
+  return postReview(key, input, state, pinned);
 }
 
 /**
@@ -94,14 +94,15 @@ function postWait(key: string, input: ManualOrderInput, state: SetState, pinned:
 export async function manualOrder(input: ManualOrderInput): Promise<ManualOrderResult> {
   const { salesOrderId } = input;
 
-  // 1. The editions of the line's checklists and reasons the set is worked against
-  const pinned = await pinLookups(MANUAL_LOOKUPS.map(lookupId));
+  // 1. The editions of the route, checklists and reasons the set is worked against
+  const pinned = await pinLookups(SET_LOOKUPS.map(lookupId));
+  const route = dataOf(pinned, MANUAL_ROUTE);
 
   // 2. Print, harvest, glue, trim and inspect; a stopped set waits for a person
   let state = firstSetState(input.frames);
   for (let n = 1; n <= MAX_WAITS && !isSetDone(state); n++) {
     const resolution = await postWait(`${salesOrderId}-${n}-${state.step}`, input, state, pinned);
-    state = nextSetState(state, resolution);
+    state = nextSetState(state, resolution, route);
   }
   return {
     salesOrderId,

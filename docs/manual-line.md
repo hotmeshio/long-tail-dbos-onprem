@@ -79,13 +79,20 @@ A set stops in `manual-reviewing` when a wait is cancelled or expires, or when a
 
 ## The forms read versioned lists
 
-Each station's checklist and its reasons for sending a set back, and the reasons a print fails at harvest, are knowledge entries in the domain `manual-line`, declared in [`src/knowledge/manual-line.ts`](../src/knowledge/manual-line.ts) and published at startup. A set pins the edition of each list in force when it starts, and each row carries the refs as lookups. The station form's checklist is the `checklist` widget reading `lookup.checks.items` with `x-lt-require-all`, so **Work complete** cannot be submitted until every item is ticked, and the server refuses it too (`enforce_schema`). Change a list in code and new sets pin the new edition; a set already on the floor keeps the list it started with.
+Every list a manual form offers is a lookup the site declares in code ([`src/knowledge/manual-line.ts`](../src/knowledge/manual-line.ts)) and publishes at startup, so a deploy is the one way a list changes. A set pins the edition of each lookup in force when it starts, and each row it opens carries refs to those editions, so a form reads `lookup.<as>` from the list its work was done against. Change a list in code and new sets pin the new edition; a set already on the floor keeps the list it started with.
 
-| Entry | Read by | As |
+| Lookup | Read by | As |
 |---|---|---|
-| `checks-gluing`, `checks-trimming`, `checks-quality-inspecting` | Each station's row | `lookup.checks` |
-| `reasons-gluing`, `reasons-trimming`, `reasons-quality-inspecting` | Each station's row | `lookup.reasons` |
-| `print-fails` | The harvesting row | `lookup.printFails` |
+| `manual-line/route` | The set itself, each station's row and manual reviewing | `lookup.route` |
+| `manual-line/checks-harvesting` | The harvest row | `lookup.checks` |
+| `manual-line/checks-gluing`, `checks-trimming`, `checks-quality-inspecting` | Each station's row | `lookup.checks` |
+| `manual-line/reasons-gluing`, `reasons-trimming`, `reasons-quality-inspecting` | Each station's row | `lookup.reasons` |
+| `manual-line/print-fails` | The harvest row | `lookup.printFails` |
+| `printer/service-reasons` | The harvest row, for printers sent for repair | `lookup.serviceReasons` |
+
+The route is the order a set meets its stations and where each may send it back. The set decides its next step by the edition it pinned, and the forms offer the same steps: a station's **Send the set back to** reads `lookup.route.sendBack.<station>`, and manual reviewing's **Next step** reads `lookup.route.steps`.
+
+A step's checklist is the `checklist` widget reading `lookup.checks.items`. Every item starts ticked (`x-lt-default-checked`): the person unticks what is wrong, and `x-lt-require-all` holds **Work complete** until every item is ticked again. The server checks it too (`enforce_schema`). A field that shows only on a problem, such as the reason and the step to send the set back to, is required while it shows and never while it is hidden.
 
 ## The bag label
 

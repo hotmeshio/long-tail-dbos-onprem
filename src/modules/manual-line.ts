@@ -24,7 +24,7 @@ export function lineOfSalesOrder(salesOrderId: string): LineId {
   return digits && Number(digits.slice(-1)) % 2 === 0 ? LINE.MANUAL : LINE.AUTOMATED;
 }
 
-/** The manual line's stations, in the order a set meets them. */
+/** The manual line's stations, in the order a set meets them; the route lookup declares this order (`knowledge/manual-line.ts`). */
 export const MANUAL_STATIONS = [ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING] as const;
 export type ManualStation = typeof MANUAL_STATIONS[number];
 
@@ -57,11 +57,6 @@ export const handPickKey = (unitId: string, attempt: number) => `hand-pick-${uni
 /** Why a manual printer goes to servicing: the harvester sent it for repair, or never picked its frame. */
 export const repairCode = (reason?: string | null) => `sent-for-repair:${reason || 'other'}`;
 export const NOT_PICKED_CODE = 'not-picked';
-
-/** The steps a station may send its set back to: printing, or any station before it. */
-export function sendBackSteps(station: ManualStation): ManualStep[] {
-  return [MANUAL_STEP.PRINTING, ...MANUAL_STATIONS.slice(0, MANUAL_STATIONS.indexOf(station))];
-}
 
 /** Whether a move takes a machine from one line to the other: the manual line and the automated line never share a machine. */
 export const crossesLines = (from: string | undefined, to: string | undefined) => (from === LINE.MANUAL) !== (to === LINE.MANUAL);
