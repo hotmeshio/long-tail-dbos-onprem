@@ -1,7 +1,8 @@
 import type { BrokerContext, BrokerPass } from '@hotmeshio/long-tail';
 
 import { log } from '../../lib/logger';
-import { LINE_ROUTE, type LineRoute } from '../../floor/line-route';
+import type { LineRoute } from '../../floor/line-route';
+import { ROUTE } from '../../knowledge';
 import { LOG_EVENTS, ROLE } from '../../modules/constants';
 import { nextStepOf } from './decide';
 import { crewTrials, isRipe, openRows, text } from './trials';
@@ -15,7 +16,7 @@ interface Lookup { domain: string; key: string; data?: Partial<LineRoute> }
 async function pinnedStations(lt: BrokerContext['lt'], id: string): Promise<string[] | undefined> {
   const result = await lt.escalations.getLookups({ id });
   const lookups = (result.data as { lookups?: Lookup[] } | undefined)?.lookups ?? [];
-  return lookups.find((each) => each.domain === LINE_ROUTE.domain && each.key === LINE_ROUTE.key)?.data?.stations;
+  return lookups.find((each) => each.domain === ROUTE.domain && each.key === ROUTE.key)?.data?.stations;
 }
 
 /**

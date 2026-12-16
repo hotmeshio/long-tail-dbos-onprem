@@ -269,7 +269,6 @@ export const LOG_EVENTS = {
   SITE_STOPPED: 'site.stopped',
   DBOS_LAUNCHED: 'site.dbos.launched',
   FLOOR_PROVISIONED: 'site.floor.provisioned',
-  ROUTE_PUBLISHED: 'site.route.published',
   ASSETS_SERVING: 'site.assets.serving',
   PEOPLE_SEEDED: 'site.people.seeded',
   INTAKE_STARTED: 'site.intake.started',

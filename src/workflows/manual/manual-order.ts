@@ -1,7 +1,8 @@
 import { DBOS } from '@dbos-inc/dbos-sdk';
 
+import * as knowledgeActivities from '../../activities/knowledge';
 import * as manualActivities from '../../activities/manual';
-import type { PinnedLookups } from '../../floor/manual-lookups';
+import { MANUAL_LOOKUPS, lookupId, type Pinned } from '../../knowledge';
 import { proxySteps, workflowId } from '../../lib/durable';
 import { WORKFLOW } from '../../modules/constants';
 import { MANUAL_STEP, NOT_PICKED_CODE, framePrintRunId, handPickKey } from '../../modules/manual-line';
@@ -11,7 +12,8 @@ import { framePrintWorkflow, type FramePrint } from './frame-print';
 import { firstSetState, isSetDone, isStation, nextSetState, type SetResolution, type SetState } from './set-states';
 import { postHarvest, postReview, postStation } from './set-waits';
 
-const { readManualLookups, printBagLabel, relayHandPick } = proxySteps(manualActivities);
+const { printBagLabel, relayHandPick } = proxySteps(manualActivities);
+const { pinLookups } = proxySteps(knowledgeActivities);
 
 /** Waits one set may park before it stops: each print round, harvest, station visit and review. */
 const MAX_WAITS = 60;
@@ -49,7 +51,7 @@ async function printFrames(input: ManualOrderInput, state: SetState): Promise<Se
 }
 
 /** The first harvest prints the bag label by printing, then the harvester picks the set. */
-async function harvest(key: string, input: ManualOrderInput, state: SetState, pinned: PinnedLookups) {
+async function harvest(key: string, input: ManualOrderInput, state: SetState, pinned: Pinned) {
   if (!state.bagged) {
     await printBagLabel({ salesOrderId: input.salesOrderId, unitCount: input.frames.length, line: input.line }, `${workflowId()}-bag-label`);
   }
@@ -74,7 +76,7 @@ async function relayHarvest(state: SetState, answer: SetResolution | null | fals
   }
 }
 
-function postWait(key: string, input: ManualOrderInput, state: SetState, pinned: PinnedLookups): Promise<SetResolution | null | false> {
+function postWait(key: string, input: ManualOrderInput, state: SetState, pinned: Pinned): Promise<SetResolution | null | false> {
   if (state.step === MANUAL_STEP.PRINTING) return printFrames(input, state);
   if (state.step === MANUAL_STEP.HARVESTING) return harvest(key, input, state, pinned);
   if (isStation(state.step)) return postStation(key, input, state, state.step, pinned);
@@ -93,7 +95,7 @@ export async function manualOrder(input: ManualOrderInput): Promise<ManualOrderR
   const { salesOrderId } = input;
 
   // 1. The editions of the line's checklists and reasons the set is worked against
-  const pinned = await readManualLookups();
+  const pinned = await pinLookups(MANUAL_LOOKUPS.map(lookupId));
 
   // 2. Print, harvest, glue, trim and inspect; a stopped set waits for a person
   let state = firstSetState(input.frames);

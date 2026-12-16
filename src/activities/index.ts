@@ -6,3 +6,4 @@ export * as cloud from './cloud/report-outcome';
 export * as fleet from './machines/fleet';
 export * as printerFiles from './machines/printer-files';
 export * as handoff from './machines/handoff';
+export * as knowledge from './knowledge/pin-lookups';

@@ -79,7 +79,7 @@ A set stops in `manual-reviewing` when a wait is cancelled or expires, or when a
 
 ## The forms read versioned lists
 
-Each station's checklist and its reasons for sending a set back, and the reasons a print fails at harvest, are knowledge entries in the domain `manual-line`, written from code at start ([`src/floor/manual-lookups.ts`](../src/floor/manual-lookups.ts)). A set pins the edition of each list in force when it starts, and each row carries the refs as lookups. The station form's checklist is the `checklist` widget reading `lookup.checks.items` with `x-lt-require-all`, so **Work complete** cannot be submitted until every item is ticked, and the server refuses it too (`enforce_schema`). Change a list in code and new sets pin the new edition; a set already on the floor keeps the list it started with.
+Each station's checklist and its reasons for sending a set back, and the reasons a print fails at harvest, are knowledge entries in the domain `manual-line`, declared in [`src/knowledge/manual-line.ts`](../src/knowledge/manual-line.ts) and published at startup. A set pins the edition of each list in force when it starts, and each row carries the refs as lookups. The station form's checklist is the `checklist` widget reading `lookup.checks.items` with `x-lt-require-all`, so **Work complete** cannot be submitted until every item is ticked, and the server refuses it too (`enforce_schema`). Change a list in code and new sets pin the new edition; a set already on the floor keeps the list it started with.
 
 | Entry | Read by | As |
 |---|---|---|

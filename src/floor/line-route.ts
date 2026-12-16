@@ -1,11 +1,10 @@
 import { ORDER_STEP, PROCESS, type OrderStep, type StationProcess } from '../modules/constants';
 
 /**
- * Where the line's route is kept: a versioned knowledge entry the site writes
- * from code at startup. Each order pins the edition it started on, and the
- * reviewer and packaging rows carry it as a lookup, `lookup.route`.
+ * The automated line's route: the stations a unit meets after printing, in
+ * order, and the steps a person may send it to. The site publishes it as a
+ * lookup (`knowledge/line.ts`); each order pins the edition it started on.
  */
-export const LINE_ROUTE = { domain: 'line', key: 'route', as: 'route' } as const;
 
 /** One step a person may send a unit to. */
 export interface StepOption { value: OrderStep; label: string }
@@ -18,12 +17,6 @@ export interface LineRoute {
   /** The packer's suggestions: print again, or any station. */
   returns: StepOption[];
 }
-
-/** A route as one order reads it: the edition it pinned. */
-export interface PinnedRoute extends LineRoute { version: number }
-
-/** The ref a row carries to the route its order pinned. */
-export interface RouteRef { domain: string; key: string; version: number; as: string }
 
 const LABEL: Record<string, string> = {
   [ORDER_STEP.PRINTING]: 'Print it again',
@@ -58,6 +51,3 @@ export function stepAfter(route: LineRoute, station: string): OrderStep {
 
 /** The station a printed unit meets first. */
 export const firstStation = (route: LineRoute): OrderStep => route.stations[0];
-
-export const routeRef = (route: PinnedRoute): RouteRef =>
-  ({ domain: LINE_ROUTE.domain, key: LINE_ROUTE.key, version: route.version, as: LINE_ROUTE.as });

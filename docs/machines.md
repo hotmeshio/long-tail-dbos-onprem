@@ -161,7 +161,7 @@ On the mock floor, a [floor trial](trials.md) has the gantry misread a pickup, f
 
 ## The line's route
 
-The stations a printed unit meets, in order, are the line's route: `mounting`, then `edging`, then `inspecting`, then final inspection. The route is a versioned knowledge entry, `line/route`, that the site writes from code at startup ([`floor/line-route.ts`](../src/floor/line-route.ts)). An unchanged route keeps its edition; a new order of stations makes a new one.
+The stations a printed unit meets, in order, are the line's route: `mounting`, then `edging`, then `inspecting`, then final inspection. The route is a versioned knowledge entry, `line/route`, declared in [`knowledge/line.ts`](../src/knowledge/line.ts) and published at startup. An unchanged route keeps its edition; a new order of stations makes a new one.
 
 | Field | Holds |
 |---|---|

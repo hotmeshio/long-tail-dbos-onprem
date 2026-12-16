@@ -1,11 +1,13 @@
 import { conditional } from '@hotmeshio/long-tail-dbos';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
+import { checksAt, reasonsAt } from '../../../../src/knowledge';
 import { ROLE, ROW_TYPE } from '../../../../src/modules/constants';
 import { LINE, MANUAL_STEP } from '../../../../src/modules/manual-line';
 import { firstSetState, nextSetState } from '../../../../src/workflows/manual/set-states';
 import { postReview, postStation } from '../../../../src/workflows/manual/set-waits';
 import { PROFILE, stagedItem } from '../../../helpers/sales-order-fixtures';
+import { pinnedAt } from '../../../helpers/pinned';
 import { waitConfig } from '../../../helpers/wait-script';
 
 vi.mock('@hotmeshio/long-tail-dbos', () => ({ conditional: vi.fn() }));
@@ -13,7 +15,7 @@ vi.mock('@hotmeshio/long-tail-dbos', () => ({ conditional: vi.fn() }));
 const waits = conditional as unknown as Mock;
 const frames = [{ unitId: 'S-1-A-1', item: stagedItem('S-1-A', 1), serialNumber: 'PRN-005' }];
 const input = { escalationId: 'esc-1', salesOrderId: 'S-1', profile: PROFILE, line: LINE.MANUAL, frames };
-const PINNED = { 'checks-trimming': 4, 'reasons-trimming': 2 };
+const PINNED = { ...pinnedAt(4, checksAt(ROLE.TRIMMING)), ...pinnedAt(2, reasonsAt(ROLE.TRIMMING)) };
 
 beforeEach(() => waits.mockReset());
 

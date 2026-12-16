@@ -1,6 +1,6 @@
 import { Machines, type LTRoleConfig } from '@hotmeshio/long-tail';
 
-import { LINE_ROUTE } from '../floor/line-route';
+import { ROUTE } from '../knowledge';
 import { FLEET, OUTCOME, PRINT_ABOARD, ROLE } from '../modules/constants';
 import {
   COLLATING_LIST, MACHINE_LIST, NEED_LIST, PACKAGING_LIST, PRIORITIZING_LIST, SERVICE_LIST, STOP_LIST, TRIAL_LIST,
@@ -44,7 +44,7 @@ export const REVIEW_FORM = {
       type: 'string',
       title: 'Next step',
       description: 'For a station, submit, then set the plate on the conveyor.',
-      'x-lt-options': `lookup.${LINE_ROUTE.as}.steps`,
+      'x-lt-options': `lookup.${ROUTE.as}.steps`,
     },
     note: { type: 'string', format: 'textarea', title: 'Note' },
   },
@@ -135,7 +135,7 @@ export const PACKAGING_FORM = {
       type: 'string',
       title: 'Suggest a step',
       'x-lt-showIf': `resolver.outcome=${OUTCOME.REJECTED}`,
-      'x-lt-options': `lookup.${LINE_ROUTE.as}.returns`,
+      'x-lt-options': `lookup.${ROUTE.as}.returns`,
     },
     note: { type: 'string', format: 'textarea', title: 'Note' },
   },

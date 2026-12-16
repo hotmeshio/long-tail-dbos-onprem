@@ -1,7 +1,7 @@
 import { conditional } from '@hotmeshio/long-tail-dbos';
 
 import { HARVEST_FORM } from '../../config/manual-forms';
-import { harvestRefs, stationRefs, type PinnedLookups } from '../../floor/manual-lookups';
+import { PRINT_FAILS, checksAt, reasonsAt, refsOf, type Pinned } from '../../knowledge';
 import { ESCALATION_SUBTYPE, ESCALATION_TYPE, ROLE, ROW_TYPE, WAIT_TIMEOUT } from '../../modules/constants';
 import { MANUAL_STEP, type ManualStation } from '../../modules/manual-line';
 import type { ManualOrderInput } from '../../types/manufacturing';
@@ -23,7 +23,7 @@ const frameChoices = (frames: Frame[]) => frames.map(({ unitId, attempt }) => ({
  * starts the bag from its label; a reprint's harvest adds to the bag that
  * waits by printing.
  */
-export function postHarvest(key: string, input: ManualOrderInput, state: SetState, pinned: PinnedLookups) {
+export function postHarvest(key: string, input: ManualOrderInput, state: SetState, pinned: Pinned) {
   const { salesOrderId } = input;
   const count = state.printed.length;
   return conditional<SetResolution>(key, {
@@ -45,14 +45,14 @@ export function postHarvest(key: string, input: ManualOrderInput, state: SetStat
       printers: state.printed.map(({ serialNumber, unitId }) => ({ value: serialNumber, label: `${serialNumber} (printed ${unitId})` })),
     },
     formSchema: HARVEST_FORM,
-    lookups: harvestRefs(pinned),
+    lookups: refsOf(pinned, PRINT_FAILS),
     signalKey: key,
     timeout: WAIT_TIMEOUT.OPERATOR,
   });
 }
 
 /** Wait for a station to work the whole set: done, or sent back. Its form is the station role's. */
-export function postStation(key: string, input: ManualOrderInput, state: SetState, station: ManualStation, pinned: PinnedLookups) {
+export function postStation(key: string, input: ManualOrderInput, state: SetState, station: ManualStation, pinned: Pinned) {
   const again = state.frames.some((frame) => frame.attempt > 1);
   return conditional<SetResolution>(key, {
     role: station,
@@ -62,7 +62,7 @@ export function postStation(key: string, input: ManualOrderInput, state: SetStat
     priority: again ? AGAIN_PRIORITY : FIRST_PRIORITY,
     metadata: setFacets(input),
     envelope: { frames: frameChoices(state.frames) },
-    lookups: stationRefs(station, pinned),
+    lookups: refsOf(pinned, checksAt(station), reasonsAt(station)),
     signalKey: key,
     withResolution: true,
     timeout: WAIT_TIMEOUT.OPERATOR,
