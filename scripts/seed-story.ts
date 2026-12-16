@@ -4,7 +4,7 @@ import { log } from '../src/lib/logger';
 import { dbosSystemDatabaseUrl, loadConfig } from '../src/modules/config';
 import { LOG_EVENTS, TASK_QUEUE, WORKFLOW } from '../src/modules/constants';
 import type { ManufacturingRuns } from '../src/brokers/cloud-intake';
-import { seedStory } from '../src/services/story';
+import { seedStory, storySalesOrders } from '../src/services/story';
 
 try { require('dotenv/config'); } catch { /* env comes from the platform */ }
 
@@ -24,8 +24,8 @@ async function main(): Promise<void> {
   const config = loadConfig();
   const client = await DBOSClient.create({ systemDatabaseUrl: dbosSystemDatabaseUrl(config) });
   try {
-    const story = await seedStory({ runs: clientRuns(client, config.dbos.appVersion), workDir: config.assets.workDir });
-    log(LOG_EVENTS.STORY_DONE, { ...story });
+    const deps = { runs: clientRuns(client, config.dbos.appVersion), workDir: config.assets.workDir };
+    for (const order of storySalesOrders) log(LOG_EVENTS.STORY_DONE, { ...await seedStory(deps, order) });
   } finally {
     await client.destroy();
   }

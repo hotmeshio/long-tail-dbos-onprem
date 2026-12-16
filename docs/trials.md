@@ -34,7 +34,10 @@ Trials need a site that plays the mock floor (`SITE_FLOOR`), locally in compose 
 | `stations` | Station trouble | Stations miss scans, refuse jobs, pause, fault, fail plates, or abort. The reviewer routes each stopped unit. |
 | `packaging` | Packer rejects | The packer turns units back with a reason and a suggested step. The reviewer follows the suggestion. |
 | `custom` | Custom | Every area opens at 0%. Set the rates you want, for example printers at 50% and the packer at 25%. |
-| `chaos` | Chaos | Every area at 25%, any kind of fault. The trial still ends with every unit in the bag. |
+| `chaos` | Chaos | Every area of the automated line at 25%, any kind of fault. The trial still ends with every unit in the bag. |
+| `manual-golden` | Manual golden path | The sales order goes to the manual line. Every frame prints, the harvester picks the set into one bag, and the set rides gluing, trimming and quality inspecting by hand. |
+| `manual-reprint` | Manual reprint | The harvester fails every frame of the first harvest. The good bag hangs by printing, the frames print again, and the harvester adds them to the waiting bag. |
+| `manual-send-back` | Manual send-back | Quality inspecting sends the set back to trimming on its first visit. The whole bag rides trimming and quality inspecting again. |
 
 Flavors live in [`src/trials/flavors.ts`](../src/trials/flavors.ts). A flavor names the areas of the form it opens and the settings it starts from.
 
@@ -43,14 +46,15 @@ Flavors live in [`src/trials/flavors.ts`](../src/trials/flavors.ts). A flavor na
 | Setting | Default | What it does |
 |---|---|---|
 | `flavor` | `golden` | The starting point |
+| `line` | the flavor's | `line-01` (automated) or `line-02` (manual). The manual flavors run on `line-02`, every other flavor on `line-01` |
 | `units` | 3 | Units in the sales order, 1 to 4; each needs a printer |
 | `crew` | `auto` | `auto`: the crew brokers pack, review and service. `people`: the rows wait for people at the dashboard |
 | `pace` | `fast` | `fast`: a print takes 10 s, a plate rides 3 s to each station, a station works 3 s, and the crew answers after 3 s. `floor`: the mock floor's own timings, the conveyor's `CONVEYOR_MIN_AGE_SECONDS` and a 30 s crew |
 | `faultAttempts` | 1 | How many of a unit's tries at an area a fault may strike, 1 to 3 |
 | `seed` | new | Replays a trial: the same seed and settings strike the same tries |
 | `deadlineMinutes` | 60 | How long the trial waits for its bag |
-| `printerRate`, `gantryRate`, `stationRate`, `packagingRate` | 0 | Percent of tries the area's faults strike |
-| `printerKind`, `gantryKind`, `stationKind`, `packagingKind` | `any` | One kind of fault, or any kind chosen per strike |
+| `printerRate`, `gantryRate`, `stationRate`, `packagingRate`, `manualRate` | 0 | Percent of tries the area's faults strike |
+| `printerKind`, `gantryKind`, `stationKind`, `packagingKind`, `manualKind` | `any` | One kind of fault, or any kind chosen per strike |
 | `printerOnPause` | `resume` | What servicing decides for a paused print: `resume`, or `lost` to print again |
 | `stationAt` | `any` | The station the faults strike at |
 | `stationRoute` | `back-one` | Where the reviewer sends a unit a station stopped: `back-one`, `redo` or `reprint` |
@@ -78,7 +82,7 @@ sequenceDiagram
 1. **Plan.** The trial checks its settings, names its sales order `T-` plus six hex digits, picks a seed, and writes its program: the units, the rates and kinds, the crew, the pace.
 2. **Program.** The program is retained on `sim/v1/<site>/trials/<salesOrderId>`. A real machine never reads it. Each mock machine follows every trial's program and decides, by unit, whether a fault strikes the work in front of it. The fault's messages come from the machine, as they would on the floor.
 3. **Sales order.** The trial stages the files and starts `salesOrderPipeline` the way intake starts a cloud order. The brokers, twins and machines take it from there.
-4. **Crew.** The packing, reviewing and servicing brokers stand in for the people on the trial's rows.
+4. **Crew.** The packing, reviewing and servicing brokers stand in for the people on the trial's rows; on the manual line the manual crew harvests, glues, trims, inspects and reviews the set.
 5. **Report.** The sales order reports its outcome to the trial's row instead of the cloud: the trial plays the cloud. The trial reads every row of its sales order and returns each unit's path.
 
 ### Every trial ends
@@ -95,8 +99,9 @@ The crew brokers run only on a site that plays the mock floor, and act only on r
 | Broker | Reads | Acts |
 |---|---|---|
 | `packing` ([`pack-units.ts`](../src/brokers/crew/pack-units.ts)) | `packaging`, the trial's program | Rejects the unit with the reason its program strikes and the step that reason suggests, or adds the unit to its bag the way the bag scan does |
-| `reviewing` ([`review-units.ts`](../src/brokers/crew/review-units.ts)) | `reviewer` | Sends the unit on with [`nextStepOf()`](../src/brokers/crew/decide.ts): a packer's rejection where the packer suggested, a station's stop by the trial's route, anything else to print again |
+| `reviewing` ([`review-units.ts`](../src/brokers/crew/review-units.ts)) | `automated-reviewing` | Sends the unit on with [`nextStepOf()`](../src/brokers/crew/decide.ts): a packer's rejection where the packer suggested, a station's stop by the trial's route, anything else to print again |
 | `servicing` ([`service-machines.ts`](../src/brokers/crew/service-machines.ts)) | `print-servicing`, `gantry-servicing`, `station-servicing` | Signs the machine back with the plate on its bed; a paused print resumes or is called lost as the program says |
+| `manual` ([`work-sets.ts`](../src/brokers/crew/work-sets.ts)) | `harvesting` (a set's row), `gluing`, `trimming`, `quality-inspecting`, `manual-reviewing` | Answers for the whole set: the harvester picks it and fails the frames the program strikes, each station ticks every check on its pinned checklist, quality inspecting sends the set back when the program strikes, and the reviewer sends a stopped set back to its station or prints its frames again |
 
 ## Faults
 
@@ -106,38 +111,47 @@ The catalog lives in [`src/trials/faults/`](../src/trials/faults/), one file per
 
 | Fault | Kind | The machine sends | What it means | Long Tail | Recovery |
 |---|---|---|---|---|---|
-| Paused by an error | `print-paused` | `print_error` 0300-8008 at 40%, `gcode_state` PAUSE | The printer stops part way with the print on its plate; the print can carry on once the nozzle is back in range | The printer goes to print servicing with the print aboard | The crew resumes the print, or calls it lost: then the unit goes to the reviewer and prints again |
+| Paused by an error | `print-paused` | `print_error` 0300-8008 at 40%, `gcode_state` PAUSE | The printer stops part way with the print on its plate; the print can carry on once the nozzle is back in range | The printer goes to print servicing with the print aboard | The crew resumes the print, or calls it lost: then the unit goes to automated reviewing and prints again |
 | Filament runs out | `filament-out` | `print_error` 07FF-8011 at 50%, `gcode_state` PAUSE | The printer stops part way with the print on its plate; a new spool lets it carry on | The printer goes to print servicing with the print aboard | The crew loads a spool and resumes, or calls the print lost |
-| Print fails | `print-failed` | `gcode_state` FAILED at 60% | The print is ruined on its plate: scrap, and the plate needs cleaning before it prints again | The print is withdrawn: the unit goes to the reviewer, the printer to print servicing | The reviewer prints it again; the crew cleans the plate and signs the printer back |
+| Print fails | `print-failed` | `gcode_state` FAILED at 60% | The print is ruined on its plate: scrap, and the plate needs cleaning before it prints again | The print is withdrawn: the unit goes to automated reviewing, the printer to print servicing | The reviewer prints it again; the crew cleans the plate and signs the printer back |
 
 ### Gantry (line spec)
 
 | Fault | Kind | The machine sends | What it means | Long Tail | Recovery |
 |---|---|---|---|---|---|
 | Refuses the move | `move-refused` | `process_job_create_ack` REJECTED, `reason_code` INVALID_PAYLOAD | Nothing moved: the print stays on the bed, sound. The gantry cannot take the job until a person sees why | The harvest is asked again and the gantry goes to gantry servicing, so the same job is not sent again meanwhile | The crew signs the gantry back and it harvests the printer |
-| Finds no plate | `empty-bed` | `process_start` with no plate read, then `process_end` FAILED, `outcome` FAIL, `fail_reason_code` 2001 | The printer's fault: it printed on the plate's underside or not at all, so the print is scrap. The gantry did its part | The print fails: the unit goes to the reviewer and the printer to print servicing. The gantry goes back to waiting | The crew clears the bed and signs the printer back with its plate; the reviewer prints the unit again |
+| Finds no plate | `empty-bed` | `process_start` with no plate read, then `process_end` FAILED, `outcome` FAIL, `fail_reason_code` 2001 | The printer's fault: it printed on the plate's underside or not at all, so the print is scrap. The gantry did its part | The print fails: the unit goes to automated reviewing and the printer to print servicing. The gantry goes back to waiting | The crew clears the bed and signs the printer back with its plate; the reviewer prints the unit again |
 | Reads another plate | `wrong-tray` | `process_start` and `TRAY_PICKED` with a plate the site did not expect | The plate on the outfeed is the printed one; only its label differs from the site's record | The harvest completes; the unit carries on with the plate the gantry read | Nothing to do: the stations find the unit by the plate read at pick |
-| Jams mid-move | `gantry-alarm` | `process_start` with the plate read at pick, `alarm_occurred` CRITICAL GANTRY-JAM, `process_end` FAILED, then `alarm_cleared` | The gantry's fault: it stopped holding the printed plate, so the bed is bare and the print's state is unknown until a person sees it | The print is lost: the unit goes to the reviewer, the gantry to gantry servicing, and the bare printer asks for a blank plate | The crew clears the gantry and signs it back, then loads the printer; the reviewer sends a sound plate on or prints the unit again |
+| Jams mid-move | `gantry-alarm` | `process_start` with the plate read at pick, `alarm_occurred` CRITICAL GANTRY-JAM, `process_end` FAILED, then `alarm_cleared` | The gantry's fault: it stopped holding the printed plate, so the bed is bare and the print's state is unknown until a person sees it | The print is lost: the unit goes to automated reviewing, the gantry to gantry servicing, and the bare printer asks for a blank plate | The crew clears the gantry and signs it back, then loads the printer; the reviewer sends a sound plate on or prints the unit again |
 
 ### Stations (line spec)
 
 | Fault | Kind | The machine sends | What it means | Long Tail | Recovery |
 |---|---|---|---|---|---|
 | Cannot read the label | `scan-missed` | 3 `product_entry_scan` NO_READ, then `alarm_occurred` WARNING 10111 QR code not found while it holds the plate, then a READ and `alarm_cleared` | The plate is sound; only its label cannot be read, and the station holds it at the entry | The station goes to servicing until its alarm clears; the read starts the visit | A person cleans or replaces the label and the station reads it |
-| Cannot use its files | `recipe-unavailable` | `process_job_create_ack` REJECTED, `reason_code` RECIPE_UNAVAILABLE (edging: cut path could not be generated from the outline file; mounting: roller path could not be generated from the outline file), exit REJECTED_ENTRY | The station never touched the plate; it cannot work from the job's files. The station itself is sound | The need fails: the unit goes to the reviewer | The reviewer routes the unit per the trial |
+| Cannot use its files | `recipe-unavailable` | `process_job_create_ack` REJECTED, `reason_code` RECIPE_UNAVAILABLE (edging: cut path could not be generated from the outline file; mounting: roller path could not be generated from the outline file), exit REJECTED_ENTRY | The station never touched the plate; it cannot work from the job's files. The station itself is sound | The need fails: the unit goes to automated reviewing | The reviewer routes the unit per the trial |
 | Pauses | `station-paused` | `alarm_occurred` WARNING (edging 10102 Vision result out of range, mounting 10201 Cover material low), then `alarm_cleared` | The station waits mid-cycle with the plate inside; nothing is lost | The station goes to servicing until its alarm clears | The station finishes the plate on its own |
-| Faults | `station-fault` | `alarm_occurred` CRITICAL (edging 1002 Safety guard open, mounting 3004 Vacuum not achieved), `process_end` FAILED, exit MANUAL_REMOVAL | The cycle stopped part way (edging's guard opened mid-cut, mounting lost its vacuum), so the plate may be partly worked. The station needs a person | The need is lost: the unit goes to the reviewer, and the station to station servicing, holding its plates on the conveyor | The crew signs the station back; the reviewer routes the unit per the trial |
-| Fails the plate | `quality-fail` | `process_end` COMPLETED, `outcome` FAIL, defect 101 (trim_offset_mm), 201 (cover_temp_c) or 301 out of tolerance, exit MANUAL_REMOVAL | The work is out of tolerance; the station is sound. The plate may be reworked or printed again | The need fails: the unit goes to the reviewer | The reviewer routes the unit per the trial |
+| Faults | `station-fault` | `alarm_occurred` CRITICAL (edging 1002 Safety guard open, mounting 3004 Vacuum not achieved), `process_end` FAILED, exit MANUAL_REMOVAL | The cycle stopped part way (edging's guard opened mid-cut, mounting lost its vacuum), so the plate may be partly worked. The station needs a person | The need is lost: the unit goes to automated reviewing, and the station to station servicing, holding its plates on the conveyor | The crew signs the station back; the reviewer routes the unit per the trial |
+| Fails the plate | `quality-fail` | `process_end` COMPLETED, `outcome` FAIL, defect 101 (trim_offset_mm), 201 (cover_temp_c) or 301 out of tolerance, exit MANUAL_REMOVAL | The work is out of tolerance; the station is sound. The plate may be reworked or printed again | The need fails: the unit goes to automated reviewing | The reviewer routes the unit per the trial |
 | Aborts the job | `aborted` | `process_end` ABORTED, `outcome` PENDING with no defect code, exit MANUAL_REMOVAL | The station stopped before working the plate; the plate is sound | The need goes back to its queue | The plate rides the conveyor back in and the station runs it again |
 
 ### Final inspection (the packer)
 
 | Fault | Kind | The machine sends | What it means | Long Tail | Recovery |
 |---|---|---|---|---|---|
-| Cosmetic defect | `cosmetic` | The packing crew rejects the unit and suggests edging | The unit is sound but marked; another pass at edging can clean it up | The unit goes to the reviewer with edging suggested | The reviewer follows the suggestion |
-| Lens fit | `fit` | The packing crew rejects the unit and suggests mounting | The lens does not sit in its frame; mounting can seat it again | The unit goes to the reviewer with mounting suggested | The reviewer follows the suggestion |
-| Prescription out of tolerance | `prescription` | The packing crew rejects the unit and suggests a new print | The print itself is out of tolerance: scrap, so the unit prints again | The unit goes to the reviewer with printing suggested | The reviewer prints it again |
-| Damaged | `damaged` | The packing crew rejects the unit and suggests a new print | The unit was damaged on the line: scrap, so the unit prints again | The unit goes to the reviewer with printing suggested | The reviewer prints it again |
+| Cosmetic defect | `cosmetic` | The packing crew rejects the unit and suggests edging | The unit is sound but marked; another pass at edging can clean it up | The unit goes to automated reviewing with edging suggested | The reviewer follows the suggestion |
+| Lens fit | `fit` | The packing crew rejects the unit and suggests mounting | The lens does not sit in its frame; mounting can seat it again | The unit goes to automated reviewing with mounting suggested | The reviewer follows the suggestion |
+| Prescription out of tolerance | `prescription` | The packing crew rejects the unit and suggests a new print | The print itself is out of tolerance: scrap, so the unit prints again | The unit goes to automated reviewing with printing suggested | The reviewer prints it again |
+| Damaged | `damaged` | The packing crew rejects the unit and suggests a new print | The unit was damaged on the line: scrap, so the unit prints again | The unit goes to automated reviewing with printing suggested | The reviewer prints it again |
+
+### Manual line (the people)
+
+| Fault | Kind | The machine sends | What it means | Long Tail | Recovery |
+|---|---|---|---|---|---|
+| Frame failed at harvest | `frame-failed` | The harvesting crew marks the frame failed: first layer did not stick | The frame is scrap; the good frames go in the bag, and the bag hangs by printing | The frame prints again on the next free printer on the manual line, and the harvester adds it to the waiting bag | The whole set goes on to gluing once every frame is good |
+| Set sent back from quality inspecting | `sent-back` | The quality inspecting crew reports a problem: edges or surface need another pass | The whole set goes back as one bag | The set goes back to trimming | The set rides trimming and quality inspecting again |
+
+A harvest fault strikes on the set's first `faultAttempts` harvests, and a send-back on its first visits to quality inspecting.
 
 ## Reading a report
 
@@ -145,6 +159,14 @@ The catalog lives in [`src/trials/faults/`](../src/trials/faults/), one file per
 T-89FA82 reprint seed 977756289 -> shipped 2.9 min {"units": 2, "bagged": 2, "prints": 4, "stops": 2, "rejects": 0}
    T-89FA82-A-1 printing > review printing (print-failed) → printing > prioritizing > printing > mounting > edging > inspecting > packed
    T-89FA82-A-2 printing > review printing (print-failed) → printing > prioritizing > printing > mounting > edging > inspecting > packed
+```
+
+A manual line trial also reports its `set`: the rows of the whole bag, in order.
+
+```text
+T-A8DB47 manual-reprint -> shipped 0.8 min {"units": 3, "bagged": 3, "prints": 6, "stops": 0, "rejects": 0}
+   set: harvest (3 frames): T-A8DB47-A-1, T-A8DB47-A-2, T-A8DB47-B-1 failed (first-layer) > harvest (3 frames) > gluing > trimming > quality-inspecting
+   T-A8DB47-A-1 printing > prioritizing > printing
 ```
 
 Each step is one row of the unit, in order. `review <step> (<reason>) → <next>` is a reviewer's decision. `open` lists rows still pending when a trial reads `stuck`.

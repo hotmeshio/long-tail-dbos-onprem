@@ -81,7 +81,7 @@ export async function findNeed(role: string, facets: Record<string, string>): Pr
   return rowsOf(found)[0]?.id ?? null;
 }
 
-/** Cancel the pending need a unit has on one of the roles, which sends the unit to the reviewer. False when it has none. */
+/** Cancel the pending need a unit has on one of the roles, which sends the unit to automated reviewing. False when it has none. */
 export async function cancelNeedOf(unitId: string, roles: string[]): Promise<boolean> {
   const lt = clientFor(await workflowBotId());
   for (const role of roles) {

@@ -17,8 +17,16 @@ export const ROLE = {
   MOUNTING: 'mounting',
   /** Orders whose plate needs inspecting. */
   INSPECTING: 'inspecting',
-  /** Orders a person decides the next step for. */
-  REVIEWER: 'reviewer',
+  /** Units on the automated line a person decides the next step for. */
+  AUTOMATED_REVIEWING: 'automated-reviewing',
+  /** Sets on the manual line a person decides the next step for. */
+  MANUAL_REVIEWING: 'manual-reviewing',
+  /** Manual line: sets whose frames need their hinges and bridge glued. */
+  GLUING: 'gluing',
+  /** Manual line: sets whose frames need trimming. */
+  TRIMMING: 'trimming',
+  /** Manual line: sets that need their final inspection. */
+  QUALITY_INSPECTING: 'quality-inspecting',
   /** Printers that need a blank plate. */
   PLATING: 'plating',
   /** Printers whose printed plate needs lifting off. */
@@ -62,6 +70,8 @@ export const ESCALATION_SUBTYPE = {
   SALES_ORDER: 'sales-order',
   /** One unit's later reservation: a reprint, or a reservation that lapsed. */
   UNIT: 'unit',
+  /** A manual line's set: every frame of one sales order, travelling in one bag. */
+  BAG: 'bag',
 } as const;
 
 export const ESCALATION_STATUS = {
@@ -83,6 +93,8 @@ export const BOT = {
 export const WORKFLOW = {
   SALES_ORDER_PIPELINE: 'salesOrderPipeline',
   ORDER_PIPELINE: 'orderPipeline',
+  MANUAL_ORDER: 'manualOrder',
+  MANUAL_PRINT: 'manualPrint',
   PROVISION_MACHINE: 'provisionMachine',
   PRINTER_TWIN: 'printerTwin',
   GANTRY_TWIN: 'gantryTwin',
@@ -268,6 +280,8 @@ export const LOG_EVENTS = {
   INTAKE_FAILED: 'site.intake.failed',
   REPORT_UNREACHABLE: 'site.report.unreachable',
   REPORT_SETTLED: 'site.report.settled',
+  LABEL_SENT: 'site.label.sent',
+  LOOKUPS_PUBLISHED: 'site.lookups.published',
   SHUTDOWN_ERROR: 'site.shutdown.error',
   FATAL: 'site.fatal',
   PRINTER_ONLINE: 'printer.online',
@@ -404,6 +418,8 @@ export const BROKER = {
   PACKING: 'packing',
   REVIEWING: 'reviewing',
   SERVICING: 'servicing',
+  /** The manual line's crew: they harvest, glue, trim, inspect and review sets for trials. */
+  MANUAL: 'manual',
 } as const;
 
 export const twinWorkflowId = (machineId: string, generation = 0) => `twin-${machineId}${generation ? `-g${generation}` : ''}`;

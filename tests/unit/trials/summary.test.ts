@@ -18,7 +18,7 @@ describe('summarize', () => {
       row(ROLE.PRIORITIZING, null, 'resolved', { metadata: { salesOrderId: 'T-1', ownerId: 'T-1' } }),
       row(ROLE.PRINTING, 'T-1-A-1', 'resolved'),
       row(ROLE.PRINTING, 'T-1-A-2', 'resolved'),
-      row(ROLE.REVIEWER, 'T-1-A-1', 'resolved', {
+      row(ROLE.AUTOMATED_REVIEWING, 'T-1-A-1', 'resolved', {
         metadata: { salesOrderId: 'T-1', unitId: 'T-1-A-1', stoppedAt: 'printing', reason: 'failed' }, resolver_payload: JSON.stringify({ next: 'printing' }),
       }),
       row(ROLE.PRIORITIZING, null, 'resolved', { metadata: { salesOrderId: 'T-1', ownerId: 'T-1-A-1' } }),

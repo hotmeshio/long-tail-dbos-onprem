@@ -41,7 +41,7 @@ const PRINTER = { fleetId: FLEET.PRINTER, machineId: 'p1s-03', serialNumber: 'PR
 beforeEach(() => {
   for (const mock of [startWorkflow, startTwin, addMachine, readTwinSeat]) mock.mockReset();
   startWorkflow.mockReturnValue(startTwin);
-  addMachine.mockResolvedValue(added(FLEET.PRINTER, 'p1s-03', 'PRN-003', { line: 'line-02', attributes: { model: 'P1S', filament: 'PLA', nozzle: '0.6', position: 3 } }));
+  addMachine.mockResolvedValue(added(FLEET.PRINTER, 'p1s-03', 'PRN-003', { line: 'line-01', attributes: { model: 'P1S', filament: 'PLA', nozzle: '0.6', position: 3 } }));
   readTwinSeat.mockResolvedValue({ workflowID: 'twin-p1s-03', generation: 0, running: false });
 });
 
@@ -59,6 +59,12 @@ describe('provisionMachine', () => {
       printTimeout: '4h',
     });
     expect(addMachine.mock.invocationCallOrder[0]).toBeLessThan(readTwinSeat.mock.invocationCallOrder[0]);
+  });
+
+  it('starts a manual line printer plateless: it prints on its own bed and is harvested by hand', async () => {
+    addMachine.mockResolvedValue(added(FLEET.PRINTER, 'p1s-05', 'PRN-005', { line: 'line-02', attributes: { model: 'P1S', position: 1 } }) as never);
+    await provisionMachine(PRINTER);
+    expect(startTwin).toHaveBeenCalledWith(expect.objectContaining({ machineId: 'p1s-05', plateless: true }));
   });
 
   it('keeps the twin that is running', async () => {

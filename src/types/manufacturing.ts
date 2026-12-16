@@ -57,6 +57,30 @@ export interface SalesOrderInput extends Omit<SalesOrder, 'items'> {
   items: StagedItem[];
   /** A trial's sales order: its outcome goes to the trial's row on the site, not to the cloud. */
   trial?: boolean;
+  /** The line that makes it. Unset, its sales order number picks the line: odd automated, even manual. */
+  line?: string;
+}
+
+/** What `manualOrder` starts with: every frame of one sales order, made by hand as one set. */
+export interface ManualOrderInput {
+  escalationId: string;
+  salesOrderId: string;
+  profile: ManufacturingProfile;
+  line: string;
+  /** Every frame, in item order, with the printer reserved for its first print. */
+  frames: Array<{ unitId: string; item: StagedItem; serialNumber: string }>;
+}
+
+/** What `manualPrint` starts with: one frame's print, on its reserved printer or on the next one free on its line. */
+export interface FramePrintInput {
+  unitId: string;
+  escalationId: string;
+  salesOrderId: string;
+  item: StagedItem;
+  profile: ManufacturingProfile;
+  line: string;
+  attempt: number;
+  serialNumber?: string;
 }
 
 /** What `orderPipeline` starts with: one physical unit, its files, and where its sales order waits. */

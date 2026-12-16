@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ASSET, LOG_EVENTS, manufacturingKey, storyRunId } from '../../../src/modules/constants';
-import { seedStory, stageStorySalesOrder, storySalesOrder, type StoryDeps } from '../../../src/services/story';
+import { LINE, lineOfSalesOrder } from '../../../src/modules/manual-line';
+import { manualStorySalesOrder, seedStory, stageStorySalesOrder, storySalesOrder, storySalesOrders, type StoryDeps } from '../../../src/services/story';
 import { spyOnLog } from '../../helpers/log-spy';
 import { sha256Of } from '../../helpers/order-fixtures';
 import { makeWorkDir, type TempWorkDir } from '../../helpers/temp-work-dir';
@@ -24,6 +25,12 @@ afterEach(async () => {
 describe('storySalesOrder', () => {
   it('names one sales order of two items and three units', () => {
     expect(storySalesOrder).toEqual({ salesOrderId: 'S-1001', items: [{ orderId: 'A-1042', quantity: 2 }, { orderId: 'A-1043', quantity: 1 }] });
+  });
+
+  it('tells one story per line: an odd sales order on the automated line, an even one on the manual line', () => {
+    expect(storySalesOrders).toEqual([storySalesOrder, manualStorySalesOrder]);
+    expect(storySalesOrders.map((order) => lineOfSalesOrder(order.salesOrderId))).toEqual([LINE.AUTOMATED, LINE.MANUAL]);
+    expect(manualStorySalesOrder.items.reduce((units, item) => units + item.quantity, 0)).toBe(3);
   });
 });
 

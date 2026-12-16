@@ -15,7 +15,7 @@ export const PRINTER_FAULTS: Fault[] = [
     emits: `\`print_error\` ${PRINTER_CODE.NOZZLE_TEMPERATURE} at 40%, \`gcode_state\` PAUSE`,
     impact: 'The printer stops part way with the print on its plate; the print can carry on once the nozzle is back in range',
     route: 'The printer goes to print servicing with the print aboard',
-    recovery: 'The crew resumes the print, or calls it lost: then the unit goes to the reviewer and prints again',
+    recovery: 'The crew resumes the print, or calls it lost: then the unit goes to automated reviewing and prints again',
   },
   {
     id: PRINTER_FAULT.FILAMENT_OUT,
@@ -32,7 +32,7 @@ export const PRINTER_FAULTS: Fault[] = [
     label: 'Print fails',
     emits: '`gcode_state` FAILED at 60%',
     impact: 'The print is ruined on its plate: scrap, and the plate needs cleaning before it prints again',
-    route: 'The print is withdrawn: the unit goes to the reviewer, the printer to print servicing',
+    route: 'The print is withdrawn: the unit goes to automated reviewing, the printer to print servicing',
     recovery: 'The reviewer prints it again; the crew cleans the plate and signs the printer back',
   },
 ];

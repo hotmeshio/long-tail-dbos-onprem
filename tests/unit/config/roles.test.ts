@@ -43,7 +43,7 @@ describe('roles', () => {
   });
 
   it('charts the floor as one sequence from prioritizing to the bag, then the reviewer', () => {
-    const sequence = [ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.HARVESTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.PACKAGING, ROLE.COLLATING, ROLE.REVIEWER];
+    const sequence = [ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.HARVESTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.PACKAGING, ROLE.COLLATING, ROLE.AUTOMATED_REVIEWING];
     sequence.forEach((name, i) => {
       const entry = roleOf(name);
       expect(entry.ops_visible).toBe(true);
@@ -57,16 +57,16 @@ describe('roles', () => {
   });
 
   it('enforces the review form where a person decides a stopped unit', () => {
-    expect(roleOf(ROLE.REVIEWER)).toMatchObject({ form_schema: REVIEW_FORM, enforce_schema: true, entity_facet: 'unitId' });
+    expect(roleOf(ROLE.AUTOMATED_REVIEWING)).toMatchObject({ form_schema: REVIEW_FORM, enforce_schema: true, entity_facet: 'unitId' });
     expect(REVIEW_FORM.required).toEqual(['next']);
     expect(REVIEW_FORM.properties.next['x-lt-options']).toBe('lookup.route.steps');
   });
 
   it('gives the reviewers a portal that counts every unit queue', () => {
-    const [portal] = roleOf(ROLE.REVIEWER).portals ?? [];
+    const [portal] = roleOf(ROLE.AUTOMATED_REVIEWING).portals ?? [];
     expect(portal.key).toBe('floor');
     const urls = JSON.stringify(portal);
-    for (const name of [ROLE.REVIEWER, ROLE.PRIORITIZING, ...NEED_ROLES, ROLE.PACKAGING]) expect(urls).toContain(`role=${name}`);
+    for (const name of [ROLE.AUTOMATED_REVIEWING, ROLE.PRIORITIZING, ...NEED_ROLES, ROLE.PACKAGING]) expect(urls).toContain(`role=${name}`);
     expect(urls.indexOf(`role=${ROLE.MOUNTING}`)).toBeLessThan(urls.indexOf(`role=${ROLE.EDGING}`));
   });
 

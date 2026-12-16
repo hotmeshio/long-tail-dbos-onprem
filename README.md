@@ -1,6 +1,6 @@
 # long-tail-dbos-onprem
 
-The Acme Eyeglass manufacturer: Long Tail on DBOS, on the factory network. It claims sales orders from a cloud, prints each frame, mounts, edges and inspects the lenses, bags every unit of the sales order, and reports the result.
+The Acme Eyeglass manufacturer: Long Tail on DBOS, on the factory network. It claims sales orders from a cloud, prints each frame, finishes it on one of two lines, bags every unit of the sales order, and reports the result. The automated line mounts, edges and inspects each unit on machines; the manual line glues, trims and inspects each sales order's frames by hand, as one set in one bag. The cloud cannot tell which line made a sales order.
 
 A customer places a sales order: one or more pairs of glasses, each in a quantity. The cloud reviews each prescription and advertises the sales order to the `manufacturing` role. This site reaches the cloud over outbound HTTPS, claims the sales order as the bot `site-1`, and downloads every item's frame file and prescription at claim time. From there the sales order runs on the factory LAN as a DBOS workflow. It reserves one printer per unit on one line and starts one run per unit. Each unit posts one need at a time: an escalation in the queue of the step it is waiting for. Machines post what they offer the same way. Brokers bind a need to an offer, the machine does the work and resolves the need, and the unit moves to its next step. Accepted units are scanned into the sales order's bag. When the bag is full, the sales order resolves the cloud's wait, and the cloud books the carrier. Work in progress continues through an internet outage and through a restart of the site.
 
@@ -19,6 +19,7 @@ This repo is a working site and a tutorial. Each principle below lives in one pl
 | [The queue is the network edge](#the-queue-is-the-network-edge) | [`src/brokers/cloud-intake/`](src/brokers/cloud-intake/) | [The queue is the network edge](https://hotmesh.io/blog/the-queue-is-the-network-edge) |
 | [People, machines and agents resolve the same rows](#people-machines-and-agents-resolve-the-same-rows) | [`src/config/`](src/config/), [`mock/`](mock/) | [Machines resolve rows too](https://hotmesh.io/blog/machines-resolve-rows-too), [A barcode is an API call](https://hotmesh.io/blog/a-barcode-is-an-api-call) |
 | [Code owns the configuration](#code-owns-the-configuration) | [`src/config/`](src/config/) | [Forms](https://hotmesh.io/docs/reference/forms/) |
+| [Two lines, one contract](#two-lines-one-contract) | [`src/workflows/manual/`](src/workflows/manual/) | [The manual line](docs/manual-line.md) |
 
 To read the code in order, start at [`src/README.md`](src/README.md). To run everything on one laptop, go to [Run the full simulation](#run-the-full-simulation).
 
@@ -29,7 +30,8 @@ src/                         the site: Long Tail on DBOS
   index.ts                   boot: DBOS, Long Tail, brokers, machine gateways
   workflows/                 durable workflows, by what they follow
     sales-order/             one sales order: reserve printers, start a run per unit, collate the bag, report to the cloud
-    order/                   one unit, one need at a time, from its reserved printer to the bag
+    order/                   automated line: one unit, one need at a time, from its reserved printer to the bag
+    manual/                  manual line: one sales order's frames as one set, printed, harvested into one bag, glued, trimmed, inspected
     twins/                   one never-ending workflow per machine: printer, gantry, station
     plates/                  a station asks about a plate, the site answers
     provisioning/            add a machine to its fleet and start its twin
@@ -46,7 +48,7 @@ src/                         the site: Long Tail on DBOS
     gantry/                  the free gantry to the next printer (policy: next-stop)
     cloud-intake/            claim cloud sales orders on a loop, stage their files, start their runs
     conveyor/                mock floor: bring each plate to its station
-    crew/                    mock floor: pack, review and service a trial's rows
+    crew/                    mock floor: pack, review and service a trial's rows, and work the manual line's sets
   trials/                    the trial program: flavors, the fault catalog, strikes(), the report
   fleets/                    each fleet's commands and codec: printer, gantry, station
   floor/                     the tutorial floor, and the requests a person makes for a machine or a plate
@@ -57,12 +59,12 @@ src/                         the site: Long Tail on DBOS
   types/                     the sales order and outcome shapes shared with the cloud
 mock/                        the other side of the wire: printers, gantry, stations, conveyor
 scripts/                     npm run floor:provision, npm run seed:story
-docs/                        machines on the wire, recorded message streams, floor trials, provisioning a host
+docs/                        machines on the wire, recorded message streams, floor trials, the manual line, provisioning a host
 deploy/                      AWS (CDK) and the site machine's services
 tests/unit/                  one test file per module, mirroring src/ and mock/
 ```
 
-Each folder with a README tells its part: [workflows](src/workflows/README.md), [activities](src/activities/README.md), [brokers](src/brokers/README.md), [cloud intake](src/brokers/cloud-intake/README.md), [fleets](src/fleets/README.md), [mock floor](mock/README.md), [floor trials](docs/trials.md).
+Each folder with a README tells its part: [workflows](src/workflows/README.md), [activities](src/activities/README.md), [brokers](src/brokers/README.md), [cloud intake](src/brokers/cloud-intake/README.md), [fleets](src/fleets/README.md), [mock floor](mock/README.md), [floor trials](docs/trials.md), [the manual line](docs/manual-line.md).
 
 ## Every wait is an escalation
 
@@ -81,10 +83,12 @@ A sales order on this site is a DBOS workflow, [`salesOrderPipeline`](src/workfl
 
 ### How a sales order moves
 
+These are the steps on the automated line, `line-01`, which takes sales orders with an odd number. Sales orders with an even number go to the manual line, `line-02`: see [Two lines, one contract](#two-lines-one-contract).
+
 1. **Claim.** The intake broker calls `POST /api/escalations/claim-by-facets` on the cloud, one atomic call per pass. One site holds each sales order.
 2. **Stage.** The site downloads each item's `frame` and `prescription` through signed links into `WORK_DIR/<escalationId>/`, named `<orderId>-<file>`, and verifies each checksum.
 3. **Start.** The `salesOrderPipeline` workflow starts with the cloud escalation id as its workflow id, so each sales order has one run.
-4. **Prioritize.** The sales order parks a request in `prioritizing`: `S-1001 needs 3 printers (P1S, PLA)`. The prioritizing broker serves reprints first, then by priority and age. It claims that many idle printers with the sales order's printer model, filament and nozzle on one line, all or none, for five minutes, and resolves the request with the line and the printers.
+4. **Prioritize.** The sales order parks a request in `prioritizing` for its line: `S-1001 needs 3 printers (P1S, PLA) on line-01`. The prioritizing broker serves reprints first, then by priority and age. It claims that many idle printers with the sales order's printer model, filament and nozzle on that line, all or none, for five minutes, and resolves the request with the line and the printers.
 5. **One run per unit.** The sales order starts one `orderPipeline` per unit, each with its reserved printer and the line, then opens its bag in `collating`: `S-1001 is collating 3 units`.
 6. **Print.** Each unit posts a need in `printing` naming its printer. The printing broker binds it to that printer's idle row. The printer's twin puts the frame file on the printer's SD card over FTPS, the gateway sends Bambu's `print.project_file`, and the printer reports its progress in `push_status`.
 7. **Harvest and plate.** The printer's twin posts a need in `harvesting`. The gantry broker binds it to the free gantry, and the gateway sends the gantry one action, `process_job_create` with `action: SWAP`, once the gantry has said `ready_for_work`. The gantry reads the plate at pick, seats a blank one, and sets the printed plate on the outfeed, reporting each step on the line spec. The twin resolves the unit's `printing` need with the plate the gantry read, and the printer idles on the blank one. A printer with a bare bed posts a need in `plating`, served with `action: LOAD` ([The gantry moves a plate](docs/machines.md#the-gantry-moves-a-plate)).
@@ -99,19 +103,19 @@ A sales order on this site is a DBOS workflow, [`salesOrderPipeline`](src/workfl
 
 | Situation | What the site does |
 |---|---|
-| No line has enough idle printers | The request waits in `prioritizing`; smaller requests behind it are served meanwhile |
-| A print fails | The unit goes to the `reviewer`; print again asks `prioritizing` for one printer on its line, as a reprint served ahead of first prints |
+| Its line has too few idle printers | The request waits in `prioritizing`; smaller requests behind it are served meanwhile. A sales order never takes printers from the other line |
+| A print fails | The unit goes to `automated-reviewing`; print again asks `prioritizing` for one printer on its line, as a reprint served ahead of first prints |
 | A reserved printer does not come free within five minutes | The printing broker ends the unit's need as `unreserved`, and the unit asks `prioritizing` again |
-| Final inspection rejects a unit | The unit goes to the `reviewer`, whose form starts at the step the packer suggests |
-| A station fails the plate | The unit goes to the `reviewer`, who chooses the next step: print again, a station, or final inspection |
-| The reviewer cancels a unit's need | The unit's workflow wakes and posts the unit for the `reviewer`; the reviewer chooses a station and submits, the unit parks that station's need, and the reviewer sets the plate on the conveyor |
-| The reviewer cancels a printer's `harvesting` need | The unit on the plate goes to the `reviewer` and the printer to `print-servicing` with `code: harvest-cancelled` |
-| A station faults while holding a plate | Its twin ends the need as lost, the unit goes to the `reviewer`, and the station waits in `station-servicing` for a person to sign it back; its plates wait on the conveyor meanwhile |
+| Final inspection rejects a unit | The unit goes to `automated-reviewing`, whose form starts at the step the packer suggests |
+| A station fails the plate | The unit goes to `automated-reviewing`, who chooses the next step: print again, a station, or final inspection |
+| The reviewer cancels a unit's need | The unit's workflow wakes and posts the unit in `automated-reviewing`; the reviewer chooses a station and submits, the unit parks that station's need, and the reviewer sets the plate on the conveyor |
+| The reviewer cancels a printer's `harvesting` need | The unit on the plate goes to `automated-reviewing` and the printer to `print-servicing` with `code: harvest-cancelled` |
+| A station faults while holding a plate | Its twin ends the need as lost, the unit goes to `automated-reviewing`, and the station waits in `station-servicing` for a person to sign it back; its plates wait on the conveyor meanwhile |
 | A station aborts a job or a plate is taken off by hand | The station gives the need back to its queue, and the conveyor brings the plate round again |
 | A printer raises an alarm or runs out of filament | Its twin moves to `print-servicing` with the alarm code; a person signs the machine back |
 | The gantry cannot move | Its twin moves to `gantry-servicing`; a person works the `harvesting` and `plating` needs meanwhile |
-| The gantry finds no part on the bed | The printer printed on the plate's underside or not at all, so the print is scrap: the unit's `printing` need fails with `code: no-part-on-bed` and the unit goes to the `reviewer`, the printer to `print-servicing` with that code, and the gantry goes back to `waiting` |
-| The gantry jams after it picked the plate | The bed is bare and the plate's state unknown: the unit's `printing` need is lost and the unit goes to the `reviewer`, the gantry to `gantry-servicing` with the alarm's code, and the printer to `plating` for a blank |
+| The gantry finds no part on the bed | The printer printed on the plate's underside or not at all, so the print is scrap: the unit's `printing` need fails with `code: no-part-on-bed` and the unit goes to `automated-reviewing`, the printer to `print-servicing` with that code, and the gantry goes back to `waiting` |
+| The gantry jams after it picked the plate | The bed is bare and the plate's state unknown: the unit's `printing` need is lost and the unit goes to `automated-reviewing`, the gantry to `gantry-servicing` with the alarm's code, and the printer to `plating` for a blank |
 | The gantry reads a different plate at pick | The plate it read is the truth: the unit continues under it and its `printing` need keeps `expectedCarrierId` |
 | The gantry rejects an action | Nothing moved: the need is posted again and the gantry's twin moves to `gantry-servicing` with the reason code, so the same job is not sent again until a person signs it back |
 | A printer or the gantry drops off the network | Its twin moves to `offline`, holds its plate and takes no work; it returns to work by itself when the machine is seen again, and moves to servicing with `code: offline` after `MACHINE_OFFLINE_GRACE` (one hour) |
@@ -128,20 +132,20 @@ A sales order on this site is a DBOS workflow, [`salesOrderPipeline`](src/workfl
 
 Every machine has a twin: a DBOS workflow in [`src/workflows/twins/`](src/workflows/twins/) that keeps one escalation open for the state the machine is in. The fleet's gateway hears the machine over MQTT and wakes the twin when the state ends. Every escalation carries the machine's `serialNumber`, so a machine's history is one facet search.
 
-The tutorial floor ([`src/floor/tutorial-floor.ts`](src/floor/tutorial-floor.ts)) is four printers in a row, a gantry over them and three stations on a conveyor. Each kind of machine is a fleet, and every machine names the line it serves, `line-01`, and the cell it works in: the printers and the gantry in `print`, the stations in `finishing`. The start config seeds the five fleets in the order a unit meets them (`stage`), with their governors and the tags their rows carry from the registry ([`src/fleets/index.ts`](src/fleets/index.ts)). A machine moves to another line or cell when it is signed back from servicing ([a machine's settings](docs/machines.md#a-machines-settings)).
+The tutorial floor ([`src/floor/tutorial-floor.ts`](src/floor/tutorial-floor.ts)) is two lines. On `line-01`, four printers in a row, a gantry over them and three stations on a conveyor; on `line-02`, four more printers whose frames people harvest by hand. Each kind of machine is a fleet, and every machine names the line it serves and the cell it works in: the automated printers and the gantry in `print`, the stations in `finishing`, the manual printers in `manual-print`. The start config seeds the five fleets in the order a unit meets them (`stage`), with their governors and the tags their rows carry from the registry ([`src/fleets/index.ts`](src/fleets/index.ts)). A machine moves to another line or cell when it is signed back from servicing ([a machine's settings](docs/machines.md#a-machines-settings)).
 
 | Fleet | Machines | Twin |
 |---|---|---|
-| `printer` | `p1s-01` to `p1s-04` (`PRN-001` to `PRN-004`) | `printerTwin` |
+| `printer` | `p1s-01` to `p1s-04` (`PRN-001` to `PRN-004`) on `line-01`; `p1s-05` to `p1s-08` (`PRN-005` to `PRN-008`) on `line-02` | `printerTwin` |
 | `gantry` | `gantry-01` | `gantryTwin` |
 | `mounter`, `edger`, `inspector` | `mount-01`, `edge-01`, `inspect-01`, each named on the wire by its UUID | `stationTwin` |
 
 | Printer state | Ends when |
 |---|---|
-| `plating` | The gantry or a person sets a blank plate |
+| `plating` | The gantry or a person sets a blank plate. A manual line printer prints on its own bed and never plates |
 | `idling` | The printing broker binds the unit it is reserved for, or the printer goes offline |
 | `printing` | The job finishes or stops |
-| `harvesting` | The gantry or a person lifts the plate off |
+| `harvesting` | The gantry or a person lifts the plate off. A manual line printer holds its frame until the harvester has picked its set, then idles on its own bed or goes for repair |
 | `print-servicing` | A person signs the machine back, with its line, cell and settings as they are now |
 | `offline` | The printer is seen again and idles on the plate it held, or the grace period runs out and it moves to `print-servicing` |
 
@@ -196,32 +200,36 @@ Each role owns its form and list schema. The workflow bot `dbos-workflows` opens
 | `prioritizing` | A sales order's request for one printer per unit, or a unit's request for one printer on its line | The prioritizing broker, with the line and the printers |
 | `printing` | A unit that needs its frame printed on its reserved printer | The printer that printed it |
 | `edging`, `mounting`, `inspecting` | A unit whose plate waits for that station | The station that worked the plate |
-| `reviewer` | A unit that stopped, or that the reviewer stopped | Olive or Lee, with the next step |
-| `harvesting` | A printer whose printed plate waits to be lifted off, with the unit it printed | The gantry, Uma or Olive |
+| `automated-reviewing` | A unit on the automated line that stopped, or that the reviewer stopped | Olive or Lee, with the next step |
+| `harvesting` | Automated: a printer whose printed plate waits to be lifted off, with the unit it printed. Manual: one set, once every frame has printed | The gantry, Uma or Olive; Hana on the manual line |
+| `gluing`, `trimming`, `quality-inspecting` | Manual line: one set at that station, worked as one bag | Gus, Tia, Quinn, or Olive |
+| `manual-reviewing` | A set on the manual line that stopped | Olive or Lee, with the next step |
 | `plating` | A printer that needs a blank plate | The gantry, or Uma |
-| `print-servicing`, `gantry-servicing`, `station-servicing` | A machine a person looks at | Sam, signing the machine back |
+| `print-servicing`, `gantry-servicing`, `station-servicing` | A machine a person looks at | Sam, signing the machine back; Hana for the manual line's printers |
 | `packaging` | One unit at final inspection | Pat: a scan into the bag accepts it, the form rejects it |
 | `collating` | One sales order's bag | The last unit scanned into it |
 | `shift-lead` | A sales order the cloud stopped waiting for | Lee, with an acknowledgement |
 
-Every row's description is a short sentence that leads with the id a person scans for. A need reads as who needs what: `A-1042-1 needs edging`, `S-1001 needs 3 printers (P1S, PLA)`, `PRN-001 needs plating`. A machine's row reads as its state: `PRN-001 is printing A-1042-1`, `gantry-01 is waiting`, `edge-01 is running`. Commands read as the move: `gantry-01 swaps the plate on PRN-001 for A-1042-1`.
+Every row's description is a short sentence that leads with the id a person scans for. A need reads as who needs what: `A-1042-1 needs edging`, `S-1001 needs 3 printers (P1S, PLA) on line-01`, `PRN-001 needs plating`, `S-1002 needs gluing: 3 frames`. A machine's row reads as its state: `PRN-001 is printing A-1042-1`, `gantry-01 is waiting`, `edge-01 is running`. Commands read as the move: `gantry-01 swaps the plate on PRN-001 for A-1042-1`.
 
-The site creates one member per human queue at startup ([`src/config/people.ts`](src/config/people.ts)): Uma (plates), Sam (servicing), Olive (reviewer), Pat (packer) and Lee (shift lead). Set `PEOPLE_PASSWORD` and they can sign in.
+The site creates one member per human queue at startup ([`src/config/people.ts`](src/config/people.ts)): Uma (plates), Sam (servicing), Olive (reviewer), Pat (packer) and Lee (shift lead), and for the manual line Hana (manual harvesting), Gus (gluer), Tia (trimmer) and Quinn (quality inspector). Set `PEOPLE_PASSWORD` and they can sign in.
+
+`harvesting` and `print-servicing` serve both lines, and their list views carry a **Line** column so a person sees which line each row belongs to. Every other queue belongs to one line.
 
 ### The reviewer steps in
 
-Olive is the reviewer. She works the `reviewer` queue and holds a seat on every queue a machine works (`printing`, `plating`, `harvesting`, `mounting`, `edging`, `inspecting`), so she can step in on any unit at any step. A unit never goes back on its own: cancel is her way to bring it to her own queue, and the unit moves on from there.
+Olive is the reviewer for both lines. Olive works `automated-reviewing` and `manual-reviewing`, and holds a seat on every queue a machine works (`printing`, `plating`, `harvesting`, `mounting`, `edging`, `inspecting`) and every manual station, so the reviewer can step in on any unit or set at any step. A unit never goes back on its own: cancel is the reviewer's way to bring it to their own queue, and the unit moves on from there. On the automated line:
 
-1. Before a station scans the plate in, she scans it (`22:0:<carrierId>`) and chooses **Send to the reviewer**, or cancels the unit's need from its queue.
-2. The unit's workflow wakes and posts the unit in `reviewer`.
-3. She works the plate by hand, opens the unit there and chooses the next state: print again, mounting, edging, inspecting, or final inspection. The choices come from the route the unit's order pinned. For a station she submits, then sets the plate on the conveyor, and the station scans it in when it arrives. Every unit of a sales order is made, so a unit she would scrap is printed again.
+1. Before a station scans the plate in, the reviewer scans it (`22:0:<carrierId>`) and chooses **Send to automated reviewing**, or cancels the unit's need from its queue.
+2. The unit's workflow wakes and posts the unit in `automated-reviewing`.
+3. The reviewer works the plate by hand, opens the unit there and chooses the next state: print again, mounting, edging, inspecting, or final inspection. The choices come from the route the unit's order pinned. For a station they submit, then set the plate on the conveyor, and the station scans it in when it arrives. Every unit of a sales order is made, so a unit the reviewer would scrap is printed again.
 4. The workflow parks a need for that state, as if nothing happened. The station scans the plate in when it arrives, and from the scan on the plate is the station's.
 
 ### Scans
 
-Scan schemes ([`src/config/scan-schemes.ts`](src/config/scan-schemes.ts)): `11` badge, `12` unit (`12:0:A-1042-1`), `14` bag (`14:0:S-1001`), `21` printer (`21:1:PRN-001`), `22` plate. Scanning a unit at final inspection holds it and names its bag; scanning that bag puts the unit in it. A wrong bag is refused with the right one named, a bag that is not open yet is refused, and a unit already in the bag is harmless. Scanning a printer opens what it waits on a person for. Scanning a plate shows the unit riding it and offers the reviewer **Send to the reviewer**.
+Scan schemes ([`src/config/scan-schemes.ts`](src/config/scan-schemes.ts)): `11` badge, `12` unit (`12:0:A-1042-1`), `14` bag (`14:0:S-1001`), `21` printer (`21:1:PRN-001`), `22` plate. Scanning a unit at final inspection holds it and names its bag; scanning that bag puts the unit in it. A wrong bag is refused with the right one named, a bag that is not open yet is refused, and a unit already in the bag is harmless. Scanning a printer opens what it waits on a person for. Scanning a plate shows the unit riding it and offers the reviewer **Send to automated reviewing**. On the manual line, scanning a set's bag under a badge claims and opens the set's row wherever it waits; the bag label prints from the bag scheme.
 
-The Pace Board follows a unit through Prioritizing, Printing, Harvesting, Mounting, Edging, Inspecting and Packaging, then its sales order through Collating. Reviewing comes last: a unit reaches it from any step.
+The Pace Board follows a unit through Prioritizing, Printing, Harvesting, Mounting, Edging, Inspecting and Packaging, then its sales order through Collating; a manual set goes from Harvesting through Gluing, Trimming and Quality inspecting. Each line's reviewing comes last: a unit or set reaches it from any step.
 
 The search bar in the header finds every escalation of a unit by `unitId`, of an order by `orderId` and of a sales order by `salesOrderId`, including each printer, gantry and station escalation that worked it, of a machine by `serialNumber` and of a plate by `carrierId`, newest first.
 
@@ -238,6 +246,12 @@ The scans run the rules in `scan-schemes.ts`, so the agent's scan and Pat's scan
 ## Code owns the configuration
 
 The roles, forms, list schemas, scan schemes, search, people, workers and the domain dictionary are owned by code: every boot applies [`src/config/`](src/config/) to the site's database. The dictionary ([`src/config/domain.ts`](src/config/domain.ts)) gives MCP clients the floor's words, which rows are which, and runbooks such as moving a printer, in the server's instructions and through `get_domain_context`. The machine registry owns the fleets, so a provisioned machine stays across restarts.
+
+## Two lines, one contract
+
+The manual line is the same site with a different floor. A sales order with an even number reserves printers on `line-02`, and its `salesOrderPipeline` starts one [`manualOrder`](src/workflows/manual/manual-order.ts) run for the whole sales order instead of one `orderPipeline` per unit. Each frame prints through the same `printing` need and the same broker as the automated line. When every frame has printed, one `harvesting` row asks a person to pick them all into one bag, whose label prints by the printers. The bag then rides `gluing`, `trimming` and `quality-inspecting` as one set, and any station can send the whole set back. A failed frame prints again while the bag waits by printing. When quality inspecting passes the set, the sales order reports the same outcome the automated line reports, so the cloud cannot tell the lines apart.
+
+[The manual line](docs/manual-line.md) walks one sales order through, with its forms, its versioned checklists, the bag label and its floor trials.
 
 ## Run the full simulation
 
@@ -265,33 +279,35 @@ The compose file includes a mock floor ([`mock/`](mock/README.md)) that plays ev
 
 ### Floor trials
 
-A floor trial runs one sales order on the mock floor with the faults its flavor programs: golden path, a reprint, a plate sent back from mounting to edging, printer, gantry, station or packer trouble, custom rates, or chaos. The mock machines read the trial's program and send the fault's messages themselves; the `packing`, `reviewing` and `servicing` brokers stand in for the people on the trial's rows. Every fault strikes only on a unit's first tries, so every trial ends with the bag closed, and the trial returns each unit's path. On the dashboard, invoke **floorTrial** or **floorTrialSuite**; over MCP, `invoke_workflow` with `{ "flavor": "custom", "printerRate": 50, "packagingRate": 25 }`. See [Floor trials](docs/trials.md).
+A floor trial runs one sales order on the mock floor with the faults its flavor programs: golden path, a reprint, a plate sent back from mounting to edging, printer, gantry, station or packer trouble, custom rates, or chaos, and on the manual line its golden path, a frame failed at harvest, or a set sent back from quality inspecting. The mock machines read the trial's program and send the fault's messages themselves; the `packing`, `reviewing`, `servicing` and `manual` brokers stand in for the people on the trial's rows. Every fault strikes only on a unit's first tries, so every trial ends with the bag closed, and the trial returns each unit's path. On the dashboard, invoke **floorTrial** or **floorTrialSuite**; over MCP, `invoke_workflow` with `{ "flavor": "custom", "printerRate": 50, "packagingRate": 25 }`. See [Floor trials](docs/trials.md).
 
 ### Sales orders
 
 Sales orders come from one of two places.
 
-**Seeded.** `npm run seed:story` starts one sales order, `S-1001`, with the cloud out of the picture: `A-1042` in a quantity of 2 and `A-1043` in a quantity of 1, three units on the three printers.
+**Seeded.** `npm run seed:story` starts two sales orders with the cloud out of the picture, one per line: `S-1001` on the automated line (`A-1042` in a quantity of 2 and `A-1043` in a quantity of 1) and `S-1002` on the manual line (`A-1040` twice and `A-1041` once). Each is three units on three printers.
 
 ```bash
 docker compose exec app npm run seed:story
 ```
 
-The sales order starts as a `salesOrderPipeline` run with the workflow id `story-S-1001`, and the brokers, machines and twins take it from there. Every unit ends in `packaging` with the bag open in `collating`, waiting for Pat. A sales order that already has a run keeps it, so the script is safe to run again. It runs where the app runs, because the app serves the staged files from `WORK_DIR`.
+Each sales order starts as a `salesOrderPipeline` run with the workflow id `story-<salesOrderId>`, and the brokers, machines and twins take it from there. Every unit of `S-1001` ends in `packaging` with the bag open in `collating`, waiting for Pat. `S-1002` waits in `harvesting` for Hana once its three frames have printed. A sales order that already has a run keeps it, so the script is safe to run again. It runs where the app runs, because the app serves the staged files from `WORK_DIR`.
 
 **From a cloud.** Start the cloud stack (`docker compose up -d --build` in `long-tail-temporal-cloud`), run `npm run site-key` there, and set `CLOUD_API_KEY` and `CLOUD_BOT_ID` in `.env` from its output. The site reaches the cloud at `http://host.docker.internal:3600`, and the intake broker claims each sales order the cloud advertises. With the cloud away the intake broker logs each pass and the floor runs the seeded sales order.
 
 ### Packing
 
-Every unit ends in `packaging`. Scan it into its bag on the **Scan** page as in [Walk a sales order through](#walk-a-sales-order-through), or let an agent pack over MCP as in [An agent packs](#an-agent-packs).
+Every unit on the automated line ends in `packaging`. Scan it into its bag on the **Scan** page as in [Walk a sales order through](#walk-a-sales-order-through), or let an agent pack over MCP as in [An agent packs](#an-agent-packs).
 
 ## Walk a sales order through
 
 1. Seed the story, or on the cloud dashboard (http://localhost:3600) invoke `salesOrderRequest` with `salesOrderId: S-1001` and two items, and approve them until the sales order reaches `manufacturing`.
-2. On http://localhost:3700, `prioritizing` shows `S-1001 needs 3 printers (P1S, PLA)` until the prioritizing broker reserves them. **Brokers** shows its pass. **Machines** shows each printer `printing`, then `harvesting` while the gantry is `working`, then `idling` again on a blank plate.
+2. On http://localhost:3700, `prioritizing` shows `S-1001 needs 3 printers (P1S, PLA) on line-01` until the prioritizing broker reserves them. **Brokers** shows its pass. **Machines** shows each printer `printing`, then `harvesting` while the gantry is `working`, then `idling` again on a blank plate.
 3. Each unit's need moves through `edging`, `mounting` and `inspecting` as its plate rides the conveyor. Search `S-1001` in the header for every escalation of the sales order.
-4. On **Scan**, scan a unit (`12:0:A-1042-1`), then its bag (`14:0:S-1001`). The unit's row closes and the bag counts one unit. To reject a unit instead, open its `packaging` row, give a reason and suggest a step; the unit goes to the reviewer.
+4. On **Scan**, scan a unit (`12:0:A-1042-1`), then its bag (`14:0:S-1001`). The unit's row closes and the bag counts one unit. To reject a unit instead, open its `packaging` row, give a reason and suggest a step; the unit goes to automated reviewing.
 5. When the third unit is in the bag, the site reports to the cloud. The cloud's `manufacturing` escalation resolves and a `shipping` escalation opens there.
+
+To walk a set down the manual line, follow `S-1002`: [The manual line](docs/manual-line.md#one-sales-order-step-by-step).
 
 ## Stand in for a station
 
@@ -336,4 +352,4 @@ The tests mirror the source tree: `tests/unit/workflows/twins/printer/printer-st
 
 ## Configuration
 
-`.env.example` lists every variable with its local default. `DBOS__VMID` stays the same across restarts so the site recovers its own runs. `LINES` lists the manufacturing lines a sales order can be reserved on (`line-01`).
+`.env.example` lists every variable with its local default. `DBOS__VMID` stays the same across restarts so the site recovers its own runs. `LINES` lists the site's manufacturing lines (`line-01,line-02` in compose). `LABEL_PRINTER` names the label printer by the manual line's printers as `host:port`; unset, bag labels are written to the log.

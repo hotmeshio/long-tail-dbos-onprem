@@ -9,7 +9,7 @@ import { TASK_QUEUE, WORKFLOW } from '../../../src/modules/constants';
 describe('workers', () => {
   it('registers the sales order, unit, twin, plate and trial workflows on the site task queue', () => {
     expect(workers.map((worker) => worker.workflow)).toEqual([
-      WORKFLOW.SALES_ORDER_PIPELINE, WORKFLOW.ORDER_PIPELINE, WORKFLOW.PROVISION_MACHINE, WORKFLOW.PRINTER_TWIN,
+      WORKFLOW.SALES_ORDER_PIPELINE, WORKFLOW.ORDER_PIPELINE, WORKFLOW.MANUAL_ORDER, WORKFLOW.MANUAL_PRINT, WORKFLOW.PROVISION_MACHINE, WORKFLOW.PRINTER_TWIN,
       WORKFLOW.GANTRY_TWIN, WORKFLOW.STATION_TWIN, WORKFLOW.PLATE_IN, WORKFLOW.PLATE_OUT, WORKFLOW.PLATE_NOTE,
       WORKFLOW.FLOOR_TRIAL, WORKFLOW.FLOOR_TRIAL_SUITE,
     ]);

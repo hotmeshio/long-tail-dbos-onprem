@@ -6,14 +6,22 @@ export interface Person { externalId: string; displayName: string; roles: string
 
 /** Every queue a machine works. The reviewer holds each one, to step in on any order or printer. */
 const MACHINE_QUEUES = [ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.PLATING, ROLE.HARVESTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING];
+/** The manual line's stations. The reviewer watches them too, to step in on any set. */
+const MANUAL_QUEUES = [ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING];
+/** Both lines' reviewing queues: one reviewer decides for units on the automated line and sets on the manual line. */
+const REVIEWING = [ROLE.AUTOMATED_REVIEWING, ROLE.MANUAL_REVIEWING];
 
 /** A member for every queue a person works, so each queue has someone to sign in as. */
 export const people: Person[] = [
   { externalId: 'uma-unload', displayName: 'Uma (plates)', roles: [ROLE.HARVESTING, ROLE.PLATING] },
   { externalId: 'sam-servicing', displayName: 'Sam (servicing)', roles: [ROLE.PRINT_SERVICING, ROLE.GANTRY_SERVICING, ROLE.STATION_SERVICING] },
-  { externalId: 'olive-operator', displayName: 'Olive (reviewer)', roles: [ROLE.REVIEWER, ...MACHINE_QUEUES] },
+  { externalId: 'olive-operator', displayName: 'Olive (reviewer)', roles: [...REVIEWING, ...MACHINE_QUEUES, ...MANUAL_QUEUES] },
   { externalId: 'pat-packer', displayName: 'Pat (packer)', roles: [ROLE.PACKAGING, ROLE.COLLATING] },
-  { externalId: 'lee-shift-lead', displayName: 'Lee (shift lead)', roles: [ROLE.SHIFT_LEAD, ROLE.REVIEWER, ROLE.TRIALS] },
+  { externalId: 'lee-shift-lead', displayName: 'Lee (shift lead)', roles: [ROLE.SHIFT_LEAD, ...REVIEWING, ROLE.TRIALS] },
+  { externalId: 'hana-harvester', displayName: 'Hana (manual harvesting)', roles: [ROLE.HARVESTING, ROLE.PRINT_SERVICING] },
+  { externalId: 'gus-gluer', displayName: 'Gus (gluer)', roles: [ROLE.GLUING] },
+  { externalId: 'tia-trimmer', displayName: 'Tia (trimmer)', roles: [ROLE.TRIMMING] },
+  { externalId: 'quinn-inspector', displayName: 'Quinn (quality inspector)', roles: [ROLE.QUALITY_INSPECTING] },
 ];
 
 const CONFLICT = 409;

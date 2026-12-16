@@ -46,13 +46,14 @@ export type PrinterWake =
   | { kind: 'resumed' }
   | { kind: 'serviced'; carrierId: string | null };
 
-const blank = (carrierId: string | null): PrinterTwinState =>
-  carrierId
+/** A cleared printer: idle on a blank plate, or plating without one. A plateless printer is idle on its own bed. */
+const blank = (carrierId: string | null, plateless: boolean): PrinterTwinState =>
+  carrierId || plateless
     ? { state: PRINTER_STATE.IDLING, carrierId, job: null, unitId: null, code: null, note: null }
     : { state: PRINTER_STATE.PLATING, carrierId: null, job: null, unitId: null, code: null, note: null };
 
 /** A printer's next state. Null ends the twin. */
-export function nextPrinterState(twin: PrinterTwinState, wake: PrinterWake): PrinterTwinState | null {
+export function nextPrinterState(twin: PrinterTwinState, wake: PrinterWake, plateless = false): PrinterTwinState | null {
   switch (wake.kind) {
     case 'stop':
       return null;
@@ -66,7 +67,7 @@ export function nextPrinterState(twin: PrinterTwinState, wake: PrinterWake): Pri
       return { ...twin, state: PRINTER_STATE.SERVICING, job: null, unitId: twin.job?.unitId ?? twin.unitId, code: wake.code ?? null, note: wake.note ?? null };
     case 'plated':
     case 'serviced':
-      return blank(wake.carrierId);
+      return blank(wake.carrierId, plateless);
     case 'bound':
       return twin.state === PRINTER_STATE.IDLING ? { ...twin, state: PRINTER_STATE.PRINTING, job: wake.job } : twin;
     case 'printed':

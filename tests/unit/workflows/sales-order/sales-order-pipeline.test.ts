@@ -30,7 +30,8 @@ const verifyAssets = vi.mocked(assetActivities.verifyAssets);
 const cleanWorkDir = vi.mocked(assetActivities.cleanWorkDir);
 const report = vi.mocked(reportToCloud);
 
-const input = salesOrderInput();
+// Named on the automated line; the line a sales order number picks is tested in sales-order-lines.test.ts.
+const input = salesOrderInput({ line: LINE });
 const UNITS = ['A-1042-1', 'A-1042-2', 'A-1043-1'];
 const PRINTERS = ['PRN-001', 'PRN-002', 'PRN-003'];
 const PLAN = { site: 'site-1', report: { baseSeconds: 5, capSeconds: 60 } };
@@ -61,7 +62,7 @@ describe('salesOrderPipeline', () => {
       role: ROLE.PRIORITIZING,
       type: ESCALATION_TYPE.DEMAND,
       subtype: ESCALATION_SUBTYPE.SALES_ORDER,
-      metadata: { ownerId: SALES_ORDER_ID, salesOrderId: SALES_ORDER_ID, printers: 3, ...PROFILE, reprint: false },
+      metadata: { ownerId: SALES_ORDER_ID, salesOrderId: SALES_ORDER_ID, printers: 3, ...PROFILE, line: LINE, reprint: false },
     });
   });
 

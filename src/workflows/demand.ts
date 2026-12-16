@@ -10,7 +10,7 @@ export interface Demand {
   salesOrderId: string;
   printers: number;
   profile: ManufacturingProfile;
-  /** Set once a sales order has a line: its units' later prints stay on it. */
+  /** The line the printers must be on. A sales order names the line that makes it; its units' later prints stay on it. */
   line?: string;
   reprint: boolean;
 }
@@ -21,13 +21,15 @@ export interface Reservation {
   printers: string[];
 }
 
-const subtypeOf = (demand: Demand) => (demand.line ? ESCALATION_SUBTYPE.UNIT : ESCALATION_SUBTYPE.SALES_ORDER);
+const isSalesOrder = (demand: Demand) => demand.ownerId === demand.salesOrderId;
+const subtypeOf = (demand: Demand) => (isSalesOrder(demand) ? ESCALATION_SUBTYPE.SALES_ORDER : ESCALATION_SUBTYPE.UNIT);
 
-/** How a request reads: `S-1001 needs 3 printers (P1S, PLA)`, `T-8410-1 needs a printer on line-01`. */
+/** How a request reads: `S-1002 needs 3 printers (P1S, PLA) on line-02`, `T-8410-1 needs a printer on line-01`. */
 export function demandDescription(demand: Demand): string {
   const { printerModel, filament } = demand.profile;
-  if (demand.line) return `${demand.ownerId} needs a printer on ${demand.line}${demand.reprint ? ' (reprint)' : ''}`;
-  return `${demand.ownerId} needs ${demand.printers === 1 ? 'a printer' : `${demand.printers} printers`} (${printerModel}, ${filament})`;
+  const on = demand.line ? ` on ${demand.line}` : '';
+  if (!isSalesOrder(demand)) return `${demand.ownerId} needs a printer${on}${demand.reprint ? ' (reprint)' : ''}`;
+  return `${demand.ownerId} needs ${demand.printers === 1 ? 'a printer' : `${demand.printers} printers`} (${printerModel}, ${filament})${on}`;
 }
 
 /**

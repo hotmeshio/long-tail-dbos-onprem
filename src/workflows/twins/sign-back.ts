@@ -4,6 +4,7 @@ import * as fleetActivities from '../../activities/machines/fleet';
 import { changesAnything, settingsChange, settingsOf, type MachineSettings } from '../../config/machine-settings';
 import { proxySteps } from '../../lib/durable';
 import type { FleetId } from '../../modules/constants';
+import { crossesLines } from '../../modules/manual-line';
 
 const { changeMachine, readMachine } = proxySteps(fleetActivities);
 
@@ -23,8 +24,9 @@ export interface SignedBack<A> {
  * Ask a person to sign a machine back from servicing, with its settings as the registry
  * holds them filled in. Settings that changed are written to the registry before the
  * machine carries on; a change the fleet refuses, such as a position already taken on
- * the line, is asked again with the reason and the person's answers kept. Null when the
- * row is cancelled, false when it times out or the fleet keeps refusing.
+ * the line, is asked again with the reason and the person's answers kept. A move between
+ * the automated and the manual line is refused the same way. Null when the row is
+ * cancelled, false when it times out or the fleet keeps refusing.
  */
 export async function signBack<A extends object>(
   key: string, fleetId: FleetId, machineId: string, extraDefaults: Record<string, unknown>, row: ServiceRow,
@@ -45,6 +47,11 @@ export async function signBack<A extends object>(
     // 3. The settings that changed go to the registry
     const change = settingsChange(fleetId, before, answer);
     if (!changesAnything(change)) return { answer, change };
+    if (change.line !== undefined && crossesLines(before.line, change.line ?? undefined)) {
+      refusal = `${machineId} stays on ${before.line}: the automated and manual lines never share a machine`;
+      defaults = { ...(answer as Record<string, unknown>), line: before.line };
+      continue;
+    }
     const outcome = await changeMachine(fleetId, machineId, change);
     if (outcome.ok) return { answer, change };
     refusal = outcome.refusal;

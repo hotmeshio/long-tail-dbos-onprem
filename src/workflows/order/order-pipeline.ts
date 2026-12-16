@@ -87,7 +87,7 @@ function postPackaging(key: string, input: OrderPipelineInput, state: OrderState
 /** Ask a person where a stopped unit goes next; a packer's suggestion starts the form. */
 function postReview(key: string, input: OrderPipelineInput, state: OrderState, route: PinnedRoute) {
   return conditional<NeedResolution>(key, {
-    role: ROLE.REVIEWER,
+    role: ROLE.AUTOMATED_REVIEWING,
     type: ROW_TYPE.REVIEW,
     subtype: state.stoppedAt ?? ORDER_STEP.REVIEWER,
     description: `${input.unitId} needs a reviewer: ${state.reason}`,

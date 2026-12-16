@@ -7,7 +7,7 @@ import { nextStepOf } from './decide';
 import { crewTrials, isRipe, openRows, text } from './trials';
 
 /** The reviewer and trial queues the reviewing crew reads and writes. */
-export const REVIEWING_ROLES = [ROLE.REVIEWER, ROLE.TRIALS];
+export const REVIEWING_ROLES = [ROLE.AUTOMATED_REVIEWING, ROLE.TRIALS];
 
 interface Lookup { domain: string; key: string; data?: Partial<LineRoute> }
 
@@ -30,7 +30,7 @@ export function reviewUnits(settings: { now?: () => number } = {}) {
     const trials = await crewTrials(lt);
     if (!trials.bySalesOrder.size) return { counts: { trials: 0 } };
     let decided = 0;
-    for (const row of await openRows(lt, ROLE.REVIEWER)) {
+    for (const row of await openRows(lt, ROLE.AUTOMATED_REVIEWING)) {
       if (signal.aborted) break;
       const md = row.metadata ?? {};
       const salesOrderId = text(md.salesOrderId);

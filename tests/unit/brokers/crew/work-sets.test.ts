@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+
+import { MANUAL_CREW_ROLES, workSets } from '../../../../src/brokers/crew';
+import type { BrokerRow } from '../../../../src/brokers/rows';
+import { ESCALATION_STATUS, ROLE } from '../../../../src/modules/constants';
+import { MANUAL_STEP, SET_OUTCOME } from '../../../../src/modules/manual-line';
+import { AREA, FRAME_FAIL_REASON, MANUAL_FAULT, SEND_BACK } from '../../../../src/trials';
+import { FRESH, NOW, RIPE, crewContext, trialRow } from '../../../helpers/crew-rig';
+import { striking, trialProgram } from '../../../helpers/trial-program';
+
+const FRAMES = ['T-1-A-1', 'T-1-A-2'];
+const setRow = (id: string, role: string, metadata: Record<string, unknown> = {}, createdAt = RIPE, salesOrderId = 'T-1'): BrokerRow =>
+  ({ id, role, created_at: createdAt, metadata: { salesOrderId, line: 'line-02', ...metadata } });
+const checklist = { status: 200, data: { lookups: [{ domain: 'manual-line', key: 'checks-gluing', data: { items: [{ id: 'hinge-bond' }, { id: 'nose-pads' }] } }] } };
+const answers = (resolve: { mock: { calls: Array<[{ id: string; resolverPayload?: Record<string, unknown> }]> } }) =>
+  Object.fromEntries(resolve.mock.calls.map(([call]) => [call.id, call.resolverPayload]));
+
+describe('workSets', () => {
+  it("reads the manual line's queues and the trial queue", () => {
+    expect(MANUAL_CREW_ROLES).toEqual([ROLE.HARVESTING, ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING, ROLE.TRIALS]);
+  });
+
+  it('harvests, glues, trims and passes a trial set, ticking every check on the checklist the row pinned', async () => {
+    const { ctx, escalations } = crewContext([
+      trialRow(trialProgram()),
+      setRow('h-1', ROLE.HARVESTING, { frames: FRAMES, status: ESCALATION_STATUS.PENDING }),
+      setRow('g-1', ROLE.GLUING), setRow('t-1', ROLE.TRIMMING), setRow('q-1', ROLE.QUALITY_INSPECTING),
+    ]);
+    escalations.getLookups.mockResolvedValue(checklist);
+    expect(await workSets({ now: () => NOW })(ctx)).toEqual({ counts: { trials: 1, worked: 4 } });
+    const answered = answers(escalations.resolve);
+    expect(answered['h-1']).toEqual({ failed: [], repair: [], note: 'trial crew' });
+    expect(answered['g-1']).toEqual({ outcome: SET_OUTCOME.DONE, checks: { 'hinge-bond': true, 'nose-pads': true }, note: 'trial crew' });
+    expect(answered['q-1']).toMatchObject({ outcome: SET_OUTCOME.DONE });
+  });
+
+  it('fails the frames of the first harvest when the trial programs it, and not the second', async () => {
+    const program = striking(AREA.MANUAL, MANUAL_FAULT.FRAME_FAILED);
+    const first = crewContext([trialRow(program), setRow('h-1', ROLE.HARVESTING, { frames: FRAMES })]);
+    await workSets({ now: () => NOW })(first.ctx);
+    expect(answers(first.escalations.resolve)['h-1']).toEqual({ failed: FRAMES, failReason: FRAME_FAIL_REASON, repair: [], note: 'trial crew' });
+
+    const second = crewContext([trialRow(program), setRow('h-0', ROLE.HARVESTING, { frames: FRAMES }), setRow('h-1', ROLE.HARVESTING, { frames: ['T-1-A-2'] })]);
+    await workSets({ now: () => NOW })(second.ctx);
+    expect(answers(second.escalations.resolve)['h-1']).toMatchObject({ failed: [] });
+  });
+
+  it('sends the set back to trimming from its first quality inspection when the trial programs it', async () => {
+    const { ctx, escalations } = crewContext([trialRow(striking(AREA.MANUAL, MANUAL_FAULT.SENT_BACK)), setRow('q-1', ROLE.QUALITY_INSPECTING)]);
+    await workSets({ now: () => NOW })(ctx);
+    expect(answers(escalations.resolve)['q-1']).toEqual({ outcome: SET_OUTCOME.PROBLEM, reason: SEND_BACK.REASON, sendBackTo: SEND_BACK.TO, note: 'trial crew' });
+  });
+
+  it('sends a stopped set back to the station it stopped at, or prints its frames again', async () => {
+    const { ctx, escalations } = crewContext([
+      trialRow(trialProgram()),
+      setRow('r-1', ROLE.MANUAL_REVIEWING, { stoppedAt: ROLE.TRIMMING }),
+      setRow('r-2', ROLE.MANUAL_REVIEWING, { stoppedAt: MANUAL_STEP.HARVESTING }),
+    ]);
+    await workSets({ now: () => NOW })(ctx);
+    expect(answers(escalations.resolve)).toEqual({ 'r-1': { next: ROLE.TRIMMING, note: 'trial crew' }, 'r-2': { next: MANUAL_STEP.PRINTING, note: 'trial crew' } });
+  });
+
+  it("waits the crew's time, and leaves other sales orders and the gantry's harvests to people", async () => {
+    const { ctx, escalations } = crewContext([
+      trialRow(trialProgram()),
+      setRow('g-1', ROLE.GLUING, {}, FRESH),
+      setRow('g-2', ROLE.GLUING, {}, RIPE, 'S-1001'),
+      { id: 'h-9', role: ROLE.HARVESTING, created_at: RIPE, metadata: { serialNumber: 'PRN-001', unitId: 'T-1-A-1' } },
+    ]);
+    expect(await workSets({ now: () => NOW })(ctx)).toEqual({ counts: { trials: 1, worked: 0 } });
+    expect(escalations.resolve).not.toHaveBeenCalled();
+  });
+
+  it('does nothing while no trial runs', async () => {
+    const { ctx, escalations } = crewContext([setRow('g-1', ROLE.GLUING)]);
+    expect(await workSets({ now: () => NOW })(ctx)).toEqual({ counts: { trials: 0 } });
+    expect(escalations.resolve).not.toHaveBeenCalled();
+  });
+});

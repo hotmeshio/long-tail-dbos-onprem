@@ -36,9 +36,9 @@ export async function planTrial(input: TrialInput): Promise<TrialPlan> {
   return { program, items, deadlineMinutes: settings.deadlineMinutes };
 }
 
-/** Write the trial's files where a claimed sales order keeps them. Its outcome goes to the trial. */
+/** Write the trial's files where a claimed sales order keeps them. It is made on the trial's line; its outcome goes to the trial. */
 export async function stageTrialOrder(plan: TrialPlan): Promise<SalesOrderInput> {
   const { salesOrderId } = plan.program;
   const order = await stageSalesOrder(loadConfig().assets.workDir, trialRunId(salesOrderId), salesOrderId, plan.items);
-  return { ...order, trial: true };
+  return { ...order, trial: true, ...(plan.program.line ? { line: plan.program.line } : {}) };
 }

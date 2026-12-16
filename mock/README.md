@@ -84,7 +84,7 @@ sequenceDiagram
 | A job sent again (`retry` above 0, same `message_id`) | Takes it once |
 | `event_receipt` | Nothing: the mock keeps no outbox |
 
-A carrier that fails or is refused leaves the line as `MANUAL_REMOVAL` or `REJECTED_ENTRY`, and one lost to a station fault leaves it too. The unit goes to the reviewer, and the station the reviewer chooses is where the conveyor brings the plate next.
+A carrier that fails or is refused leaves the line as `MANUAL_REMOVAL` or `REJECTED_ENTRY`, and one lost to a station fault leaves it too. The unit goes to automated reviewing, and the station the reviewer chooses is where the conveyor brings the plate next.
 
 ```mermaid
 sequenceDiagram

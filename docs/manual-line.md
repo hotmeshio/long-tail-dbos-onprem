@@ -1,0 +1,140 @@
+# The manual line
+
+The site runs two lines side by side. `line-01` is automated: a gantry lifts each plate off its printer and a conveyor carries each unit through mounting, edging and inspecting. `line-02` is manual: four printers in their own cell, and people who harvest, glue, trim and inspect by hand. The cloud sends the same sales order either way and hears back the same outcome. Only the floor differs.
+
+This page follows one sales order down the manual line, then shows where each part lives in the code.
+
+## Which line takes a sales order
+
+A sales order with an odd number goes to the automated line; an even number goes to the manual line ([`lineOfSalesOrder()`](../src/modules/manual-line.ts)). `S-1001` is automated and `S-1002` is manual. A sales order that names its line on its input, as a floor trial does, stays on that line.
+
+The line rides on the sales order's printer request, so the prioritizing broker reserves printers on that line only. Printers, rows and people never cross from one line to the other.
+
+| | Automated (`line-01`) | Manual (`line-02`) |
+|---|---|---|
+| Printers | `p1s-01` to `p1s-04` in cell `print`, on build plates | `p1s-05` to `p1s-08` in cell `manual-print`, printing on their own beds |
+| Moves a print off the printer | The gantry, one plate at a time | A person, the whole sales order at once |
+| What travels | Each unit on its own plate | Every frame of the sales order in one bag |
+| After printing | Mounting, edging, inspecting, then packaging | Gluing, trimming, quality inspecting |
+| Who decides for a stopped unit or set | `automated-reviewing` | `manual-reviewing` |
+| Workflows | `salesOrderPipeline`, then one `orderPipeline` per unit | `salesOrderPipeline`, then one `manualOrder` per sales order, with one `manualPrint` per frame print |
+
+## One sales order, step by step
+
+`S-1002` is two items: `A-1040` twice and `A-1041` once, three frames.
+
+1. **Reserve.** The sales order asks `prioritizing` for three printers: `S-1002 needs 3 printers (P1S, PLA) on line-02`. The prioritizing broker reserves three idle printers on `line-02`, all or none, exactly as it does for the automated line.
+2. **Print.** The sales order starts one `manualOrder` run, which starts one `manualPrint` run per frame. Each frame posts the same `printing` need an automated unit posts, so the printing broker starts it on its reserved printer the same way: the frame file goes onto the printer's card over FTPS and the gateway sends the print.
+3. **Hold the frame.** A manual printer has no plate to wait for. When its print finishes, its twin ends the frame's `printing` need, then keeps one row open on the printer, `PRN-005 holds A-1040-1 for the harvester`, until the harvester has picked the frame.
+4. **Harvest the set.** When every frame has printed, the set opens one row in `harvesting`: `S-1002 needs harvesting: 3 frames into a new bag`. Just before it opens, the bag label prints on the label printer by the manual printers. The harvester sticks the label on a bag, scans it to claim the row, picks every frame off its printer into the bag, and submits. The form asks which frames failed and why, and which printers need repair.
+5. **Printers carry on.** The set hands the harvester's answer to each printer's held row. A printer the harvester kept goes back to idle; a printer sent for repair goes to `print-servicing` with the reason, `sent-for-repair:nozzle-clog`.
+6. **Glue, trim, inspect.** The bag rides `gluing`, `trimming` and `quality-inspecting`, one row per station for the whole set: `S-1002 needs gluing: 3 frames`. At each station a person scans the bag, works every frame, and submits either **Work complete**, which needs every item on the station's checklist ticked, or **Report a problem**, with a reason and the step the set goes back to.
+7. **Report.** When quality inspecting passes the set, the sales order reports to the cloud with the same `ManufacturingOutcome` the automated line sends: `{ completed: true, site, salesOrderId, bagKey, units }`.
+
+```mermaid
+sequenceDiagram
+  participant S as salesOrderPipeline
+  participant M as manualOrder
+  participant F as manualPrint (one per frame)
+  participant P as printer twins
+  participant H as harvester
+  participant W as gluing, trimming, quality inspecting
+  S->>S: reserve 3 printers on line-02
+  S->>M: start the set
+  M->>F: print each frame
+  F->>P: printing need, bound by the printing broker
+  P-->>F: frame printed: the need ends
+  P->>P: hold the frame for the harvester
+  M->>M: print the bag label
+  M->>H: one harvesting row for the set
+  H-->>M: failed frames, printers for repair
+  M->>P: each printer: back to idle, or to servicing
+  M->>W: one row per station for the set
+  W-->>M: work complete
+  M-->>S: every frame is in the bag
+  S->>S: report to the cloud, as the automated line does
+```
+
+## A frame that fails
+
+The harvester marks a frame failed at harvest: its print is scrap. The good frames go in the bag, and the bag hangs by printing while the failed frame prints again on whichever manual printer is free. When it has printed, the harvest row opens again for that frame alone: `S-1002 needs harvesting: 1 frame, add to the bag by printing`. The label printed once; the form tells the harvester to grab the bag that is waiting. Once every frame is good, the whole set goes on to gluing.
+
+A print that fails on the printer itself (a withdrawn job, a lost print) is scrap as well. That frame's `manualPrint` run asks for another printer on the line and prints again, up to three prints. A frame that still has not printed stops the set for a person after the frames that did print are harvested.
+
+## Sending a set back
+
+Each station can send the whole set back to an earlier step:
+
+| Station | May send the set back to |
+|---|---|
+| Gluing | Printing |
+| Trimming | Printing, gluing |
+| Quality inspecting | Printing, gluing, trimming |
+
+Sent back to a station, the bag rides every station from there on again. Sent back to printing, only the frames the person picks print again (every frame when they pick none), the bag waits by printing, and the set rides gluing, trimming and quality inspecting again after the harvest.
+
+## Manual reviewing
+
+A set stops in `manual-reviewing` when a wait is cancelled or expires, or when a frame could not print. The row reads `S-1002 needs manual reviewing: the gluing wait expired`. The reviewer sends the set to printing (only the frames picked, else the frames suggested, else all) or to any station. The same reviewer, Olive, works `automated-reviewing` for the automated line; each queue has its own rules because a unit and a set move differently.
+
+## The forms read versioned lists
+
+Each station's checklist and its reasons for sending a set back, and the reasons a print fails at harvest, are knowledge entries in the domain `manual-line`, written from code at start ([`src/floor/manual-lookups.ts`](../src/floor/manual-lookups.ts)). A set pins the edition of each list in force when it starts, and each row carries the refs as lookups. The station form's checklist is the `checklist` widget reading `lookup.checks.items` with `x-lt-require-all`, so **Work complete** cannot be submitted until every item is ticked, and the server refuses it too (`enforce_schema`). Change a list in code and new sets pin the new edition; a set already on the floor keeps the list it started with.
+
+| Entry | Read by | As |
+|---|---|---|
+| `checks-gluing`, `checks-trimming`, `checks-quality-inspecting` | Each station's row | `lookup.checks` |
+| `reasons-gluing`, `reasons-trimming`, `reasons-quality-inspecting` | Each station's row | `lookup.reasons` |
+| `print-fails` | The harvesting row | `lookup.printFails` |
+
+## The bag label
+
+The bag label is a template on the bag scan scheme (`14`), on 4 x 2 inch thermal stock: the sales order's code, the frame count and the line ([`src/config/scan-schemes.ts`](../src/config/scan-schemes.ts)). The set issues it through the labels API with its workflow id as the idempotency key, so a step that runs twice prints once ([`src/activities/manual/bag-label.ts`](../src/activities/manual/bag-label.ts)). It goes out through the `zebra` transport ([`src/lib/zebra-transport.ts`](../src/lib/zebra-transport.ts)), which writes the ZPL to the printer named by `LABEL_PRINTER` (`host:9100`) on the floor network, and works with the internet down. With `LABEL_PRINTER` unset, as on the mock floor, the label is written to the log as `site.label.sent`.
+
+Scanning the bag (`14:0:S-1002`) claims the set's row wherever it waits, `harvesting`, `gluing`, `trimming`, `quality-inspecting` or `manual-reviewing`, under the badge scanned before it, and opens it. On the automated line the same scan puts a held unit in its bag.
+
+## Queues and people
+
+`harvesting` and `print-servicing` serve both lines. Their list views carry a **Line** column, so a person sees at a glance which line a row belongs to, and a set's harvest shows its **Bag**.
+
+| Role | A row is | Worked by |
+|---|---|---|
+| `harvesting` | Automated: a printer's plate for the gantry. Manual: a set to pick into its bag | The gantry or Uma; Hana on the manual line |
+| `gluing` | A set whose hinges, bridge and nose pads need bonding | Gus |
+| `trimming` | A set whose edges and surfaces need finishing | Tia |
+| `quality-inspecting` | A set's final inspection | Quinn |
+| `manual-reviewing` | A set that stopped | Olive or Lee |
+| `print-servicing` | A printer on either line a person looks at | Sam or Hana |
+
+Olive holds a seat on every manual station too, so the reviewer can step in on any set.
+
+## Floor trials on the manual line
+
+Three flavors run on the manual line, and any flavor runs there with `line: "line-02"`:
+
+| Flavor | What it tries |
+|---|---|
+| `manual-golden` | Every frame prints, the harvester picks the set into one bag, and the set rides gluing, trimming and quality inspecting |
+| `manual-reprint` | The harvester fails every frame of the first harvest; they print again into the waiting bag |
+| `manual-send-back` | Quality inspecting sends the set back to trimming on its first visit |
+
+The `manual` crew broker ([`src/brokers/crew/work-sets.ts`](../src/brokers/crew/work-sets.ts)) answers the manual queues for a trial's set. A trial's report adds the set's path:
+
+```text
+set: harvest (3 frames) > gluing > trimming > quality-inspecting
+```
+
+See [Floor trials](trials.md).
+
+## Where it lives
+
+| Part | File |
+|---|---|
+| The line choice, steps and keys | [`src/modules/manual-line.ts`](../src/modules/manual-line.ts) |
+| The set's run | [`src/workflows/manual/manual-order.ts`](../src/workflows/manual/manual-order.ts) |
+| How a set moves, as a pure function | [`src/workflows/manual/set-states.ts`](../src/workflows/manual/set-states.ts) |
+| The rows a set opens | [`src/workflows/manual/set-waits.ts`](../src/workflows/manual/set-waits.ts) |
+| One frame's print | [`src/workflows/manual/frame-print.ts`](../src/workflows/manual/frame-print.ts) |
+| A printer holding its frame | [`src/workflows/twins/printer/hand-pick.ts`](../src/workflows/twins/printer/hand-pick.ts) |
+| Forms, roles and lists | [`src/config/manual-forms.ts`](../src/config/manual-forms.ts), [`src/config/manual-roles.ts`](../src/config/manual-roles.ts), [`src/config/lists.ts`](../src/config/lists.ts) |
+| Where the line is chosen | [`src/workflows/sales-order/sales-order-pipeline.ts`](../src/workflows/sales-order/sales-order-pipeline.ts) |

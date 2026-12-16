@@ -112,6 +112,8 @@ export interface AppConfig {
   gantry: { moveTimeout: string };
   /** Wait between attempts to report an outcome while the cloud is unreachable. */
   report: { baseSeconds: number; capSeconds: number };
+  /** The label printer by the manual line's printers, as `host:port`. Unset, bag labels go to the log. */
+  labelPrinter?: string;
 }
 
 export function loadConfig(env: Env = process.env): AppConfig {
@@ -182,6 +184,7 @@ export function loadConfig(env: Env = process.env): AppConfig {
     },
     gantry: { moveTimeout: envStr(env, 'GANTRY_TIMEOUT', '10m') },
     report,
+    labelPrinter: env.LABEL_PRINTER || undefined,
   };
 }
 

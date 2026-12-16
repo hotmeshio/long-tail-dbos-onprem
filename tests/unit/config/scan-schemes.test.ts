@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { scanSchemes } from '../../../src/config/scan-schemes';
+import { SET_ROLES, scanSchemes } from '../../../src/config/scan-schemes';
 import { ESCALATION_STATUS, ESCALATION_SUBTYPE, ROLE, SCAN_SCHEME } from '../../../src/modules/constants';
+import { BAG_LABEL } from '../../../src/modules/manual-line';
 
 const schemeOf = (version: number) => {
   const scheme = scanSchemes.find((candidate) => candidate.version === version);
@@ -33,6 +34,21 @@ describe('scanSchemes', () => {
     expect(hold.params?.hold?.expect?.schemes).toEqual([SCAN_SCHEME.BAG]);
   });
 
+  it("claims and opens a manual set's row wherever it waits, under a badge, once no unit is held", () => {
+    const [, work] = stepsOf(SCAN_SCHEME.BAG);
+    expect(work.verb).toBe('claim-show-detail');
+    expect(work.requireActingIdentity).toBe(true);
+    expect(work.query).toEqual({ roles: SET_ROLES, status: ESCALATION_STATUS.PENDING });
+    expect(SET_ROLES).toEqual([ROLE.HARVESTING, ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING]);
+  });
+
+  it('prints the bag label from the bag scheme on thermal stock, its code beside what it does', () => {
+    const [label] = schemeOf(SCAN_SCHEME.BAG).labels ?? [];
+    expect(label).toMatchObject({ name: BAG_LABEL.TEMPLATE, media: 'thermal-4x2', symbology: 'code128' });
+    expect(label.codes).toEqual([{ category: '0', tone: 'solid', caption: 'Scan to work this bag' }]);
+    expect(label.text).toEqual({ title: '{target}', lines: ['{item.unitCount} frames', '{item.line}'] });
+  });
+
   it('puts the held unit in the open bag of its own sales order, under a badge', () => {
     const [place] = stepsOf(SCAN_SCHEME.BAG);
     expect(schemeOf(SCAN_SCHEME.BAG).target_facet).toBe('salesOrderId');
@@ -52,7 +68,7 @@ describe('scanSchemes', () => {
   });
 
   it('shows a scanned bag with its count', () => {
-    const [, present] = stepsOf(SCAN_SCHEME.BAG);
+    const [, , present] = stepsOf(SCAN_SCHEME.BAG);
     expect(present.verb).toBe('present');
     expect(present.choices?.map((choice) => choice.verb)).toEqual(['show-detail']);
   });
@@ -71,17 +87,17 @@ describe('scanSchemes', () => {
     expect(schemeOf(SCAN_SCHEME.PLATE).target_facet).toBe('carrierId');
     expect(present.verb).toBe('present');
     expect(present.query).toEqual({
-      roles: [ROLE.PRINTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.PACKAGING, ROLE.REVIEWER],
+      roles: [ROLE.PRINTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.PACKAGING, ROLE.AUTOMATED_REVIEWING],
       status: ESCALATION_STATUS.PENDING,
     });
     expect(present.choices?.map((choice) => choice.verb)).toEqual(['show-detail', 'cancel']);
   });
 
-  it('lets a reviewer send the unit on a scanned plate to the reviewer', () => {
+  it('lets a reviewer send the unit on a scanned plate to automated reviewing', () => {
     const [present] = stepsOf(SCAN_SCHEME.PLATE);
     const pull = present.choices?.find((choice) => choice.verb === 'cancel');
-    expect(pull?.label).toBe('Send to the reviewer');
-    expect(pull?.roles).toEqual([ROLE.REVIEWER]);
+    expect(pull?.label).toBe('Send to automated reviewing');
+    expect(pull?.roles).toEqual([ROLE.AUTOMATED_REVIEWING]);
     expect(pull?.requireActingIdentity).toBe(true);
   });
 });

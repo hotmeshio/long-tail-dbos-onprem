@@ -1,4 +1,5 @@
 import type { StationProcess } from '../modules/constants';
+import { LINES } from '../modules/manual-line';
 import { faultsOf } from './faults';
 import { BASE_SETTINGS, flavorOf } from './flavors';
 import {
@@ -9,6 +10,8 @@ import {
 /** What a person or an agent asks a trial for. Only the flavor is required; it fills in the rest. */
 export interface TrialInput {
   flavor: string;
+  /** The line the sales order is made on; the flavor's line when empty. */
+  line?: string;
   units?: number;
   seed?: number;
   pace?: PaceName;
@@ -26,6 +29,8 @@ export interface TrialInput {
   stationRoute?: Route;
   packagingRate?: number;
   packagingKind?: string;
+  manualRate?: number;
+  manualKind?: string;
 }
 
 export type TrialSettings = typeof BASE_SETTINGS & { flavor: string; seed?: number };
@@ -56,10 +61,11 @@ export function trialSettings(input: TrialInput): TrialSettings {
   between('units', settings.units, 1, TRIAL_LIMITS.MAX_UNITS);
   between('faultAttempts', settings.faultAttempts, 1, TRIAL_LIMITS.MAX_FAULT_ATTEMPTS);
   between('deadlineMinutes', settings.deadlineMinutes, 5, 24 * 60);
-  for (const area of [AREA.PRINTER, AREA.GANTRY, AREA.STATION, AREA.PACKAGING] as const) {
+  for (const area of [AREA.PRINTER, AREA.GANTRY, AREA.STATION, AREA.PACKAGING, AREA.MANUAL] as const) {
     between(`${area}Rate`, settings[`${area}Rate`], 0, 100);
     oneOf(`${area}Kind`, settings[`${area}Kind`], kindsOf(area));
   }
+  oneOf('line', settings.line, LINES);
   oneOf('pace', settings.pace, Object.values(PACE));
   oneOf('crew', settings.crew, Object.values(CREW));
   oneOf('printerOnPause', settings.printerOnPause, Object.values(ON_PAUSE));
@@ -74,6 +80,7 @@ export function programOf(settings: TrialSettings, ids: TrialIds): TrialProgram 
   return {
     trialId: ids.trialId,
     salesOrderId: ids.salesOrderId,
+    line: settings.line,
     flavor: settings.flavor,
     seed: ids.seed,
     units: ids.units,
@@ -84,5 +91,6 @@ export function programOf(settings: TrialSettings, ids: TrialIds): TrialProgram 
     gantry: { rate: settings.gantryRate, kind: settings.gantryKind },
     station: { rate: settings.stationRate, kind: settings.stationKind, at: settings.stationAt as StationProcess | typeof ANY, route: settings.stationRoute },
     packaging: { rate: settings.packagingRate, kind: settings.packagingKind },
+    manual: { rate: settings.manualRate, kind: settings.manualKind },
   };
 }

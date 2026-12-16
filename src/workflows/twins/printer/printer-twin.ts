@@ -13,6 +13,8 @@ import {
 import type { NeedResolution } from '../../order/order-states';
 import { nextPrinterState, type PrintJob, type PrinterState, type PrinterTwinState, type PrinterWake } from './printer-states';
 import { interceptNote, interceptOf, printerFormFor, type PrinterIntercept } from './printer-form';
+import { facetsOf, fleetAccount, type PrinterTwinInput } from './printer-input';
+import { awaitHandPick } from './hand-pick';
 import { registerTwin } from '../twin-restart';
 import { signBack } from '../sign-back';
 import { ALARM, ALARM_ITEM, OFFLINE, PRESENCE_ITEM, RECONNECT, latestAlarm, wakeKind, type WatchWake } from '../twin-watch';
@@ -31,28 +33,7 @@ const PUSH_FAILED = 'push-failed';
 /** How a print ends on the printer, as its watch hears it: finished, given up, or paused by an error. */
 const PRINT_ENDS = { any: [{ on: ['arrived', 'withdrawn'] }, { on: 'alarm', when: { state: 'raised' } }] };
 
-export interface PrinterTwinInput {
-  siteId: string;
-  fleetId: string;
-  machineId: string;
-  serialNumber: string;
-  printTimeout: string;
-  generation?: number;
-  state?: PrinterState;
-  carrierId?: string | null;
-  job?: PrintJob | null;
-  unitId?: string | null;
-  code?: string | null;
-  note?: string | null;
-}
-
-/** The facets the twin names on its rows; its line, cell, position and profile come from the registry. */
-const facetsOf = (input: PrinterTwinInput) => ({
-  siteId: input.siteId,
-  fleetId: input.fleetId,
-  machineId: input.machineId,
-  serialNumber: input.serialNumber,
-});
+export type { PrinterTwinInput } from './printer-input';
 
 /** A person sent the printer home from its row: it leaves the pool for servicing, with their reason. */
 const sentHome = (answer: PrinterIntercept): PrinterWake =>
@@ -127,7 +108,6 @@ async function awaitReconnect(key: string, input: PrinterTwinInput, twin: Printe
   return { kind: 'again' };
 }
 
-const fleetAccount = (input: PrinterTwinInput) => Machines.controllerName(input.siteId, input.fleetId);
 const targetOf = (input: PrinterTwinInput) => Machines.targetOf({ siteId: input.siteId, fleetId: input.fleetId, machineId: input.machineId, role: ROLE.PRINTER });
 
 /** The print file's name on the printer's card: one per order attempt. */
@@ -175,7 +155,7 @@ async function failPrint(input: PrinterTwinInput, job: PrintJob, code: string, o
 /**
  * A person stepped in on a running print. Paused, the printer holds the print
  * and servicing decides whether it resumes. Sent home, the print stops, the
- * unit goes to the reviewer with the person's reason, and the printer goes to servicing.
+ * unit goes to automated reviewing with the person's reason, and the printer goes to servicing.
  */
 async function interceptPrint(key: string, input: PrinterTwinInput, job: PrintJob, answer: PrinterIntercept): Promise<PrinterWake> {
   const code = actionCode(answer.action, answer.reason);
@@ -252,7 +232,7 @@ async function command(key: string, input: PrinterTwinInput, op: string, args: R
 /**
  * A finished print waits on its plate for the gantry, which leaves a blank plate behind.
  * The harvest ends the order's printing need, so the order moves on with its plate off the printer.
- * Cancelled with an order aboard, the order goes to the reviewer and the printer to servicing.
+ * Cancelled with an order aboard, the order goes to automated reviewing and the printer to servicing.
  */
 async function awaitHarvest(key: string, input: PrinterTwinInput, twin: PrinterTwinState): Promise<PrinterWake> {
   const completedAt = await stamp();
@@ -368,15 +348,20 @@ const WAITS: Record<PrinterState, (key: string, input: PrinterTwinInput, twin: P
   [PRINTER_STATE.OFFLINE]: awaitReconnect,
 };
 
+/** The wait for the state the printer is in. A printer on the manual line is harvested by hand. */
+const waitOf = (input: PrinterTwinInput, state: PrinterState) =>
+  (input.plateless && state === PRINTER_STATE.HARVESTING ? awaitHandPick : WAITS[state]);
+
 /**
  * A printer's twin: one row at a time says what the printer is doing and what
  * it needs. It runs a bounded number of states, then carries on as a new run.
+ * A plateless printer has no plate to wait for: it starts idle and goes back to idle.
  */
 export async function printerTwin(input: PrinterTwinInput): Promise<{ machineId: string; stopped: boolean }> {
   const generation = input.generation ?? 0;
   const id = twinWorkflowId(input.machineId, generation);
   let twin: PrinterTwinState = {
-    state: input.state ?? PRINTER_STATE.PLATING,
+    state: input.state ?? (input.plateless ? PRINTER_STATE.IDLING : PRINTER_STATE.PLATING),
     carrierId: input.carrierId ?? null,
     job: input.job ?? null,
     unitId: input.unitId ?? null,
@@ -384,8 +369,8 @@ export async function printerTwin(input: PrinterTwinInput): Promise<{ machineId:
     note: input.note ?? null,
   };
   for (let n = 1; n <= STATES_PER_RUN; n++) {
-    const wake = await WAITS[twin.state](`${id}-${n}-${twin.state}`, input, twin);
-    const next = nextPrinterState(twin, wake);
+    const wake = await waitOf(input, twin.state)(`${id}-${n}-${twin.state}`, input, twin);
+    const next = nextPrinterState(twin, wake, input.plateless);
     if (!next) return { machineId: input.machineId, stopped: true };
     twin = next;
   }

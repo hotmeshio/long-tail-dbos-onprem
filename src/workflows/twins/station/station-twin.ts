@@ -84,7 +84,7 @@ async function awaitService(key: string, input: StationTwinInput, code: string |
 /**
  * A station's twin: running, paused, stopped for servicing or offline. A
  * station that stops on a fatal alarm loses the plate it holds, whose unit
- * goes to the reviewer, and waits for a person in station servicing.
+ * goes to automated reviewing, and waits for a person in station servicing.
  */
 export async function stationTwin(input: StationTwinInput): Promise<{ machineId: string; stopped: boolean }> {
   const generation = input.generation ?? 0;
