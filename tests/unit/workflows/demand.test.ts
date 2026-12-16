@@ -59,6 +59,13 @@ describe('demandDescription', () => {
     expect(demandDescription({ ...salesOrder, printers: 1 })).toBe('S-1001 needs a printer (P1S, PLA)');
   });
 
+  it('names the line a sales order is pinned to, and keeps its subtype a sales order', async () => {
+    expect(demandDescription({ ...salesOrder, line: 'line-02' })).toBe('S-1001 needs 3 printers (P1S, PLA) on line-02');
+    waits.mockResolvedValue(null);
+    await prioritize(KEY, { ...salesOrder, line: 'line-02' });
+    expect(waits.mock.calls.at(-1)?.[1]).toMatchObject({ subtype: 'sales-order', metadata: { line: 'line-02' } });
+  });
+
   it('reads as a unit needing a printer on its line', () => {
     expect(demandDescription(unit)).toBe('A-1042-1 needs a printer on line-01 (reprint)');
     expect(demandDescription({ ...unit, reprint: false })).toBe('A-1042-1 needs a printer on line-01');

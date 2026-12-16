@@ -23,7 +23,7 @@ export const GANTRY_FAULTS: Fault[] = [
     label: 'Finds no plate',
     emits: '`process_start` with no plate read, then `process_end` FAILED, `outcome` FAIL, `fail_reason_code` 2001',
     impact: "The printer's fault: it printed on the plate's underside or not at all, so the print is scrap. The gantry did its part",
-    route: 'The print fails: the unit goes to the reviewer and the printer to print servicing. The gantry goes back to waiting',
+    route: 'The print fails: the unit goes to automated reviewing and the printer to print servicing. The gantry goes back to waiting',
     recovery: 'The crew clears the bed and signs the printer back with its plate; the reviewer prints the unit again',
   },
   {
@@ -41,7 +41,7 @@ export const GANTRY_FAULTS: Fault[] = [
     label: 'Jams mid-move',
     emits: `\`process_start\` with the plate read at pick, \`alarm_occurred\` CRITICAL ${GANTRY_ALARM_CODE}, \`process_end\` FAILED, then \`alarm_cleared\``,
     impact: "The gantry's fault: it stopped holding the printed plate, so the bed is bare and the print's state is unknown until a person sees it",
-    route: 'The print is lost: the unit goes to the reviewer, the gantry to gantry servicing, and the bare printer asks for a blank plate',
+    route: 'The print is lost: the unit goes to automated reviewing, the gantry to gantry servicing, and the bare printer asks for a blank plate',
     recovery: 'The crew clears the gantry and signs it back, then loads the printer; the reviewer sends a sound plate on or prints the unit again',
   },
 ];

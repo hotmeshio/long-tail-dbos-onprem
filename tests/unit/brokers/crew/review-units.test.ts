@@ -9,11 +9,11 @@ import { trialProgram } from '../../../helpers/trial-program';
 const pinned = (stations: string[]) => ({ status: 200, data: { lookups: [{ domain: 'line', key: 'route', version: 2, as: 'route', data: { stations } }] } });
 
 const review = (id: string, stoppedAt: string, reason: string, createdAt = RIPE, salesOrderId = 'T-1'): BrokerRow =>
-  ({ id, role: ROLE.REVIEWER, created_at: createdAt, metadata: { unitId: `${salesOrderId}-A-1`, salesOrderId, stoppedAt, reason } });
+  ({ id, role: ROLE.AUTOMATED_REVIEWING, created_at: createdAt, metadata: { unitId: `${salesOrderId}-A-1`, salesOrderId, stoppedAt, reason } });
 
 describe('reviewUnits', () => {
   it('reads the reviewer and trial queues', () => {
-    expect(REVIEWING_ROLES).toEqual([ROLE.REVIEWER, ROLE.TRIALS]);
+    expect(REVIEWING_ROLES).toEqual([ROLE.AUTOMATED_REVIEWING, ROLE.TRIALS]);
   });
 
   it("sends each stopped unit of a trial where the trial says", async () => {

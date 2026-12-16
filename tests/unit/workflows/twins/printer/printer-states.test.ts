@@ -25,6 +25,12 @@ describe('nextPrinterState', () => {
     expect(nextPrinterState(unplated, { kind: 'plated', carrierId: null })).toEqual(unplated);
   });
 
+  it('idles on its own bed with no plate when it is plateless, after a harvest or servicing', () => {
+    const harvested = twin(HARVESTING, { carrierId: null, job: JOB, unitId: JOB.unitId });
+    expect(nextPrinterState(harvested, { kind: 'plated', carrierId: null }, true)).toEqual(twin(IDLING, { carrierId: null }));
+    expect(nextPrinterState(twin(SERVICING, { carrierId: null }), { kind: 'serviced', carrierId: null }, true)).toEqual(twin(IDLING, { carrierId: null }));
+  });
+
   it('prints the job a broker bound to it while it idles', () => {
     expect(nextPrinterState(twin(IDLING), { kind: 'bound', job: JOB })).toEqual(twin(PRINTING, { job: JOB }));
   });

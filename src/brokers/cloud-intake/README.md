@@ -34,6 +34,6 @@ The second half reads the site's own claims, so a sales order claimed just befor
 
 The sales order's last step, [`workflows/sales-order/report.ts`](../../workflows/sales-order/report.ts), runs once its bag is collated. It resolves the cloud's escalation by its signal key `manufacturing-<salesOrderId>` with a `ManufacturingOutcome` that lists the units. While the cloud is out of reach it retries with capped backoff for as long as it takes. If the cloud stopped waiting, a `shift-lead` escalation on the site records that the sales order closed without a report.
 
-The client for the cloud's HTTP API is [`lib/cloud-client/`](../../lib/cloud-client/). The story sales order (`npm run seed:story`, [`services/story.ts`](../../services/story.ts)) fills the same `ManufacturingRuns` contract through the DBOS client: it stages its files where a claimed sales order keeps them and enqueues `salesOrderPipeline` with the workflow id `story-S-1001`, with the cloud out of the picture.
+The client for the cloud's HTTP API is [`lib/cloud-client/`](../../lib/cloud-client/). The story sales order (`npm run seed:story`, [`services/story.ts`](../../services/story.ts)) fills the same `ManufacturingRuns` contract through the DBOS client: it stages its files where a claimed sales order keeps them and enqueues `salesOrderPipeline` with the workflow id `story-<salesOrderId>`, one sales order per line, with the cloud out of the picture.
 
 Read more: [The queue is the network edge](https://hotmesh.io/blog/the-queue-is-the-network-edge).

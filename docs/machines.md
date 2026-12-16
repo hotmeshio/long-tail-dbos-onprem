@@ -66,9 +66,9 @@ A P1S that hits an error (`print_error`) pauses its print and waits:
 | 1 | `push_status` `gcode_state: PAUSE`, `print_error: 134184977` (`07FF-8011`, out of filament) | The print watch wakes on the alarm; `print-servicing` opens with the code, the unit and `printAboard` |
 | 2 | A person signs the printer back and says what happens to the print | |
 | 3a | *Resume the print*: `request` `print.resume`, ack, `push_status` `RUNNING`, `print_error: 0` | The twin watches the same print again; it finishes on this printer |
-| 3b | *The print cannot be saved*: `request` `print.stop`, ack, `push_status` `FAILED` | The unit's printing need fails with the code, the file comes off the card, and the unit goes to the reviewer |
+| 3b | *The print cannot be saved*: `request` `print.stop`, ack, `push_status` `FAILED` | The unit's printing need fails with the code, the file comes off the card, and the unit goes to automated reviewing |
 
-A push that fails three times sends the printer to `print-servicing` with `code: push-failed`, and the unit goes to the reviewer.
+A push that fails three times sends the printer to `print-servicing` with `code: push-failed`, and the unit goes to automated reviewing.
 
 ## A person steps in on the gantry or a station
 
@@ -91,7 +91,7 @@ The twin embeds a printer form on its row in each state it waits in (`printing`,
 
 | State | Action | On the wire | The twin |
 |---|---|---|---|
-| `printing` | Send home | `request` `print.stop` for the print job | The unit's printing need fails with `sent-home:<reason>`, so the unit goes to the reviewer with that reason; the file comes off the card; `print-servicing` opens with the code and the person's words prefilled |
+| `printing` | Send home | `request` `print.stop` for the print job | The unit's printing need fails with `sent-home:<reason>`, so the unit goes to automated reviewing with that reason; the file comes off the card; `print-servicing` opens with the code and the person's words prefilled |
 | `printing` | Pause for inspection | `request` `print.pause` | `print-servicing` opens with `paused:<reason>` and `printAboard`; it resumes the print or gives it up, as for an error |
 | `idling` | Send home | none | The printer leaves the pool; `print-servicing` opens with `sent-home:<reason>` |
 | `plating` | Send home | none | The plate wait ends; `print-servicing` opens with `sent-home:<reason>` |
@@ -153,9 +153,9 @@ The blank plate is seated before the printed one goes to the outfeed, since the 
 | What happens | On the site |
 |---|---|
 | The gantry reads a different plate at pick than the site expected | The plate it read is the truth: the unit's `printing` need resolves with it and keeps `expectedCarrierId`, the stations admit the unit by the plate they scan, and the handoff records `carrier-mismatch` |
-| The bed has no part at pick (`process_end` `FAILED`, `fail_reason_code: 2001`, read as `no-part-on-bed`) | The printer's fault: it printed on the plate's underside or not at all. The unit's `printing` need fails with that code and the unit goes to the reviewer; the printer goes to `print-servicing` with that code, and the gantry goes back to `waiting` |
+| The bed has no part at pick (`process_end` `FAILED`, `fail_reason_code: 2001`, read as `no-part-on-bed`) | The printer's fault: it printed on the plate's underside or not at all. The unit's `printing` need fails with that code and the unit goes to automated reviewing; the printer goes to `print-servicing` with that code, and the gantry goes back to `waiting` |
 | The gantry rejects the action | Nothing moved. The handoff is refused, the need is posted again, and the gantry goes to `gantry-servicing` with the reason code, so the same job waits for a person |
-| The gantry raises an alarm during an action | The action fails with the alarm's code and the gantry goes to `gantry-servicing`. When the gantry had already picked the plate, the bed is bare: the unit's `printing` need is lost, so the unit goes to the reviewer, and the printer asks for a blank in `plating`. Before a pick, the plate is still aboard and the need is posted again |
+| The gantry raises an alarm during an action | The action fails with the alarm's code and the gantry goes to `gantry-servicing`. When the gantry had already picked the plate, the bed is bare: the unit's `printing` need is lost, so the unit goes to automated reviewing, and the printer asks for a blank in `plating`. Before a pick, the plate is still aboard and the need is posted again |
 
 On the mock floor, a [floor trial](trials.md) has the gantry misread a pickup, find the bed empty, reject the action, or jam under a `CRITICAL` alarm.
 
@@ -198,7 +198,7 @@ The unit parks its need for the station before the carrier gets there: an unclai
 
 Each receipt confirms one event, as soon as the site has saved it (`MACHINE_RECEIPT_DELAY_MS=0`). The spec receipts the scan, the start, the end, the exit and both alarm events; the ack and `connection_status` go at QoS 1 with no receipt. Messages from a station are found by `process_job_id`, and by `carrier_id` when a message has none.
 
-A station takes one carrier at a time unless it has more places (`STATION_CAPACITY` on the mock). Each carrier is its own need, claimed at its own scan and resolved at its own exit, all under the station's fleet account with `serialNumber` naming the station. A fatal station alarm ends every need the station holds as lost, so each unit goes to the reviewer, and the station's twin opens a `station-servicing` row. Until a person signs the station back, the site answers no scan from it and its plates wait on the conveyor. A station that gives a carrier back (an abort, or a carrier taken off by hand) has its need released by the station's fleet account, which holds the claim, and the conveyor brings the plate round again.
+A station takes one carrier at a time unless it has more places (`STATION_CAPACITY` on the mock). Each carrier is its own need, claimed at its own scan and resolved at its own exit, all under the station's fleet account with `serialNumber` naming the station. A fatal station alarm ends every need the station holds as lost, so each unit goes to automated reviewing, and the station's twin opens a `station-servicing` row. Until a person signs the station back, the site answers no scan from it and its plates wait on the conveyor. A station that gives a carrier back (an abort, or a carrier taken off by hand) has its need released by the station's fleet account, which holds the claim, and the conveyor brings the plate round again.
 
 **Files.** The site serves each sales order's files over SMB from a read-only share, `\\site-1\manufacturing`, run beside the broker. A job names each file as `\\site-1\manufacturing\<order dir>\<file>` with its `sha256`; edging and mounting read the frame's outline, inspecting the prescription. A station that cannot read a file, or reads one whose hash differs, acknowledges `REJECTED` with `reason_code: RECIPE_UNAVAILABLE` and lets the carrier go as `REJECTED_ENTRY`; the need fails with that code.
 
@@ -208,7 +208,7 @@ A station takes one carrier at a time unless it has more places (`STATION_CAPACI
 
 **A label the reader cannot read.** The reader tries the plate 3 times, each a `product_entry_scan` `NO_READ` with null `carrier_id` and `scan_data`, then the station holds the plate and raises a `WARNING`. A person cleans or replaces the label; the next read clears the alarm and starts the visit. The site never guesses a carrier from a miss.
 
-**A reviewer steps in.** A failed or lost plate, a packaging rejection, or a reviewer who scans the plate and cancels its need sends the unit to a `reviewer` row. The reviewer chooses the next state and submits, which parks that station's need, then sets the plate on the conveyor. The station's scan claims the need when the plate reaches it. On the mock floor the conveyor broker brings the plate to that station, so a reviewer's choice is all it takes to send a plate anywhere on the line.
+**A reviewer steps in.** A failed or lost plate, a packaging rejection, or a reviewer who scans the plate and cancels its need sends the unit to an `automated-reviewing` row. The reviewer chooses the next state and submits, which parks that station's need, then sets the plate on the conveyor. The station's scan claims the need when the plate reaches it. On the mock floor the conveyor broker brings the plate to that station, so a reviewer's choice is all it takes to send a plate anywhere on the line.
 
 **Alarms.** `alarm_occurred` and `alarm_cleared` carry `alarm_uuid`, `alarm_code`, `severity` (`WARNING` pauses, `CRITICAL` faults), `message` and `caused_stop`; the clear adds `triggered_ts` and `cleared_ts`. A fault after the start also ends the product as `FAILED` before the plate is taken off. On the mock floor, a [floor trial](trials.md) has a station fail to read a label (`NO_READ`, which the site keeps on the line and asks no job for), refuse a job, pause, fault, fail a plate, or abort a job, which gives the need back so the plate rides round again.
 
@@ -233,7 +233,7 @@ Each fleet offers the commands its machines take, and the form for each one carr
 |---|---|---|
 | `pause` | | `print.pause`: holds the running print |
 | `resume` | | `print.resume`: carries on with a paused print |
-| `cancel` | `jobId` | `print.stop`, only for the print it names: the print ends `FAILED` and the unit goes to the reviewer |
+| `cancel` | `jobId` | `print.stop`, only for the print it names: the print ends `FAILED` and the unit goes to automated reviewing |
 | `print-speed` | `level`: `silent`, `standard`, `sport` or `ludicrous` | `print.print_speed` with `param` 1 to 4 |
 | `chamber-light` | `mode`: `on` or `off` | `system.ledctrl` for `chamber_light` |
 | `snapshot` | | `pushing.pushall`: a full report |

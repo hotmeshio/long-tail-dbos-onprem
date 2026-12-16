@@ -13,10 +13,12 @@ const listed = (workflow: string, description: string, invocable = false, inputS
 
 /** Every workflow the dashboard lists. A person starts `provisionMachine` and, on the mock floor, the trials. */
 export const workers: NonNullable<LTStartConfig['workers']> = [
-  listed(WORKFLOW.SALES_ORDER_PIPELINE, 'Makes one claimed cloud sales order: reserves a printer per unit, starts a run per unit, collates the bag, reports the outcome'),
+  listed(WORKFLOW.SALES_ORDER_PIPELINE, 'Makes one claimed cloud sales order on its line (odd numbers automated, even manual): reserves a printer per unit, makes and bags every unit, reports the outcome'),
   listed(WORKFLOW.ORDER_PIPELINE, 'Makes one unit of a sales order: prints on its reserved printer, edges, mounts, inspects, and waits to be scanned into the bag'),
+  listed(WORKFLOW.MANUAL_ORDER, "Makes one sales order's frames by hand on the manual line: prints, harvests into one bag, then glues, trims and inspects the set"),
+  listed(WORKFLOW.MANUAL_PRINT, 'Prints one frame of a manual set on its reserved printer, printing again when a print fails'),
   listed(WORKFLOW.PROVISION_MACHINE, 'Adds one machine to the site and starts its twin', true, PROVISION_MACHINE_INPUT_SCHEMA),
-  listed(WORKFLOW.PRINTER_TWIN, "A printer's twin: one escalation per state, plating to idling to printing to harvesting"),
+  listed(WORKFLOW.PRINTER_TWIN, "A printer's twin: one escalation per state, plating to idling to printing to harvesting; a manual line printer skips plating"),
   listed(WORKFLOW.GANTRY_TWIN, "The gantry's twin: waits for a stop, works it, closes the printer's need"),
   listed(WORKFLOW.STATION_TWIN, "A station's twin: running, servicing or offline; a fatal alarm returns the plate it held"),
   listed(WORKFLOW.PLATE_IN, "A plate arrived at a station: claims the order's parked need and answers with the job", true, PLATE_IN_INPUT_SCHEMA),

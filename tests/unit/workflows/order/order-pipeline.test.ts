@@ -123,7 +123,7 @@ describe('orderPipeline', () => {
     });
     expect((await orderPipeline(input)).bagged).toBe(true);
     expect(waitConfig(waits, `${U}-2-reviewer`)).toMatchObject({
-      role: ROLE.REVIEWER,
+      role: ROLE.AUTOMATED_REVIEWING,
       description: `${U} needs a reviewer: spaghetti`,
       metadata: { ...FACETS, stoppedAt: 'printing' },
       lookups: [ROUTE_REF],
@@ -204,7 +204,7 @@ describe('orderPipeline', () => {
     });
     expect((await orderPipeline(input)).bagged).toBe(true);
     expect(waitConfig(waits, `${U}-6-reviewer`)).toMatchObject({
-      role: ROLE.REVIEWER,
+      role: ROLE.AUTOMATED_REVIEWING,
       description: `${U} needs a reviewer: packaging was answered without a bag scan`,
       metadata: { ...FACETS, stoppedAt: 'packaging' },
     });

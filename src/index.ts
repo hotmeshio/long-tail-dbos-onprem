@@ -16,11 +16,14 @@ import { siteFleets } from './fleets';
 import { plateHandlers } from './handlers/plates';
 import { HttpCloudClient, configureCloud } from './lib/cloud-client';
 import { log } from './lib/logger';
+import { zebraTransport } from './lib/zebra-transport';
 import { SITE_ROUTE } from './floor/line-route';
 import { dbosSystemDatabaseUrl, loadConfig } from './modules/config';
 import { FLEET, LOG_EVENTS, PLATFORM_ROLES } from './modules/constants';
+import { BAG_LABEL } from './modules/manual-line';
 import { startAssetServer } from './services/asset-server';
 import { publishLineRoute } from './services/line-route';
+import { publishManualLookups } from './services/manual-lookups';
 import { floorMachines, provisionFloor } from './services/provision-floor';
 import { retireStaleAccounts, retireStaleFleets, retireStaleRoles } from './services/retire-stale';
 import { holdTwinRestarts, provisionMachineWorkflow, salesOrderPipelineWorkflow } from './workflows';
@@ -55,6 +58,7 @@ async function main(): Promise<void> {
     roles,
     scanSchemes,
     features: { scanCodes: true },
+    labels: { transports: { [BAG_LABEL.TRANSPORT]: zebraTransport() } },
     search,
     workers,
     brokers,
@@ -65,6 +69,7 @@ async function main(): Promise<void> {
   configureLongTail(await workflowConnection());
   log(LOG_EVENTS.PEOPLE_SEEDED, { ...await seedPeople(config.people.password) });
   log(LOG_EVENTS.ROUTE_PUBLISHED, { stations: SITE_ROUTE.stations, version: await publishLineRoute(SITE_ROUTE) });
+  log(LOG_EVENTS.LOOKUPS_PUBLISHED, { editions: await publishManualLookups() });
 
   // 4. The cloud this site takes work from
   const cloud = new HttpCloudClient({

@@ -1,0 +1,90 @@
+import { conditional } from '@hotmeshio/long-tail-dbos';
+
+import { HARVEST_FORM } from '../../config/manual-forms';
+import { harvestRefs, stationRefs, type PinnedLookups } from '../../floor/manual-lookups';
+import { ESCALATION_SUBTYPE, ESCALATION_TYPE, ROLE, ROW_TYPE, WAIT_TIMEOUT } from '../../modules/constants';
+import { MANUAL_STEP, type ManualStation } from '../../modules/manual-line';
+import type { ManualOrderInput } from '../../types/manufacturing';
+import type { Frame, SetResolution, SetState } from './set-states';
+
+const FIRST_PRIORITY = 3;
+const AGAIN_PRIORITY = 2;
+
+/** The facets every row of a set carries: a search by sales order or bag finds them all, and the line tells the lines apart. */
+const setFacets = (input: ManualOrderInput) => ({
+  salesOrderId: input.salesOrderId, bagKey: input.salesOrderId, line: input.line, unitCount: input.frames.length,
+});
+
+/** The set's frames as a form's choices. */
+const frameChoices = (frames: Frame[]) => frames.map(({ unitId, attempt }) => ({ value: unitId, label: attempt > 1 ? `${unitId} (print ${attempt})` : unitId }));
+
+/**
+ * Ask the harvester to pick every printed frame of the set. The first harvest
+ * starts the bag from its label; a reprint's harvest adds to the bag that
+ * waits by printing.
+ */
+export function postHarvest(key: string, input: ManualOrderInput, state: SetState, pinned: PinnedLookups) {
+  const { salesOrderId } = input;
+  const count = state.printed.length;
+  return conditional<SetResolution>(key, {
+    role: ROLE.HARVESTING,
+    type: ESCALATION_TYPE.ROLLUP,
+    subtype: ESCALATION_SUBTYPE.BAG,
+    description: state.bagged
+      ? `${salesOrderId} needs harvesting: ${count} ${count === 1 ? 'frame' : 'frames'}, add to the bag by printing`
+      : `${salesOrderId} needs harvesting: ${count} ${count === 1 ? 'frame' : 'frames'} into a new bag`,
+    priority: state.bagged ? AGAIN_PRIORITY : FIRST_PRIORITY,
+    metadata: {
+      ...setFacets(input),
+      bag: state.bagged ? 'existing' : 'new',
+      frames: state.printed.map((frame) => frame.unitId),
+      printers: state.printed.map((frame) => frame.serialNumber),
+    },
+    envelope: {
+      frames: frameChoices(state.frames.filter((frame) => state.printed.some((printed) => printed.unitId === frame.unitId))),
+      printers: state.printed.map(({ serialNumber, unitId }) => ({ value: serialNumber, label: `${serialNumber} (printed ${unitId})` })),
+    },
+    formSchema: HARVEST_FORM,
+    lookups: harvestRefs(pinned),
+    signalKey: key,
+    timeout: WAIT_TIMEOUT.OPERATOR,
+  });
+}
+
+/** Wait for a station to work the whole set: done, or sent back. Its form is the station role's. */
+export function postStation(key: string, input: ManualOrderInput, state: SetState, station: ManualStation, pinned: PinnedLookups) {
+  const again = state.frames.some((frame) => frame.attempt > 1);
+  return conditional<SetResolution>(key, {
+    role: station,
+    type: ROW_TYPE.NEED,
+    subtype: ESCALATION_SUBTYPE.BAG,
+    description: `${input.salesOrderId} needs ${station}: ${input.frames.length} ${input.frames.length === 1 ? 'frame' : 'frames'}`,
+    priority: again ? AGAIN_PRIORITY : FIRST_PRIORITY,
+    metadata: setFacets(input),
+    envelope: { frames: frameChoices(state.frames) },
+    lookups: stationRefs(station, pinned),
+    signalKey: key,
+    withResolution: true,
+    timeout: WAIT_TIMEOUT.OPERATOR,
+  });
+}
+
+/** Ask a person where a stopped set goes next; the step and frames suggested start the form. */
+export function postReview(key: string, input: ManualOrderInput, state: SetState) {
+  const formDefaults = {
+    ...(state.suggested ? { next: state.suggested } : {}),
+    ...(state.suggested === MANUAL_STEP.PRINTING && state.suggestedFrames?.length ? { frames: state.suggestedFrames } : {}),
+  };
+  return conditional<SetResolution>(key, {
+    role: ROLE.MANUAL_REVIEWING,
+    type: ROW_TYPE.REVIEW,
+    subtype: state.stoppedAt ?? MANUAL_STEP.REVIEWING,
+    description: `${input.salesOrderId} needs manual reviewing: ${state.reason}`,
+    priority: AGAIN_PRIORITY,
+    metadata: { ...setFacets(input), stoppedAt: state.stoppedAt, reason: state.reason },
+    envelope: { frames: frameChoices(state.frames), formDefaults },
+    signalKey: key,
+    withResolution: true,
+    timeout: WAIT_TIMEOUT.OPERATOR,
+  });
+}

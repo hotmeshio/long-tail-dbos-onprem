@@ -9,8 +9,15 @@ import type { ManufacturingRuns } from '../brokers/cloud-intake';
 /** One story item: an order and how many copies of it to make. */
 export interface StoryItem { orderId: string; quantity: number }
 
-/** The sales order the story starts: two items, three units, one printer each on one line. */
-export const storySalesOrder = { salesOrderId: 'S-1001', items: [{ orderId: 'A-1042', quantity: 2 }, { orderId: 'A-1043', quantity: 1 }] as StoryItem[] };
+/** A story sales order: two items, three units, one printer each on one line. */
+export interface StorySalesOrder { salesOrderId: string; items: StoryItem[] }
+
+/** The story on the automated line: an odd sales order number. */
+export const storySalesOrder: StorySalesOrder = { salesOrderId: 'S-1001', items: [{ orderId: 'A-1042', quantity: 2 }, { orderId: 'A-1043', quantity: 1 }] };
+/** The story on the manual line: an even sales order number. */
+export const manualStorySalesOrder: StorySalesOrder = { salesOrderId: 'S-1002', items: [{ orderId: 'A-1040', quantity: 2 }, { orderId: 'A-1041', quantity: 1 }] };
+/** Both stories, one per line. */
+export const storySalesOrders: StorySalesOrder[] = [storySalesOrder, manualStorySalesOrder];
 
 const ORDER = { FRAME_STYLE: 'round-48', LENS_MATERIAL: 'polycarbonate', COATING: 'anti-glare', LOT_NUMBER: 'LOT-4417', PD: 63 } as const;
 const PROFILE: ManufacturingProfile = { printerModel: 'P1S', filament: 'PLA', nozzle: NOZZLE_DEFAULT };

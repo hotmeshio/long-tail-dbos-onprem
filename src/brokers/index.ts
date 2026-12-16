@@ -4,7 +4,7 @@ import type { ConveyorConfig } from '../modules/config';
 import { BROKER, FLEET, ROLE, type FleetId } from '../modules/constants';
 import { pullOrders } from './cloud-intake';
 import { CONVEYOR_READS, moveConveyor, mqttPublish } from './conveyor';
-import { PACKING_ROLES, REVIEWING_ROLES, SERVICING_ROLES, packUnits, reviewUnits, serviceMachines } from './crew';
+import { MANUAL_CREW_ROLES, PACKING_ROLES, REVIEWING_ROLES, SERVICING_ROLES, packUnits, reviewUnits, serviceMachines, workSets } from './crew';
 import { sequenceGantry } from './gantry';
 import { prioritizeDemand } from './prioritizing';
 import { matchPrinting } from './printing';
@@ -36,7 +36,8 @@ export function fleetGovernors(site: { lines: string[] }): Partial<Record<FleetI
 /**
  * The site's own brokers, beside its fleets' governors: each wakes when a row
  * changes on the queues it reads. A site playing the mock floor runs the
- * conveyor too, and the crew that packs, reviews and services for its trials.
+ * conveyor too, and the crew that packs, reviews and services for its trials
+ * and works the manual line's sets.
  */
 export function siteBrokers(site: { siteId: string; conveyor?: ConveyorConfig }): LTBrokerConfig[] {
   const brokers: LTBrokerConfig[] = [{ name: BROKER.INTAKE, run: pullOrders, every: INTAKE_EVERY }];
@@ -49,5 +50,6 @@ export function siteBrokers(site: { siteId: string; conveyor?: ConveyorConfig })
     { name: BROKER.PACKING, run: packUnits(), roles: PACKING_ROLES, every: CREW_EVERY },
     { name: BROKER.REVIEWING, run: reviewUnits(), roles: REVIEWING_ROLES, every: CREW_EVERY },
     { name: BROKER.SERVICING, run: serviceMachines(), roles: SERVICING_ROLES, every: CREW_EVERY },
+    { name: BROKER.MANUAL, run: workSets(), roles: MANUAL_CREW_ROLES, every: CREW_EVERY },
   ];
 }

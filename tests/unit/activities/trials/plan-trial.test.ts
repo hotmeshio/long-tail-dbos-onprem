@@ -49,4 +49,10 @@ describe('stageTrialOrder', () => {
     const frame = order.items[0].assets.find((asset) => asset.as === 'frame')!;
     expect(await readFile(join(dir(), runId, frame.name), 'utf8')).toContain(`${plan.program.salesOrderId}-A`);
   });
+
+  it("names the trial's line on its sales order, so its number never picks the line", async () => {
+    vi.stubEnv('WORK_DIR', dir());
+    expect(await stageTrialOrder(await planTrial({ flavor: 'manual-golden', units: 1, seed: 1 }))).toMatchObject({ line: 'line-02' });
+    expect(await stageTrialOrder(await planTrial({ flavor: 'golden', units: 1, seed: 1 }))).toMatchObject({ line: 'line-01' });
+  });
 });

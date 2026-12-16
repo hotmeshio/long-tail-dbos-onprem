@@ -123,7 +123,7 @@ export function bypassJob(station: Station, carrierId: string, scanId: string, o
 }
 
 /** The queues a carrier's unit can wait in while the carrier is on the line. */
-const CARRIER_QUEUES = [ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.REVIEWER, ROLE.PACKAGING];
+const CARRIER_QUEUES = [ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.AUTOMATED_REVIEWING, ROLE.PACKAGING];
 
 /** The order riding a carrier, from whichever need it waits in. A facet search reads one queue at a time. */
 async function orderOn(lt: LTClient, carrierId: string): Promise<{ orderId?: string; workOrderId?: string } | undefined> {

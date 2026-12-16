@@ -52,29 +52,29 @@ describe('signing a printer back from servicing', () => {
   });
 
   it('moves it to another line, position and cell before it offers itself again', async () => {
-    scriptWaits(waits, { [SERVICE]: { carrierId: 'PL-2', line: 'line-02', position: 1, cell: 'addon', filament: 'PLA' }, [`${ID}-2-idling`]: null });
+    scriptWaits(waits, { [SERVICE]: { carrierId: 'PL-2', line: 'line-03', position: 1, cell: 'addon', filament: 'PLA' }, [`${ID}-2-idling`]: null });
     await printerTwin(input());
-    expect(fleet.changeMachine).toHaveBeenCalledWith('printer', 'p1s-01', { line: 'line-02', attributes: { set: { position: 1, cell: 'addon' } } });
+    expect(fleet.changeMachine).toHaveBeenCalledWith('printer', 'p1s-01', { line: 'line-03', attributes: { set: { position: 1, cell: 'addon' } } });
     expect(waits.mock.calls.map(([key]) => key)).toEqual([SERVICE, `${ID}-2-idling`]);
   });
 
   it('asks again with the fleet\'s reason and the answers kept when the change is refused', async () => {
-    const refusal = 'p1s-01 and p1s-02 share line=line-02, position=1; the fleet allows one machine for each';
+    const refusal = 'p1s-01 and p1s-02 share line=line-03, position=1; the fleet allows one machine for each';
     vi.mocked(fleet.changeMachine).mockResolvedValueOnce({ ok: false, refusal } as never);
-    const first = { carrierId: 'PL-2', line: 'line-02', position: 1 };
+    const first = { carrierId: 'PL-2', line: 'line-03', position: 1 };
     scriptWaits(waits, { [SERVICE]: first, [`${SERVICE}-ask-1`]: { ...first, position: 2 }, [`${ID}-2-idling`]: null });
     await printerTwin(input());
     const again = waitConfig(waits, `${SERVICE}-ask-1`);
     expect(again.description).toBe(`PRN-001 needs servicing: ${refusal}`);
     expect(again.metadata).toMatchObject({ refusal });
     expect(again.envelope).toEqual({ formDefaults: first });
-    expect(vi.mocked(fleet.changeMachine).mock.calls[1][2]).toEqual({ line: 'line-02', attributes: { set: { position: 2 } } });
+    expect(vi.mocked(fleet.changeMachine).mock.calls[1][2]).toEqual({ line: 'line-03', attributes: { set: { position: 2 } } });
   });
 
   it('gives up a paused print when the printer moves to another line, even when asked to resume it', async () => {
     const job = { needId: 'need-1', unitId: 'T-1-1', orderId: 'T-1', gcodeUrl: 'u', sha256: 's', attempt: 1, jobId: `${ID}-0-printing`, paused: true, file: { name: 'T-1-1.3mf', url: 'ftps://x' } };
     scriptWaits(waits, {
-      [SERVICE]: { print: 'resume', carrierId: 'PL-1', line: 'line-02' },
+      [SERVICE]: { print: 'resume', carrierId: 'PL-1', line: 'line-03' },
       [`${SERVICE}-stop`]: { accepted: true },
       [`${ID}-2-idling`]: null,
     });

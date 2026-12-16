@@ -1,5 +1,6 @@
-import { GANTRY_FAULT, PRINTER_FAULT, STATION_FAULT } from './faults';
-import { ANY, AREA, AREAS, CREW, ON_PAUSE, PACE, ROUTE, type Area } from './program';
+import { LINE } from '../modules/manual-line';
+import { GANTRY_FAULT, MANUAL_FAULT, PRINTER_FAULT, STATION_FAULT } from './faults';
+import { ANY, AREA, AREAS, AUTOMATED_AREAS, CREW, ON_PAUSE, PACE, ROUTE, type Area } from './program';
 import type { TrialInput } from './trial-input';
 
 export const FLAVOR = {
@@ -12,6 +13,9 @@ export const FLAVOR = {
   PACKAGING: 'packaging',
   CUSTOM: 'custom',
   CHAOS: 'chaos',
+  MANUAL_GOLDEN: 'manual-golden',
+  MANUAL_REPRINT: 'manual-reprint',
+  MANUAL_SEND_BACK: 'manual-send-back',
 } as const;
 export type FlavorName = typeof FLAVOR[keyof typeof FLAVOR];
 
@@ -30,6 +34,7 @@ export interface Flavor {
 
 /** What every trial starts from before its flavor. */
 export const BASE_SETTINGS: Required<Omit<TrialInput, 'flavor' | 'seed'>> = {
+  line: LINE.AUTOMATED,
   units: 3,
   pace: PACE.FAST,
   crew: CREW.AUTO,
@@ -46,6 +51,8 @@ export const BASE_SETTINGS: Required<Omit<TrialInput, 'flavor' | 'seed'>> = {
   stationRoute: ROUTE.BACK_ONE,
   packagingRate: 0,
   packagingKind: ANY,
+  manualRate: 0,
+  manualKind: ANY,
 };
 
 export const FLAVORS: readonly Flavor[] = [
@@ -108,9 +115,30 @@ export const FLAVORS: readonly Flavor[] = [
   {
     name: FLAVOR.CHAOS,
     label: 'Chaos',
-    summary: 'Every area at 25%, any kind of fault. The trial still ends with every unit in the bag.',
-    areas: AREAS,
+    summary: 'Every area of the automated line at 25%, any kind of fault. The trial still ends with every unit in the bag.',
+    areas: AUTOMATED_AREAS,
     defaults: { printerRate: 25, gantryRate: 25, stationRate: 25, packagingRate: 25 },
+  },
+  {
+    name: FLAVOR.MANUAL_GOLDEN,
+    label: 'Manual golden path',
+    summary: 'The sales order goes to the manual line. Every frame prints, the harvester picks the set into one bag, and the set rides gluing, trimming and quality inspecting by hand.',
+    areas: [],
+    defaults: { line: LINE.MANUAL },
+  },
+  {
+    name: FLAVOR.MANUAL_REPRINT,
+    label: 'Manual reprint',
+    summary: 'The harvester fails every frame of the first harvest. The good bag hangs by printing, the frames print again, and the harvester adds them to the waiting bag.',
+    areas: [AREA.MANUAL],
+    defaults: { line: LINE.MANUAL, manualRate: 100, manualKind: MANUAL_FAULT.FRAME_FAILED },
+  },
+  {
+    name: FLAVOR.MANUAL_SEND_BACK,
+    label: 'Manual send-back',
+    summary: 'Quality inspecting sends the set back to trimming on its first visit. The whole bag rides trimming and quality inspecting again.',
+    areas: [AREA.MANUAL],
+    defaults: { line: LINE.MANUAL, manualRate: 100, manualKind: MANUAL_FAULT.SENT_BACK },
   },
 ];
 

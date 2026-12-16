@@ -1,3 +1,4 @@
+import { LINE } from '../../modules/manual-line';
 import {
   ANY, AREA, CREW, FLAVORS, ON_PAUSE, PACE, ROUTE, STATION_PROCESSES, TRIAL_LIMITS, faultsOf,
   type Area, type Fault, type Flavor,
@@ -9,6 +10,7 @@ const SECTION = {
   GANTRY: 'Gantry',
   STATIONS: 'Stations',
   PACKAGING: 'Final inspection',
+  MANUAL: 'Manual line',
 } as const;
 
 const AREA_SECTION: Record<Area, string> = {
@@ -16,6 +18,7 @@ const AREA_SECTION: Record<Area, string> = {
   [AREA.GANTRY]: SECTION.GANTRY,
   [AREA.STATION]: SECTION.STATIONS,
   [AREA.PACKAGING]: SECTION.PACKAGING,
+  [AREA.MANUAL]: SECTION.MANUAL,
 };
 
 /** Shown for the flavors that open this area: every other flavor is ruled out, since showIf conditions all hold together. */
@@ -82,7 +85,8 @@ export const FLOOR_TRIAL_INPUT_SCHEMA = {
     '',
     'The trial starts a sales order on the mock floor and programs what each machine and each person gets wrong.',
     'The mock machines read the program and send the matching messages themselves.',
-    'The crew brokers answer packaging, the reviewer and servicing for the trial, after waiting their turn.',
+    'The crew brokers answer packaging, reviewing and servicing for the trial, and every manual station, after waiting their turn.',
+    'A trial on the manual line makes its sales order as one set in one bag.',
     '',
     'Every fault strikes only on a unit\'s first tries and a plate\'s first visit to a station, so every unit reaches the bag.',
     'The trial returns each unit\'s path through the floor. A **seed** replays the same trial.',
@@ -92,11 +96,12 @@ export const FLOOR_TRIAL_INPUT_SCHEMA = {
     ...FLAVORS.map((flavor) => `| ${flavor.label} | ${flavor.summary} |`),
   ].join('\n'),
   'x-lt-order': [
-    'flavor', ...Object.keys(flavorNotes), 'units', 'crew', 'pace', 'faultAttempts', 'seed', 'deadlineMinutes',
+    'flavor', ...Object.keys(flavorNotes), 'line', 'units', 'crew', 'pace', 'faultAttempts', 'seed', 'deadlineMinutes',
     'printerRate', 'printerKind', 'printerOnPause', 'printerNotes',
     'gantryRate', 'gantryKind', 'gantryNotes',
     'stationRate', 'stationKind', 'stationAt', 'stationRoute', 'stationNotes',
     'packagingRate', 'packagingKind', 'packagingNotes',
+    'manualRate', 'manualKind', 'manualNotes',
   ],
   required: ['flavor'],
   properties: {
@@ -109,6 +114,13 @@ export const FLOOR_TRIAL_INPUT_SCHEMA = {
       'x-lt-section': SECTION.TRIAL,
     },
     ...flavorNotes,
+    line: {
+      type: 'string',
+      title: 'Line',
+      description: "The line that makes the trial's sales order; the flavor's line when empty",
+      'x-lt-options': options({ [LINE.AUTOMATED]: 'Automated (line-01)', [LINE.MANUAL]: 'Manual (line-02)' }),
+      'x-lt-section': SECTION.TRIAL,
+    },
     units: { type: 'integer', title: 'Units', description: `1 to ${TRIAL_LIMITS.MAX_UNITS}, one printer each`, minimum: 1, maximum: TRIAL_LIMITS.MAX_UNITS, default: 3, 'x-lt-section': SECTION.TRIAL },
     crew: {
       type: 'string',
@@ -173,10 +185,15 @@ export const FLOOR_TRIAL_INPUT_SCHEMA = {
     packagingRate: rate(AREA.PACKAGING, 'the packer turns a unit back'),
     packagingKind: kind(AREA.PACKAGING, 'Reason'),
     packagingNotes: notes(AREA.PACKAGING),
+    manualRate: rate(AREA.MANUAL, 'a harvest or quality inspection goes wrong'),
+    manualKind: kind(AREA.MANUAL, 'Manual line fault'),
+    manualNotes: notes(AREA.MANUAL),
   },
 };
 
-const SHARED_SETTINGS = ['printerRate', 'printerKind', 'gantryRate', 'gantryKind', 'stationRate', 'stationKind', 'stationAt', 'stationRoute', 'packagingRate', 'packagingKind'] as const;
+const SHARED_SETTINGS = [
+  'printerRate', 'printerKind', 'gantryRate', 'gantryKind', 'stationRate', 'stationKind', 'stationAt', 'stationRoute', 'packagingRate', 'packagingKind',
+] as const;
 
 /** A trial field without its flavor condition: the suite runs every flavor. */
 function alwaysShown(field: Record<string, unknown>): Record<string, unknown> {

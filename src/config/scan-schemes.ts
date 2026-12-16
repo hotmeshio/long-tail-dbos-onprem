@@ -1,6 +1,7 @@
 import type { LTScanSchemeConfig } from '@hotmeshio/long-tail';
 
 import { ESCALATION_STATUS, ESCALATION_SUBTYPE, ROLE, SCAN_SCHEME } from '../modules/constants';
+import { BAG_LABEL } from '../modules/manual-line';
 
 const PENDING = ESCALATION_STATUS.PENDING;
 
@@ -46,16 +47,34 @@ const unit: LTScanSchemeConfig = {
   ],
 };
 
-/** Scanning a sales order's bag puts the held unit in it, or shows the bag. */
+/** The manual line's queues a set waits in: scanning its bag claims the set's row and opens it. */
+export const SET_ROLES = [ROLE.HARVESTING, ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING];
+
+/**
+ * A sales order's bag. On the automated line it puts the held unit in the bag.
+ * On the manual line, scanning it claims the set's row wherever the set waits.
+ * Otherwise it shows the bag. The bag label prints from this scheme.
+ */
 const bag: LTScanSchemeConfig = {
   version: SCAN_SCHEME.BAG,
   name: 'Bag',
   target_facet: 'salesOrderId',
   encoding: 'delimited',
+  labels: [
+    {
+      name: BAG_LABEL.TEMPLATE,
+      title: 'Bag',
+      codes: [{ category: '0', tone: 'solid', caption: 'Scan to work this bag' }],
+      text: { title: '{target}', lines: ['{item.unitCount} frames', '{item.line}'] },
+      symbology: 'code128',
+      human_readable: true,
+      media: 'thermal-4x2',
+    },
+  ],
   rules: [
     {
       category: '0',
-      name: 'Bag the unit',
+      name: 'Work the bag',
       steps: [
         {
           query: { roles: [ROLE.COLLATING], status: PENDING },
@@ -74,6 +93,8 @@ const bag: LTScanSchemeConfig = {
             accumulate: { from: 'subject', container: { roles: [ROLE.COLLATING], subtypes: [ESCALATION_SUBTYPE.COLLATING] } },
           },
         },
+        // With no unit held, the step above passes over, and a manual set's bag claims its row.
+        { query: { roles: SET_ROLES, status: PENDING }, verb: 'claim-show-detail', requireActingIdentity: true },
         {
           query: { roles: [ROLE.COLLATING], status: PENDING },
           verb: 'present',
@@ -106,9 +127,9 @@ const printer: LTScanSchemeConfig = {
   ],
 };
 
-const ORDER_ROLES = [ROLE.PRINTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.PACKAGING, ROLE.REVIEWER];
+const ORDER_ROLES = [ROLE.PRINTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.PACKAGING, ROLE.AUTOMATED_REVIEWING];
 
-/** Scanning a plate shows the unit riding it, and lets a reviewer send that unit to the reviewer. */
+/** Scanning a plate shows the unit riding it, and lets a reviewer send that unit to automated reviewing. */
 const plate: LTScanSchemeConfig = {
   version: SCAN_SCHEME.PLATE,
   name: 'Plate',
@@ -131,12 +152,12 @@ const plate: LTScanSchemeConfig = {
           choices: [
             { label: 'View details', verb: 'show-detail' },
             {
-              label: 'Send to the reviewer',
+              label: 'Send to automated reviewing',
               verb: 'cancel',
-              roles: [ROLE.REVIEWER],
+              roles: [ROLE.AUTOMATED_REVIEWING],
               requireActingIdentity: true,
-              refuse: 'A reviewer sends a unit to the reviewer.',
-              confirm: { prompt: 'Send this unit to the reviewer? A reviewer decides its next step.' },
+              refuse: 'A reviewer sends a unit to automated reviewing.',
+              confirm: { prompt: 'Send this unit to automated reviewing? A reviewer decides its next step.' },
             },
           ],
         },

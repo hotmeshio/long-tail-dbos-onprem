@@ -38,7 +38,7 @@ export const STATION_FAULTS: Fault[] = [
     label: 'Cannot use its files',
     emits: `\`process_job_create_ack\` REJECTED, \`reason_code\` RECIPE_UNAVAILABLE (edging: ${EDGING.refusal}; mounting: ${MOUNTING.refusal}), exit REJECTED_ENTRY`,
     impact: "The station never touched the plate; it cannot work from the job's files. The station itself is sound",
-    route: 'The need fails: the unit goes to the reviewer',
+    route: 'The need fails: the unit goes to automated reviewing',
     recovery: 'The reviewer routes the unit per the trial',
   },
   {
@@ -56,7 +56,7 @@ export const STATION_FAULTS: Fault[] = [
     label: 'Faults',
     emits: `\`alarm_occurred\` CRITICAL (${byStation((profile) => profile.fault)}), \`process_end\` FAILED, exit MANUAL_REMOVAL`,
     impact: "The cycle stopped part way (edging's guard opened mid-cut, mounting lost its vacuum), so the plate may be partly worked. The station needs a person",
-    route: 'The need is lost: the unit goes to the reviewer, and the station to station servicing, holding its plates on the conveyor',
+    route: 'The need is lost: the unit goes to automated reviewing, and the station to station servicing, holding its plates on the conveyor',
     recovery: 'The crew signs the station back; the reviewer routes the unit per the trial',
   },
   {
@@ -65,7 +65,7 @@ export const STATION_FAULTS: Fault[] = [
     label: 'Fails the plate',
     emits: `\`process_end\` COMPLETED, \`outcome\` FAIL, defect ${EDGING.defect} (${EDGING.measure.name}), ${MOUNTING.defect} (${MOUNTING.measure.name}) or ${INSPECTING.defect} out of tolerance, exit MANUAL_REMOVAL`,
     impact: 'The work is out of tolerance; the station is sound. The plate may be reworked or printed again',
-    route: 'The need fails: the unit goes to the reviewer',
+    route: 'The need fails: the unit goes to automated reviewing',
     recovery: 'The reviewer routes the unit per the trial',
   },
   {

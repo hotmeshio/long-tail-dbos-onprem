@@ -8,8 +8,10 @@ import {
   ESCALATION_SUBTYPE, ESCALATION_TYPE, ROLE, WAIT_TIMEOUT, WORKFLOW,
   collateKey, prioritizeKey, unitIdOf, unitWorkflowId, type OrderStatus,
 } from '../../modules/constants';
+import { LINE, lineOfSalesOrder, manualOrderRunId } from '../../modules/manual-line';
 import type { ManufacturingOutcome, OrderPipelineInput, SalesOrderInput, StagedItem } from '../../types/manufacturing';
 import { prioritize, type Reservation } from '../demand';
+import { manualOrderWorkflow } from '../manual/manual-order';
 import { orderPipelineWorkflow } from '../order/order-pipeline';
 import { reportToCloud, reportToTrial } from './report';
 
@@ -68,7 +70,22 @@ function collate(input: SalesOrderInput, unitIds: string[]) {
   });
 }
 
-/** Reserve the printers, make every unit, and collect the accepted units into the bag. */
+/**
+ * Make the whole set by hand on the manual line, in one run, and say what
+ * became of it the way the automated line does: the cloud cannot tell them apart.
+ */
+async function makeByHand(input: SalesOrderInput, reservation: Reservation, units: ReturnType<typeof unitsOf>, site: string): Promise<ManufacturingOutcome> {
+  const { salesOrderId } = input;
+  const frames = units.map(({ unitId, item }, i) => ({ unitId, item, serialNumber: reservation.printers[i] }));
+  const handle = await DBOS.startWorkflow(manualOrderWorkflow, { workflowID: manualOrderRunId(workflowId()) })({
+    escalationId: input.escalationId, salesOrderId, profile: input.profile, line: reservation.line, frames,
+  });
+  const set = await handle.getResult();
+  if (!set.bagged) return { completed: false, site, salesOrderId, units: [], notes: `${salesOrderId} stopped at ${set.step}: ${set.reason ?? 'unfinished'}` };
+  return { completed: true, site, salesOrderId, bagKey: salesOrderId, units: set.units };
+}
+
+/** Reserve the printers on the sales order's line, make every unit, and collect the accepted units into the bag. */
 async function manufacture(input: SalesOrderInput, site: string): Promise<ManufacturingOutcome> {
   const { salesOrderId, escalationId } = input;
   const units = unitsOf(input.items);
@@ -78,15 +95,17 @@ async function manufacture(input: SalesOrderInput, site: string): Promise<Manufa
   const assetNote = await checkAssets(escalationId, input.items);
   if (assetNote) return { completed: false, site, salesOrderId, notes: assetNote };
 
-  // 2. One printer per unit, all on one line
+  // 2. One printer per unit, all on the sales order's line: odd numbers automated, even manual
+  const line = input.line ?? lineOfSalesOrder(salesOrderId);
   const reservation = await prioritize(prioritizeKey(salesOrderId), {
-    ownerId: salesOrderId, salesOrderId, printers: units.length, profile: input.profile, reprint: false,
+    ownerId: salesOrderId, salesOrderId, printers: units.length, profile: input.profile, line, reprint: false,
   });
   if (!reservation || reservation.printers.length < units.length) {
     return { completed: false, site, salesOrderId, notes: `${salesOrderId} was not given ${units.length} printers` };
   }
 
-  // 3. Each unit runs on its own, from its reserved printer to the bag
+  // 3. The manual line makes the set by hand; on the automated line each unit runs on its own, from its printer to the bag
+  if (line === LINE.MANUAL) return makeByHand(input, reservation, units, site);
   await startUnits(input, reservation, units);
 
   // 4. The bag closes when every unit is in it

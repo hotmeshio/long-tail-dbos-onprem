@@ -36,11 +36,12 @@ describe('programOf', () => {
   it('writes the program the machines and the crew read', () => {
     const program = programOf(trialSettings({ flavor: 'custom', printerRate: 50, packagingRate: 25 }), IDS);
     expect(program).toEqual({
-      ...IDS, flavor: 'custom', faultAttempts: 1, crew: CREW.AUTO, pace: FAST_PACE,
+      ...IDS, line: 'line-01', flavor: 'custom', faultAttempts: 1, crew: CREW.AUTO, pace: FAST_PACE,
       printer: { rate: 50, kind: ANY, onPause: 'resume' },
       gantry: { rate: 0, kind: ANY },
       station: { rate: 0, kind: ANY, at: ANY, route: ROUTE.BACK_ONE },
       packaging: { rate: 25, kind: ANY },
+      manual: { rate: 0, kind: ANY },
     });
   });
 

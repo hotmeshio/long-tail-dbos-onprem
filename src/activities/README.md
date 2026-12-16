@@ -17,8 +17,11 @@ const { cancelNeedOf, resolveNeedAs, stamp } = proxySteps(needActivities);
 | [`order/`](order/) | [`plan.ts`](order/plan.ts) | `planSalesOrder` and `planOrder`: read the site's settings once per sales order and per unit, as a step, so a replay sees the values the run started with | `salesOrderPipeline`, `orderPipeline` |
 | | [`assets.ts`](order/assets.ts) | `verifyAssets`: check each staged file against its checksum and size. `cleanWorkDir`: remove the sales order's files once its outcome is settled | `salesOrderPipeline` |
 | | [`station-job.ts`](order/station-job.ts) | Not a step: `stationJobs` builds what each station is told for the unit (its files on the share, its settings), inside `planOrder` | `planOrder` |
-| [`escalations/`](escalations/) | [`needs.ts`](escalations/needs.ts) | `resolveNeedAs` a fleet, `releaseNeedAs` the fleet holding it, `findNeed`, `cancelNeedOf` (sends the unit to the reviewer), `loseNeedsOf` a faulted machine, `stamp` the time | The twins |
+| [`escalations/`](escalations/) | [`needs.ts`](escalations/needs.ts) | `resolveNeedAs` a fleet, `releaseNeedAs` the fleet holding it, `findNeed`, `cancelNeedOf` (sends the unit to automated reviewing), `loseNeedsOf` a faulted machine, `stamp` the time | The twins |
 | | [`plates.ts`](escalations/plates.ts) | `admitPlate` at a station, answered with a PROCESS or BYPASS job; `notePlate` as it works; `closePlate` with the station's outcome | `plateIn`, `plateNote`, `plateOut` |
+| [`manual/`](manual/) | [`lookups.ts`](manual/lookups.ts) | `readManualLookups`: the edition of each manual line list in force now, for a set to pin | `manualOrder` |
+| | [`bag-label.ts`](manual/bag-label.ts) | `printBagLabel`: issue the set's bag label to the label printer, keyed by the run so it prints once | `manualOrder` |
+| | [`relay.ts`](manual/relay.ts) | `relayHandPick`: hand the harvester's answer for one printer to the row that printer holds its frame on | `manualOrder` |
 | [`cloud/`](cloud/) | [`report-outcome.ts`](cloud/report-outcome.ts) | `reportOutcome`: resolve the cloud's escalation by signal key | `reportToCloud` |
 | [`machines/`](machines/) | [`fleet.ts`](machines/fleet.ts) | `addMachine` to its fleet. The module also exports `fleetRegistry`, which boot uses to retire fleets the code no longer declares | `provisionMachine` |
 | | [`printer-files.ts`](machines/printer-files.ts) | `stageOnPrinter` puts a print file on a printer's SD card over FTPS, `clearFromPrinter` takes it off | `printerTwin` |

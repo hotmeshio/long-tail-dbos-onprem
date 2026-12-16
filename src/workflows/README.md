@@ -4,9 +4,11 @@ Every workflow here is a DBOS workflow, registered under a name from `WORKFLOW` 
 
 | Folder | Workflow | Registered as | Waits on | Ended by |
 |---|---|---|---|---|
-| [`sales-order/`](sales-order/) | `salesOrderPipeline` | `salesOrderPipeline` | Its request in `prioritizing`, then its bag in `collating` | The prioritizing broker, then the last unit scanned into the bag |
-| [`order/`](order/) | `orderPipeline` | `orderPipeline` | One wait at a time in `printing`, `edging`, `mounting`, `inspecting`, `packaging`, a `prioritizing` request before a later print, and a `reviewer` row when one is needed | The brokers, the printer, the station, the reviewer, the packer |
-| [`twins/printer/`](twins/printer/) | `printerTwin` | `printerTwin` | Its state in `printer`, plus `plating` and `harvesting` needs it posts | The printing broker, the printer over MQTT, the gantry, a person |
+| [`sales-order/`](sales-order/) | `salesOrderPipeline` | `salesOrderPipeline` | Its request in `prioritizing` for its line; on the automated line its bag in `collating`, on the manual line its `manualOrder` run | The prioritizing broker, then the last unit scanned into the bag, or the set passing quality inspecting |
+| [`order/`](order/) | `orderPipeline` | `orderPipeline` | Automated line. One wait at a time in `printing`, `edging`, `mounting`, `inspecting`, `packaging`, a `prioritizing` request before a later print, and an `automated-reviewing` row when one is needed | The brokers, the printer, the station, the reviewer, the packer |
+| [`manual/`](manual/) | `manualOrder` | `manualOrder` | Manual line, one per sales order. Its frames' prints, then one wait at a time for the whole set in `harvesting`, `gluing`, `trimming`, `quality-inspecting`, and `manual-reviewing` when the set stops | The harvester, each station's person, the reviewer |
+| | `framePrint` | `manualPrint` | One frame's `printing` need, and a `prioritizing` request before a reprint | The printing broker and the printer |
+| [`twins/printer/`](twins/printer/) | `printerTwin` | `printerTwin` | Its state in `printer`, plus `plating` and `harvesting` needs it posts; a manual line printer holds its printed frame in `printer` instead | The printing broker, the printer over MQTT, the gantry, a person, the set's harvest |
 | [`twins/gantry/`](twins/gantry/) | `gantryTwin` | `gantryTwin` | Its state in `gantry`, and while working, its action's handoff and watch | The gantry broker, the gantry over the line spec, a person |
 | [`twins/station/`](twins/station/) | `stationTwin` | `stationTwin` | Its state in `station`, and `station-servicing` after a fatal alarm | The station over MQTT, a person |
 | [`plates/`](plates/) | `plateIn` | `plateIn` | Nothing: it answers a station's entry scan by claiming the carrier's need | |
@@ -18,7 +20,7 @@ Every workflow here is a DBOS workflow, registered under a name from `WORKFLOW` 
 
 ## The sales order
 
-[`sales-order-pipeline.ts`](sales-order/sales-order-pipeline.ts) reads like the sales order's life: plan, verify every item's files, reserve one printer per unit, start one `orderPipeline` per unit, collate the bag, report, clean up. Each unit's run id is the sales order's run id and the unit id, so a replay starts each unit once. The request reads `S-1001 needs 3 printers (P1S, PLA)`; [`demand.ts`](demand.ts) opens it, for the sales order and for a unit that needs a printer again. The bag reads `S-1001 is collating 3 units` and counts each unit once. [`report.ts`](sales-order/report.ts) resolves the cloud's wait by signal key once the bag is full, and retries while the cloud is out of reach. Only the sales order reports to the cloud.
+[`sales-order-pipeline.ts`](sales-order/sales-order-pipeline.ts) reads like the sales order's life: plan, verify every item's files, reserve one printer per unit on the sales order's line, make every unit, report, clean up. An odd sales order number goes to the automated line and an even one to the manual line ([`lineOfSalesOrder`](../modules/manual-line.ts)); a trial names its line. On the automated line the sales order starts one `orderPipeline` per unit and collates the bag; each unit's run id is the sales order's run id and the unit id, so a replay starts each unit once. On the manual line it starts one `manualOrder` run and waits for it ([The manual line](../../docs/manual-line.md)). Both report the same outcome. The request reads `S-1001 needs 3 printers (P1S, PLA) on line-01`; [`demand.ts`](demand.ts) opens it, for the sales order and for a unit that needs a printer again. The bag reads `S-1001 is collating 3 units` and counts each unit once. [`report.ts`](sales-order/report.ts) resolves the cloud's wait by signal key once the bag is full, and retries while the cloud is out of reach. Only the sales order reports to the cloud.
 
 ## The unit
 
@@ -45,7 +47,7 @@ stateDiagram-v2
   bagged --> [*]
 ```
 
-A unit is accepted only by the bag scan: scanning the unit, then the bag, adds the unit to the sales order's bag and ends the unit's `packaging` wait in one statement. The packaging form rejects a unit with a reason and a suggested step. Only the reviewer changes a unit's direction: every failure, loss and rejection parks a `reviewer` row, and the unit waits there until a person chooses its next step.
+A unit is accepted only by the bag scan: scanning the unit, then the bag, adds the unit to the sales order's bag and ends the unit's `packaging` wait in one statement. The packaging form rejects a unit with a reason and a suggested step. Only the reviewer changes a unit's direction: every failure, loss and rejection parks an `automated-reviewing` row, and the unit waits there until a person chooses its next step.
 
 ## The twins
 
@@ -61,13 +63,13 @@ A twin waiting for work is an offer: the printer in `idling` and the gantry in `
 
 The gantry's twin, bound to a printer, parks one action as a handoff ([`gantry-move.ts`](twins/gantry/gantry-move.ts)): the gateway sends it as `process_job_create` once the gantry says `ready_for_work`. The twin watches that action's reports, the plate read at pick, each tray event, and the end with the plate seated, then resolves the printer's need as the gantry fleet. The plate the gantry read is the one the unit continues under.
 
-A printer's twin, bound to a unit, puts the frame file on the printer's SD card over FTPS (`stageOnPrinter`), parks the print job the gateway sends as Bambu's `print.project_file`, and watches that job until the printer finishes, gives up, or pauses with an error. A paused print waits in `print-servicing`: the person resumes it on the same printer, or says it cannot be saved and the unit goes to the reviewer. Each row the twin waits on carries the printer form ([`printer-form.ts`](twins/printer/printer-form.ts)) in its envelope, so a person can send the printer home or pause its print with a reason (see [docs/machines.md](../../docs/machines.md#a-person-steps-in-on-a-printer)). The file comes off the card after the harvest (`clearFromPrinter`).
+A printer's twin, bound to a unit, puts the frame file on the printer's SD card over FTPS (`stageOnPrinter`), parks the print job the gateway sends as Bambu's `print.project_file`, and watches that job until the printer finishes, gives up, or pauses with an error. A paused print waits in `print-servicing`: the person resumes it on the same printer, or says it cannot be saved and the unit goes to automated reviewing. Each row the twin waits on carries the printer form ([`printer-form.ts`](twins/printer/printer-form.ts)) in its envelope, so a person can send the printer home or pause its print with a reason (see [docs/machines.md](../../docs/machines.md#a-person-steps-in-on-a-printer)). The file comes off the card after the harvest (`clearFromPrinter`).
 
 ## Plates
 
 A station asks before it works. Its entry scan reaches the site as a request (see [`fleets/station/spec/`](../fleets/station/spec/)). The unit has parked its need for that station long before the carrier arrives. [`plateIn`](plates/plate-in.ts) finds that need by `carrierId`, claims it for the station, keeps the scan and the job on it, and answers with the job (`process_job_create`). It asks again for twenty seconds when a carrier arrives ahead of its unit's need, then sends a `BYPASS` job. The station's accepted ack and its start stay on the line, so each visit writes three rows: the scan, the end and the exit. [`plateNote`](plates/plate-note.ts) lets a person keep a note on the need. [`plateOut`](plates/plate-out.ts) keeps the end and the exit: a fail or a refused job resolves the need as failed, and the exit down the line resolves it as done. Each finds the need by the message's `process_job_id`. A person can start any of them from the dashboard's Invoke page and speak for the station.
 
-A reviewer who scans the plate and cancels its need sends the unit to a `reviewer` row; the reviewer picks the next state and submits, the unit parks that station's need, and the reviewer sets the plate on the conveyor. The station's scan claims the need when the plate arrives.
+A reviewer who scans the plate and cancels its need sends the unit to an `automated-reviewing` row; the reviewer picks the next state and submits, the unit parks that station's need, and the reviewer sets the plate on the conveyor. The station's scan claims the need when the plate arrives.
 
 ## Provisioning
 

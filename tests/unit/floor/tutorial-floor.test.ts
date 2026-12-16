@@ -2,16 +2,26 @@ import { describe, expect, it } from 'vitest';
 
 import { FLEET_RECEIVERS, tutorialFloor } from '../../../src/floor/tutorial-floor';
 import { FLEET, PROCESS, ROLE } from '../../../src/modules/constants';
+import { LINE, MANUAL_CELL } from '../../../src/modules/manual-line';
 
 const inFleet = (fleetId: string) => tutorialFloor.filter((entry) => entry.fleetId === fleetId).map((entry) => entry.machine);
-const printers = inFleet(FLEET.PRINTER);
+const allPrinters = inFleet(FLEET.PRINTER);
+const printers = allPrinters.filter((machine) => machine.line !== LINE.MANUAL);
+const manualPrinters = allPrinters.filter((machine) => machine.line === LINE.MANUAL);
 const stations = [FLEET.MOUNTER, FLEET.EDGER, FLEET.INSPECTOR].flatMap(inFleet);
 
 describe('tutorialFloor', () => {
-  it('runs four printers, one gantry and three stations', () => {
+  it('runs four printers, one gantry and three stations on the automated line, and four printers on the manual line', () => {
     expect(tutorialFloor.map((entry) => entry.machine.machineId)).toEqual([
-      'p1s-01', 'p1s-02', 'p1s-03', 'p1s-04', 'gantry-01', 'mount-01', 'edge-01', 'inspect-01',
+      'p1s-01', 'p1s-02', 'p1s-03', 'p1s-04', 'gantry-01', 'mount-01', 'edge-01', 'inspect-01', 'p1s-05', 'p1s-06', 'p1s-07', 'p1s-08',
     ]);
+    expect(printers.map((machine) => machine.line)).toEqual([LINE.AUTOMATED, LINE.AUTOMATED, LINE.AUTOMATED, LINE.AUTOMATED]);
+  });
+
+  it('puts the manual line in its own cell, its printers in their own row from position 1', () => {
+    expect(manualPrinters.map((machine) => machine.address)).toEqual(['PRN-005', 'PRN-006', 'PRN-007', 'PRN-008']);
+    expect(manualPrinters.map((machine) => machine.attributes?.position)).toEqual([1, 2, 3, 4]);
+    expect(manualPrinters.map((machine) => machine.attributes?.cell)).toEqual([MANUAL_CELL, MANUAL_CELL, MANUAL_CELL, MANUAL_CELL]);
   });
 
   it('names every machine once', () => {

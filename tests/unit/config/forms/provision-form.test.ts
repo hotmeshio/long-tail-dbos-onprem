@@ -29,7 +29,7 @@ describe('PROVISION_MACHINE_INPUT_SCHEMA', () => {
 
   it('asks every machine for its line, line-01 by default, and the cell it works in', () => {
     expect(fields.line).toMatchObject({ default: 'line-01' });
-    expect(fields.cell['x-lt-options'].map((option: { value: string }) => option.value)).toEqual(['print', 'addon', 'finishing']);
+    expect(fields.cell['x-lt-options'].map((option: { value: string }) => option.value)).toEqual(['print', 'addon', 'finishing', 'manual-print']);
     expect(fields.cell['x-lt-showIf']).toBeUndefined();
   });
 

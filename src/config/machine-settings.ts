@@ -16,6 +16,7 @@ export const CELLS = [
   { value: 'print', label: 'Print' },
   { value: 'addon', label: 'Add-on' },
   { value: 'finishing', label: 'Finishing' },
+  { value: 'manual-print', label: 'Manual print' },
 ] as const;
 export type CellId = typeof CELLS[number]['value'];
 

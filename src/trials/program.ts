@@ -1,10 +1,12 @@
 import { LINE_STATIONS } from '../floor/line-route';
 import { ORDER_STEP, PROCESS, type OrderStep, type StationProcess } from '../modules/constants';
 
-/** Where a fault strikes: a printer, the gantry, a station, or the packer at final inspection. */
-export const AREA = { PRINTER: 'printer', GANTRY: 'gantry', STATION: 'station', PACKAGING: 'packaging' } as const;
+/** Where a fault strikes: a printer, the gantry, a station, the packer at final inspection, or the people of the manual line. */
+export const AREA = { PRINTER: 'printer', GANTRY: 'gantry', STATION: 'station', PACKAGING: 'packaging', MANUAL: 'manual' } as const;
 export type Area = typeof AREA[keyof typeof AREA];
 export const AREAS: readonly Area[] = Object.values(AREA);
+/** The areas of the automated line. */
+export const AUTOMATED_AREAS: readonly Area[] = [AREA.PRINTER, AREA.GANTRY, AREA.STATION, AREA.PACKAGING];
 
 /** Any kind of fault the area can produce, chosen per strike. */
 export const ANY = 'any';
@@ -52,6 +54,8 @@ export interface Pace { printSeconds: number; gantrySeconds: number; stationSeco
 export interface TrialProgram {
   trialId: string;
   salesOrderId: string;
+  /** The line the trial's sales order is made on. */
+  line?: string;
   flavor: string;
   seed: number;
   units: string[];
@@ -62,6 +66,8 @@ export interface TrialProgram {
   gantry: Trouble;
   station: Trouble & { at: StationProcess | typeof ANY; route: Route };
   packaging: Trouble;
+  /** The manual line: the harvester fails frames, and quality inspecting sends sets back. */
+  manual?: Trouble;
 }
 
 export const TRIAL_LIMITS = { MAX_UNITS: 4, MAX_FAULT_ATTEMPTS: 3 } as const;

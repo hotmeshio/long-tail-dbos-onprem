@@ -4,6 +4,7 @@ import * as fleetActivities from '../../activities/machines/fleet';
 import { defineMachine, type MachineRequest } from '../../floor/machine-request';
 import { proxySteps } from '../../lib/durable';
 import { FLEET, PLATE_TYPE_DEFAULT, WORKFLOW } from '../../modules/constants';
+import { LINE } from '../../modules/manual-line';
 import { gantryTwinWorkflow } from '../twins/gantry/gantry-twin';
 import { printerTwinWorkflow } from '../twins/printer/printer-twin';
 import { stationTwinWorkflow } from '../twins/station/station-twin';
@@ -30,7 +31,7 @@ export async function provisionMachine(input: MachineRequest | { data: MachineRe
 
   // 1. The machine joins its fleet
   const added = await addMachine(fleetId, machine);
-  const { siteId, machineId, serialNumber, attributes } = added;
+  const { siteId, machineId, serialNumber, line, attributes } = added;
   const position = Number(attributes.position ?? 0);
 
   // 2. A running twin keeps the machine
@@ -40,7 +41,9 @@ export async function provisionMachine(input: MachineRequest | { data: MachineRe
   // 3. Its twin starts
   const base = { siteId, fleetId, machineId, serialNumber, generation };
   if (fleetId === FLEET.PRINTER) {
-    await DBOS.startWorkflow(printerTwinWorkflow, { workflowID })({ ...base, printTimeout: added.printTimeout });
+    // A manual line printer prints on its own bed and is harvested by hand.
+    const plateless = line === LINE.MANUAL;
+    await DBOS.startWorkflow(printerTwinWorkflow, { workflowID })({ ...base, printTimeout: added.printTimeout, ...(plateless ? { plateless } : {}) });
   } else if (fleetId === FLEET.GANTRY) {
     await DBOS.startWorkflow(gantryTwinWorkflow, { workflowID })({
       ...base, position, moveTimeout: added.moveTimeout, plateType: String(attributes.plateType ?? PLATE_TYPE_DEFAULT),
