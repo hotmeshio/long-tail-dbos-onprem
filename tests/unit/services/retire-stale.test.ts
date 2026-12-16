@@ -54,7 +54,7 @@ describe('retireStaleRoles', () => {
   });
 });
 
-const FLOOR = { siteId: 'site-1', fleets: ['printer', 'gantry', 'line-01'], roles: ['harvesting', 'reviewer', 'admin'], people: ['uma-unload'] };
+const FLOOR = { siteId: 'site-1', fleets: ['printer', 'gantry', 'line-01'], roles: ['harvesting', 'automated-reviewing', 'admin'], people: ['uma-unload'] };
 
 const bot = (externalId: string, roles: string[] = []): ListedAccount => ({ id: `id-${externalId}`, externalId, bot: true, roles });
 const person = (externalId: string, roles: string[]): ListedAccount => ({ id: `id-${externalId}`, externalId, bot: false, roles });

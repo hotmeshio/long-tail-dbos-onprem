@@ -52,7 +52,7 @@ export function isFinal(step: OrderStep): boolean {
 }
 
 function review(state: OrderState, reason: string): OrderState {
-  return { ...state, step: ORDER_STEP.REVIEWER, stoppedAt: state.step, reason };
+  return { ...state, step: ORDER_STEP.AUTOMATED_REVIEWING, stoppedAt: state.step, reason };
 }
 
 /**
@@ -86,7 +86,7 @@ function afterPackaging(state: OrderState, resolution: NeedResolution, route: Li
  * stations in order, then final inspection.
  */
 export function nextOrderState(state: OrderState, resolution: NeedResolution | null | false, route: LineRoute): OrderState {
-  if (state.step === ORDER_STEP.REVIEWER) return afterReview(state, resolution);
+  if (state.step === ORDER_STEP.AUTOMATED_REVIEWING) return afterReview(state, resolution);
   if (!resolution) return review(state, resolution === null ? `the ${state.step} wait was cancelled` : `the ${state.step} wait expired`);
 
   if (state.step === ORDER_STEP.PRIORITIZING) {
