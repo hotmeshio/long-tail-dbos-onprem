@@ -333,7 +333,7 @@ export const TWIN_RESTART_SKIP = { FAILED_AGAIN: 'failed-again', STILL_RUNNING: 
 /** The site's cells: one fleet per kind of machine. A machine names the line it serves. */
 export const FLEET = { PRINTER: 'printer', GANTRY: 'gantry', MOUNTER: 'mounter', EDGER: 'edger', INSPECTOR: 'inspector' } as const;
 /** Roles the platform declares for itself. */
-export const PLATFORM_ROLES = ['admin', 'superadmin', 'system', 'engineer', 'reviewer'] as const;
+export const PLATFORM_ROLES = ['admin', 'superadmin', 'system', 'engineer'] as const;
 
 export type FleetId = typeof FLEET[keyof typeof FLEET];
 
@@ -380,7 +380,7 @@ export const ORDER_STEP = {
   MOUNTING: 'mounting',
   INSPECTING: 'inspecting',
   PACKAGING: 'packaging',
-  REVIEWER: 'reviewer',
+  AUTOMATED_REVIEWING: 'automated-reviewing',
   /** Accepted and in its sales order's bag. */
   BAGGED: 'bagged',
 } as const;

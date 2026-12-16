@@ -89,8 +89,8 @@ function postReview(key: string, input: OrderPipelineInput, state: OrderState, r
   return conditional<NeedResolution>(key, {
     role: ROLE.AUTOMATED_REVIEWING,
     type: ROW_TYPE.REVIEW,
-    subtype: state.stoppedAt ?? ORDER_STEP.REVIEWER,
-    description: `${input.unitId} needs a reviewer: ${state.reason}`,
+    subtype: state.stoppedAt ?? ORDER_STEP.AUTOMATED_REVIEWING,
+    description: `${input.unitId} needs automated reviewing: ${state.reason}`,
     priority: REPRINT_PRIORITY,
     metadata: { ...unitFacets(input), attempt: state.attempt, stoppedAt: state.stoppedAt, reason: state.reason, carrierId: state.carrierId },
     ...(state.suggested ? { envelope: { formDefaults: { next: state.suggested } } } : {}),
@@ -105,7 +105,7 @@ function postWait(key: string, input: OrderPipelineInput, state: OrderState, pla
   switch (state.step) {
     case ORDER_STEP.PRIORITIZING: return postReservation(key, input, state);
     case ORDER_STEP.PACKAGING: return postPackaging(key, input, state, route);
-    case ORDER_STEP.REVIEWER: return postReview(key, input, state, route);
+    case ORDER_STEP.AUTOMATED_REVIEWING: return postReview(key, input, state, route);
     default: return postNeed(key, input, state, plan, route);
   }
 }

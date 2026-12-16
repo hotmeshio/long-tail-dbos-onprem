@@ -165,8 +165,8 @@ export const COLLATING_FORM = {
 
 const MACHINE = { entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_SUBTYPE } as const;
 /** Cancel is the way to automated reviewing: the unit's workflow wakes and asks a reviewer for the next step. */
-const TO_REVIEWER = { properties: { on_cancel: 'The unit goes to automated reviewing, who decides its next step.' } };
-const NEED = { form_schema: NEED_FORM, list_schema: NEED_LIST, ...UNIT, ...TO_REVIEWER } as const;
+const TO_AUTOMATED_REVIEWING = { properties: { on_cancel: 'The unit goes to automated reviewing, who decides its next step.' } };
+const NEED = { form_schema: NEED_FORM, list_schema: NEED_LIST, ...UNIT, ...TO_AUTOMATED_REVIEWING } as const;
 
 /** The machines' own roles: each twin's current state, and what is sent to the machine. */
 const machineRoles: LTRoleConfig[] = [

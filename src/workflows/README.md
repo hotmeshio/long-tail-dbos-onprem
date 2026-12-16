@@ -28,6 +28,7 @@ Every workflow here is a DBOS workflow, registered under a name from `WORKFLOW` 
 
 ```mermaid
 stateDiagram-v2
+  state "automated-reviewing" as automated_reviewing
   [*] --> printing: on its reserved printer
   printing --> edging: printed and harvested
   printing --> prioritizing: reservation lapsed
@@ -35,15 +36,15 @@ stateDiagram-v2
   edging --> mounting: passed
   mounting --> inspecting: passed
   inspecting --> packaging: passed
-  edging --> reviewer: failed, lost, cancelled or expired
-  mounting --> reviewer: failed, lost, cancelled or expired
-  inspecting --> reviewer: failed, lost, cancelled or expired
-  printing --> reviewer: failed, lost, cancelled or expired
+  edging --> automated_reviewing: failed, lost, cancelled or expired
+  mounting --> automated_reviewing: failed, lost, cancelled or expired
+  inspecting --> automated_reviewing: failed, lost, cancelled or expired
+  printing --> automated_reviewing: failed, lost, cancelled or expired
   packaging --> bagged: scanned into the bag
-  packaging --> reviewer: rejected, a step suggested
-  reviewer --> prioritizing: print again
-  reviewer --> edging: a station, the plate on the conveyor
-  reviewer --> packaging: final inspection
+  packaging --> automated_reviewing: rejected, a step suggested
+  automated_reviewing --> prioritizing: print again
+  automated_reviewing --> edging: a station, the plate on the conveyor
+  automated_reviewing --> packaging: final inspection
   bagged --> [*]
 ```
 
