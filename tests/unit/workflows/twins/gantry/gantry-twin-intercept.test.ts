@@ -16,6 +16,7 @@ vi.mock('@dbos-inc/dbos-sdk', () => ({
 }));
 vi.mock('@hotmeshio/long-tail-dbos', () => ({ conditional: vi.fn() }));
 vi.mock('../../../../../src/lib/durable', () => ({ proxySteps: vi.fn((activities: unknown) => activities), STEP_ONCE: {} }));
+vi.mock('../../../../../src/activities/knowledge', () => ({ pinLookups: vi.fn(async (ids: string[]) => Object.fromEntries(ids.map((id) => [id, { version: 1, data: {} }]))) }));
 vi.mock('../../../../../src/workflows/twins/twin-restart', () => ({ registerTwin: vi.fn((fn: unknown) => fn) }));
 vi.mock('../../../../../src/activities/escalations/needs', () => ({ resolveNeedAs: vi.fn(async () => true) }));
 vi.mock('../../../../../src/activities/machines/handoff', () => ({ openHandoff: vi.fn(async () => ({ id: 'h-1' })), withdrawHandoff: vi.fn(async () => true) }));
@@ -57,6 +58,7 @@ describe('a person steps in on the gantry', () => {
     const config = waitConfig(waits, `${ID}-1-waiting`);
     expect(config.description).toBe('gantry-01 is waiting');
     expect(config.formSchema).toBe(GANTRY_FORM);
+    expect(config.lookups).toEqual([{ domain: 'gantry', key: 'service-reasons', version: 1, as: 'serviceReasons' }]);
   });
 
   it('sent to servicing: the servicing row carries the reason and what they wrote', async () => {

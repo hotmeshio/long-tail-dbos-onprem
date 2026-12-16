@@ -14,6 +14,7 @@ vi.mock('@dbos-inc/dbos-sdk', () => ({
 }));
 vi.mock('@hotmeshio/long-tail-dbos', () => ({ conditional: vi.fn() }));
 vi.mock('../../../../../src/lib/durable', () => ({ proxySteps: vi.fn((activities: unknown) => activities), STEP_ONCE: {} }));
+vi.mock('../../../../../src/activities/knowledge', () => ({ pinLookups: vi.fn(async (ids: string[]) => Object.fromEntries(ids.map((id) => [id, { version: 1, data: {} }]))) }));
 vi.mock('../../../../../src/workflows/twins/twin-restart', () => ({ registerTwin: vi.fn((fn: unknown) => fn) }));
 vi.mock('../../../../../src/activities/escalations/needs', () => ({
   cancelNeedOf: vi.fn(), resolveNeedAs: vi.fn(async () => true), stamp: vi.fn(async () => '2026-12-15T10:00:00.000Z'),

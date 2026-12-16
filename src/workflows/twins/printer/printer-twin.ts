@@ -3,8 +3,10 @@ import { Machines } from '@hotmeshio/long-tail';
 import { conditional } from '@hotmeshio/long-tail-dbos';
 
 import * as needActivities from '../../../activities/escalations/needs';
+import * as knowledgeActivities from '../../../activities/knowledge';
 import * as printFileActivities from '../../../activities/machines/printer-files';
 import * as handoffActivities from '../../../activities/machines/handoff';
+import { PRINTER_LOOKUPS, lookupId, refsOf, type LookupRef } from '../../../knowledge';
 import { STEP_ONCE, proxySteps } from '../../../lib/durable';
 import {
   FLEET, HARVEST_CANCELLED_CODE, OFFLINE_CODE, OUTCOME, PRINT_ABOARD, PRINTER_ACTION, PRINTER_STATE, PROCESS, ROLE, ROW_TYPE, STOP_KIND, WAIT_TIMEOUT, WORKFLOW,
@@ -22,6 +24,7 @@ import { ALARM, ALARM_ITEM, OFFLINE, PRESENCE_ITEM, RECONNECT, latestAlarm, wake
 const { cancelNeedOf, resolveNeedAs, stamp } = proxySteps(needActivities);
 const { stageOnPrinter, clearFromPrinter } = proxySteps(printFileActivities, STEP_ONCE);
 const { openHandoff } = proxySteps(handoffActivities);
+const { pinLookups } = proxySteps(knowledgeActivities);
 
 const STATES_PER_RUN = Number(process.env.TWIN_STATES_PER_RUN ?? 50);
 const IDLE_WATCH = '2d';
@@ -40,7 +43,7 @@ const sentHome = (answer: PrinterIntercept): PrinterWake =>
   ({ kind: 'trouble', code: actionCode(answer.action, answer.reason), note: interceptNote(answer) });
 
 /** A printer with no plate asks the gantry for a blank one. */
-async function awaitPlate(key: string, input: PrinterTwinInput): Promise<PrinterWake> {
+async function awaitPlate(key: string, input: PrinterTwinInput, _twin: PrinterTwinState, lookups: LookupRef[]): Promise<PrinterWake> {
   const plated = await conditional<NeedResolution>(key, {
     role: ROLE.PLATING,
     type: ROW_TYPE.NEED,
@@ -49,6 +52,7 @@ async function awaitPlate(key: string, input: PrinterTwinInput): Promise<Printer
     priority: 3,
     metadata: { ...facetsOf(input), kind: STOP_KIND.PLATE, move: GANTRY_MOVE.LOAD, machineState: PRINTER_STATE.PLATING },
     formSchema: printerFormFor(PRINTER_STATE.PLATING),
+    lookups,
     signalKey: key,
     timeout: WAIT_TIMEOUT.OPERATOR,
   });
@@ -60,7 +64,7 @@ async function awaitPlate(key: string, input: PrinterTwinInput): Promise<Printer
 }
 
 /** A plated printer offers itself to the orders that need printing, and watches itself while it waits. */
-async function awaitOrder(key: string, input: PrinterTwinInput, twin: PrinterTwinState): Promise<PrinterWake> {
+async function awaitOrder(key: string, input: PrinterTwinInput, twin: PrinterTwinState, lookups: LookupRef[]): Promise<PrinterWake> {
   const target = Machines.targetOf({ siteId: input.siteId, fleetId: input.fleetId, machineId: input.machineId, role: ROLE.PRINTER });
   const row = Machines.machineWatch(target, { take: { alarm: ALARM_ITEM }, until: { any: [ALARM, OFFLINE] } }, `${input.serialNumber} is idling`);
   const wake = await conditional<WatchWake & Partial<PrintJob>>(key, {
@@ -73,6 +77,7 @@ async function awaitOrder(key: string, input: PrinterTwinInput, twin: PrinterTwi
       carrierId: twin.carrierId,
     },
     formSchema: printerFormFor(PRINTER_STATE.IDLING),
+    lookups,
     signalKey: key,
     accumulate: {},
     timeout: IDLE_WATCH,
@@ -176,7 +181,7 @@ async function interceptPrint(key: string, input: PrinterTwinInput, job: PrintJo
  * with an error. A good print keeps the order's need open until its plate is
  * harvested; a failed one ends it here. A resumed print skips straight to the watch.
  */
-async function awaitPrint(key: string, input: PrinterTwinInput, twin: PrinterTwinState): Promise<PrinterWake> {
+async function awaitPrint(key: string, input: PrinterTwinInput, twin: PrinterTwinState, lookups: LookupRef[]): Promise<PrinterWake> {
   if (!twin.job) return { kind: 'printed', ok: false };
   let job: PrintJob = twin.job;
 
@@ -203,6 +208,7 @@ async function awaitPrint(key: string, input: PrinterTwinInput, twin: PrinterTwi
     subtype: PRINTER_STATE.PRINTING,
     metadata: { ...row.metadata, ...facetsOf(input), unitId: job.unitId, orderId: job.orderId, carrierId: twin.carrierId, file: job.file?.name },
     formSchema: printerFormFor(PRINTER_STATE.PRINTING),
+    lookups,
     signalKey: key,
     accumulate: {},
     timeout: input.printTimeout,
@@ -339,7 +345,10 @@ async function awaitService(key: string, input: PrinterTwinInput, twin: PrinterT
   return { kind: 'serviced', carrierId: answer.carrierId?.trim() || null };
 }
 
-const WAITS: Record<PrinterState, (key: string, input: PrinterTwinInput, twin: PrinterTwinState) => Promise<PrinterWake>> = {
+/** A wait for one state. The refs are the lookups the generation pinned, for the rows that show the Step In form. */
+type PrinterWait = (key: string, input: PrinterTwinInput, twin: PrinterTwinState, lookups: LookupRef[]) => Promise<PrinterWake>;
+
+const WAITS: Record<PrinterState, PrinterWait> = {
   [PRINTER_STATE.PLATING]: awaitPlate,
   [PRINTER_STATE.IDLING]: awaitOrder,
   [PRINTER_STATE.PRINTING]: awaitPrint,
@@ -349,13 +358,14 @@ const WAITS: Record<PrinterState, (key: string, input: PrinterTwinInput, twin: P
 };
 
 /** The wait for the state the printer is in. A printer on the manual line is harvested by hand. */
-const waitOf = (input: PrinterTwinInput, state: PrinterState) =>
+const waitOf = (input: PrinterTwinInput, state: PrinterState): PrinterWait =>
   (input.plateless && state === PRINTER_STATE.HARVESTING ? awaitHandPick : WAITS[state]);
 
 /**
  * A printer's twin: one row at a time says what the printer is doing and what
  * it needs. It runs a bounded number of states, then carries on as a new run.
  * A plateless printer has no plate to wait for: it starts idle and goes back to idle.
+ * Each run pins the lists its Step In form reads.
  */
 export async function printerTwin(input: PrinterTwinInput): Promise<{ machineId: string; stopped: boolean }> {
   const generation = input.generation ?? 0;
@@ -368,8 +378,9 @@ export async function printerTwin(input: PrinterTwinInput): Promise<{ machineId:
     code: input.code ?? null,
     note: input.note ?? null,
   };
+  const lookups = refsOf(await pinLookups(PRINTER_LOOKUPS.map(lookupId)), ...PRINTER_LOOKUPS);
   for (let n = 1; n <= STATES_PER_RUN; n++) {
-    const wake = await waitOf(input, twin.state)(`${id}-${n}-${twin.state}`, input, twin);
+    const wake = await waitOf(input, twin.state)(`${id}-${n}-${twin.state}`, input, twin, lookups);
     const next = nextPrinterState(twin, wake, input.plateless);
     if (!next) return { machineId: input.machineId, stopped: true };
     twin = next;

@@ -1,22 +1,11 @@
-import { PRINTER_ACTION, PRINTER_REASON, PRINTER_STATE, type PrinterAction } from '../../../modules/constants';
+import { PRINTER_DEFECTS, PRINTER_SERVICE_REASONS } from '../../../knowledge';
+import { OTHER_REASON, PRINTER_ACTION, PRINTER_STATE, type PrinterAction } from '../../../modules/constants';
 import type { PrinterState } from './printer-states';
 
 const ACTION_LABEL: Record<PrinterAction, string> = {
   [PRINTER_ACTION.SEND_HOME]: 'Send home',
   [PRINTER_ACTION.PAUSE]: 'Pause for inspection',
 };
-
-const REASON_LABEL: Record<string, string> = {
-  [PRINTER_REASON.SPAGHETTI]: 'Spaghetti',
-  [PRINTER_REASON.FIRST_LAYER]: 'First layer did not stick',
-  [PRINTER_REASON.WARPING]: 'Warping',
-  [PRINTER_REASON.LAYER_SHIFT]: 'Layer shift',
-  [PRINTER_REASON.NOZZLE_CLOG]: 'Nozzle clog',
-  [PRINTER_REASON.WRONG_FILAMENT]: 'Wrong filament',
-  [PRINTER_REASON.OTHER]: 'Other',
-};
-
-const DEFECTS = ['stringing', 'blobs', 'gaps', 'rough-top', 'elephant-foot'];
 
 /** What each action does, by the state the printer is in. */
 const HELP: Partial<Record<PrinterState, string>> = {
@@ -34,7 +23,10 @@ function actionsFor(state: PrinterState): PrinterAction[] {
   return state === PRINTER_STATE.PRINTING ? [PRINTER_ACTION.SEND_HOME, PRINTER_ACTION.PAUSE] : [PRINTER_ACTION.SEND_HOME];
 }
 
-/** The form a person sees on a printer's row in this state; the twin embeds it on the row. */
+/**
+ * The form a person sees on a printer's row in this state; the twin embeds it
+ * on the row. Its reasons and defects are lookups the twin pins each generation.
+ */
 export function printerFormFor(state: PrinterState): Record<string, unknown> {
   return {
     title: 'Step in',
@@ -51,16 +43,16 @@ export function printerFormFor(state: PrinterState): Record<string, unknown> {
         type: 'string',
         title: 'Reason',
         'x-lt-showIf': 'resolver.action',
-        'x-lt-options': Object.values(PRINTER_REASON).map((value) => ({ value, label: REASON_LABEL[value] })),
+        'x-lt-options': `lookup.${PRINTER_SERVICE_REASONS.as}.items`,
       },
-      reasonDetail: { type: 'string', format: 'textarea', title: 'What you saw', 'x-lt-showIf': `resolver.reason=${PRINTER_REASON.OTHER}` },
+      reasonDetail: { type: 'string', format: 'textarea', title: 'What you saw', 'x-lt-showIf': `resolver.reason=${OTHER_REASON}` },
       defects: {
         type: 'array',
         title: 'Defects',
         'x-lt-widget': 'pills',
         'x-lt-showIf': 'resolver.action',
         items: { type: 'string' },
-        'x-lt-options': DEFECTS.map((value) => ({ value, label: value.replace('-', ' ') })),
+        'x-lt-options': `lookup.${PRINTER_DEFECTS.as}.items`,
       },
       layer: { type: 'integer', title: 'Layer', minimum: 0, 'x-lt-showIf': `escalation.subtype=${PRINTER_STATE.PRINTING}` },
       note: { type: 'string', format: 'textarea', title: 'Note' },

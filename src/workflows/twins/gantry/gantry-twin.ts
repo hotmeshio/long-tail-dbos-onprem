@@ -3,8 +3,10 @@ import { Machines } from '@hotmeshio/long-tail';
 import { conditional } from '@hotmeshio/long-tail-dbos';
 
 import * as needActivities from '../../../activities/escalations/needs';
+import * as knowledgeActivities from '../../../activities/knowledge';
 import * as handoffActivities from '../../../activities/machines/handoff';
 import * as fleetActivities from '../../../activities/machines/fleet';
+import { GANTRY_LOOKUPS, lookupId, refsOf, type LookupRef } from '../../../knowledge';
 import { proxySteps } from '../../../lib/durable';
 import { FLEET, GANTRY_FAIL, GANTRY_STATE, OFFLINE_CODE, OUTCOME, ROLE, ROW_TYPE, WORKFLOW, gantryActionCode, twinWorkflowId, type GantryMove } from '../../../modules/constants';
 import { nextGantryState, type GantryState, type GantryStopJob, type GantryTwinState, type GantryWake } from './gantry-states';
@@ -17,6 +19,7 @@ import { MOVE_WATCH, moveDescription, moveHandoff, moveOf, pickedOf, readMove, t
 const { resolveNeedAs } = proxySteps(needActivities);
 const { openHandoff, withdrawHandoff } = proxySteps(handoffActivities);
 const { readMachine } = proxySteps(fleetActivities);
+const { pinLookups } = proxySteps(knowledgeActivities);
 
 const STATES_PER_RUN = Number(process.env.TWIN_STATES_PER_RUN ?? 50);
 const WAIT_WATCH = '2d';
@@ -42,7 +45,7 @@ const targetOf = (input: GantryTwinInput) =>
   Machines.targetOf({ siteId: input.siteId, fleetId: input.fleetId, machineId: input.machineId, role: ROLE.GANTRY });
 
 /** A free gantry offers itself to the printers that need a visit. */
-async function awaitStop(key: string, input: GantryTwinInput, twin: GantryTwinState): Promise<GantryWake> {
+async function awaitStop(key: string, input: GantryTwinInput, twin: GantryTwinState, lookups: LookupRef[]): Promise<GantryWake> {
   const row = Machines.machineWatch(targetOf(input), { take: { alarm: ALARM_ITEM }, until: { any: [ALARM, OFFLINE] } }, `${input.serialNumber} is waiting`);
   const wake = await conditional<WatchWake & Partial<GantryStopJob>>(key, {
     ...row,
@@ -54,6 +57,7 @@ async function awaitStop(key: string, input: GantryTwinInput, twin: GantryTwinSt
       position: twin.position,
     },
     formSchema: GANTRY_FORM,
+    lookups,
     signalKey: key,
     accumulate: {},
     timeout: WAIT_WATCH,
@@ -172,7 +176,10 @@ async function awaitService(key: string, input: GantryTwinInput, twin: GantryTwi
   return { kind: 'serviced', ...(plateType ? { plateType: String(plateType) } : {}) };
 }
 
-const WAITS: Record<GantryState, (key: string, input: GantryTwinInput, twin: GantryTwinState) => Promise<GantryWake>> = {
+/** A wait for one state. The refs are the lookups the generation pinned, for the row that shows the Step In form. */
+type GantryWait = (key: string, input: GantryTwinInput, twin: GantryTwinState, lookups: LookupRef[]) => Promise<GantryWake>;
+
+const WAITS: Record<GantryState, GantryWait> = {
   [GANTRY_STATE.WAITING]: awaitStop,
   [GANTRY_STATE.WORKING]: awaitMoves,
   [GANTRY_STATE.SERVICING]: awaitService,
@@ -184,12 +191,13 @@ export async function gantryTwin(input: GantryTwinInput): Promise<{ machineId: s
   const generation = input.generation ?? 0;
   const id = twinWorkflowId(input.machineId, generation);
   const stored = await readMachine(FLEET.GANTRY, input.machineId);
+  const lookups = refsOf(await pinLookups(GANTRY_LOOKUPS.map(lookupId)), ...GANTRY_LOOKUPS);
   let twin: GantryTwinState = {
     state: input.state ?? GANTRY_STATE.WAITING, position: input.position, stop: input.stop ?? null, code: input.code ?? null, note: input.note ?? null,
     plateType: String(stored?.attributes?.plateType ?? input.plateType),
   };
   for (let n = 1; n <= STATES_PER_RUN; n++) {
-    const wake = await WAITS[twin.state](`${id}-${n}-${twin.state}`, input, twin);
+    const wake = await WAITS[twin.state](`${id}-${n}-${twin.state}`, input, twin, lookups);
     const next = nextGantryState(twin, wake);
     if (!next) return { machineId: input.machineId, stopped: true };
     twin = next;

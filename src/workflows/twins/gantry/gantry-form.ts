@@ -1,13 +1,7 @@
-import { GANTRY_ACTION, GANTRY_REASON } from '../../../modules/constants';
+import { GANTRY_SERVICE_REASONS } from '../../../knowledge';
+import { GANTRY_ACTION, OTHER_REASON } from '../../../modules/constants';
 
-const REASON_LABEL: Record<string, string> = {
-  [GANTRY_REASON.JAM]: 'Jammed',
-  [GANTRY_REASON.PLATE_MISALIGNED]: 'Plate misaligned',
-  [GANTRY_REASON.GRIPPER]: 'Gripper fault',
-  [GANTRY_REASON.OTHER]: 'Other',
-};
-
-/** The form a person sees on the gantry's waiting row; the twin embeds it on the row. */
+/** The form a person sees on the gantry's waiting row; the twin embeds it on the row. Its reasons are a lookup the twin pins each generation. */
 export const GANTRY_FORM: Record<string, unknown> = {
   title: 'Step in',
   required: ['action'],
@@ -27,9 +21,9 @@ export const GANTRY_FORM: Record<string, unknown> = {
       type: 'string',
       title: 'Reason',
       'x-lt-showIf': 'resolver.action',
-      'x-lt-options': Object.values(GANTRY_REASON).map((value) => ({ value, label: REASON_LABEL[value] })),
+      'x-lt-options': `lookup.${GANTRY_SERVICE_REASONS.as}.items`,
     },
-    reasonDetail: { type: 'string', format: 'textarea', title: 'What you saw', 'x-lt-showIf': `resolver.reason=${GANTRY_REASON.OTHER}` },
+    reasonDetail: { type: 'string', format: 'textarea', title: 'What you saw', 'x-lt-showIf': `resolver.reason=${OTHER_REASON}` },
     note: { type: 'string', format: 'textarea', title: 'Note' },
   },
 };

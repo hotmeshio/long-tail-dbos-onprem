@@ -5,7 +5,7 @@ import * as planActivities from '../../activities/order/plan';
 import type { OrderPlan } from '../../activities/order/plan';
 import * as knowledgeActivities from '../../activities/knowledge';
 import type { LineRoute } from '../../floor/line-route';
-import { ROUTE, dataOf, lookupId, refsOf, type Pinned } from '../../knowledge';
+import { LINE_LOOKUPS, REJECT_REASONS, ROUTE, dataOf, lookupId, refsOf, type Pinned } from '../../knowledge';
 import { proxySteps } from '../../lib/durable';
 import { ESCALATION_SUBTYPE, ESCALATION_TYPE, ORDER_STEP, ROLE, ROW_TYPE, WAIT_TIMEOUT, WORKFLOW, processJobId, type StationProcess } from '../../modules/constants';
 import type { OrderPipelineInput } from '../../types/manufacturing';
@@ -15,8 +15,8 @@ import { firstOrderState, isAtStation, isFinal, needDescription, nextOrderState,
 const { planOrder } = proxySteps(planActivities);
 const { pinLookups } = proxySteps(knowledgeActivities);
 
-/** The lookups a unit's rows read: the route it pins. */
-const ORDER_LOOKUPS = [ROUTE];
+/** The lookups a unit's rows read: the route it pins, and the reasons final inspection turns a unit back. */
+const ORDER_LOOKUPS = LINE_LOOKUPS;
 
 /** Waits one unit may park before it stops: every station, each print and reservation, packaging and reviews. */
 const MAX_NEEDS = 60;
@@ -81,7 +81,7 @@ function postPackaging(key: string, input: OrderPipelineInput, state: OrderState
     subtype: ESCALATION_SUBTYPE.PACKAGING,
     description: `${input.unitId} needs packing into ${input.salesOrderId}`,
     metadata: { ...unitFacets(input), bagKey: input.salesOrderId, attempt: state.attempt, carrierId: state.carrierId },
-    lookups: refsOf(pinned, ROUTE),
+    lookups: refsOf(pinned, ROUTE, REJECT_REASONS),
     signalKey: key,
     accumulate: { max: 1 },
     timeout: WAIT_TIMEOUT.PACKAGE,

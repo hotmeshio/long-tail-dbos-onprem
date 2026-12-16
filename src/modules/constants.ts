@@ -145,29 +145,16 @@ export type PrinterAction = typeof PRINTER_ACTION[keyof typeof PRINTER_ACTION];
 /** The reason a person picks when no other fits; their own words go with it. */
 export const OTHER_REASON = 'other';
 
-export const PRINTER_REASON = {
-  SPAGHETTI: 'spaghetti',
-  FIRST_LAYER: 'first-layer',
-  WARPING: 'warping',
-  LAYER_SHIFT: 'layer-shift',
-  NOZZLE_CLOG: 'nozzle-clog',
-  WRONG_FILAMENT: 'wrong-filament',
-  OTHER: 'other',
-} as const;
-export type PrinterReason = typeof PRINTER_REASON[keyof typeof PRINTER_REASON];
 
 /** What a person can ask of the gantry from its row. */
 export const GANTRY_ACTION = { SEND_TO_SERVICING: 'send-to-servicing' } as const;
 
-/** Why a person sent the gantry to servicing. */
-export const GANTRY_REASON = { JAM: 'jam', PLATE_MISALIGNED: 'plate-misaligned', GRIPPER: 'gripper', OTHER: 'other' } as const;
-
 /** The gantry servicing code a person's action leaves: `sent-to-servicing:jam`. */
-export const gantryActionCode = (reason?: string | null) => `sent-to-servicing:${reason || GANTRY_REASON.OTHER}`;
+export const gantryActionCode = (reason?: string | null) => `sent-to-servicing:${reason || OTHER_REASON}`;
 
 /** The servicing code a person's action leaves: `sent-home:spaghetti`, `paused:warping`. */
 export const actionCode = (action: PrinterAction, reason?: string | null) =>
-  `${action === PRINTER_ACTION.SEND_HOME ? 'sent-home' : 'paused'}:${reason || PRINTER_REASON.OTHER}`;
+  `${action === PRINTER_ACTION.SEND_HOME ? 'sent-home' : 'paused'}:${reason || OTHER_REASON}`;
 export const PRINTER_OP = { PRINT_SPEED: 'print-speed', CHAMBER_LIGHT: 'chamber-light' } as const;
 export const PRINT_SPEED = { SILENT: 'silent', STANDARD: 'standard', SPORT: 'sport', LUDICROUS: 'ludicrous' } as const;
 export type PrintSpeed = typeof PRINT_SPEED[keyof typeof PRINT_SPEED];
