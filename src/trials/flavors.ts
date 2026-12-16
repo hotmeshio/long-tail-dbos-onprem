@@ -16,6 +16,7 @@ export const FLAVOR = {
   MANUAL_GOLDEN: 'manual-golden',
   MANUAL_REPRINT: 'manual-reprint',
   MANUAL_SEND_BACK: 'manual-send-back',
+  MANUAL_ADDONS: 'manual-addons',
 } as const;
 export type FlavorName = typeof FLAVOR[keyof typeof FLAVOR];
 
@@ -35,6 +36,7 @@ export interface Flavor {
 /** What every trial starts from before its flavor. */
 export const BASE_SETTINGS: Required<Omit<TrialInput, 'flavor' | 'seed'>> = {
   line: LINE.AUTOMATED,
+  addons: [],
   units: 3,
   pace: PACE.FAST,
   crew: CREW.AUTO,
@@ -139,6 +141,13 @@ export const FLAVORS: readonly Flavor[] = [
     summary: 'Quality inspecting sends the set back to trimming on its first visit. The whole bag rides trimming and quality inspecting again.',
     areas: [AREA.MANUAL],
     defaults: { line: LINE.MANUAL, manualRate: 100, manualKind: MANUAL_FAULT.SENT_BACK },
+  },
+  {
+    name: FLAVOR.MANUAL_ADDONS,
+    label: 'Manual add-ons',
+    summary: 'The first order carries a temple engraving and a textured finish. Trimming checks the finish, and quality inspecting checks both, each on its own checkbox beside the standard checks.',
+    areas: [],
+    defaults: { line: LINE.MANUAL, addons: ['temple-engraving', 'textured-finish'] },
   },
 ];
 

@@ -1,14 +1,16 @@
 import { conditional } from '@hotmeshio/long-tail-dbos';
 
 import { HARVEST_FORM } from '../../config/manual-forms';
-import { MANUAL_LOOKUPS, MANUAL_ROUTE, PRINTER_SERVICE_REASONS, PRINT_FAILS, checksAt, reasonsAt, refsOf, type Lookup, type Pinned } from '../../knowledge';
+import {
+  ADDONS, MANUAL_LOOKUPS, MANUAL_ROUTE, PRINTER_SERVICE_REASONS, PRINT_FAILS, addOnChecks, checksAt, dataOf, reasonsAt, refsOf, type Lookup, type OrderAddOns, type Pinned,
+} from '../../knowledge';
 import { ESCALATION_SUBTYPE, ESCALATION_TYPE, ROLE, ROW_TYPE, WAIT_TIMEOUT } from '../../modules/constants';
 import { MANUAL_STEP, type ManualStation } from '../../modules/manual-line';
 import type { ManualOrderInput } from '../../types/manufacturing';
 import type { Frame, SetResolution, SetState } from './set-states';
 
-/** The lookups a set pins when it starts: the manual line's, and the reasons a printer goes for repair. */
-export const SET_LOOKUPS: Lookup[] = [...MANUAL_LOOKUPS, PRINTER_SERVICE_REASONS];
+/** The lookups a set pins when it starts: the manual line's, the reasons a printer goes for repair, and the add-on catalog. */
+export const SET_LOOKUPS: Lookup[] = [...MANUAL_LOOKUPS, PRINTER_SERVICE_REASONS, ADDONS];
 
 const FIRST_PRIORITY = 3;
 const AGAIN_PRIORITY = 2;
@@ -54,9 +56,25 @@ export function postHarvest(key: string, input: ManualOrderInput, state: SetStat
   });
 }
 
-/** Wait for a station to work the whole set: done, or sent back. Its form is the station role's. */
+/** Each order of the set once, with its frame count and the add-ons its frames carry. */
+function ordersOf(input: ManualOrderInput): OrderAddOns[] {
+  const orders = new Map<string, OrderAddOns>();
+  for (const { item } of input.frames) {
+    const order = orders.get(item.orderId) ?? { orderId: item.orderId, frames: 0, addons: item.addons ?? [] };
+    order.frames += 1;
+    orders.set(item.orderId, order);
+  }
+  return [...orders.values()];
+}
+
+/**
+ * Wait for a station to work the whole set: done, or sent back. Its form is
+ * the station role's. The row carries the station's lists as refs, and embeds
+ * the add-on checks its own orders need, labelled from the catalog the set pinned.
+ */
 export function postStation(key: string, input: ManualOrderInput, state: SetState, station: ManualStation, pinned: Pinned) {
   const again = state.frames.some((frame) => frame.attempt > 1);
+  const addonChecks = addOnChecks(ordersOf(input), dataOf(pinned, ADDONS).items, station);
   return conditional<SetResolution>(key, {
     role: station,
     type: ROW_TYPE.NEED,
@@ -64,8 +82,8 @@ export function postStation(key: string, input: ManualOrderInput, state: SetStat
     description: `${input.salesOrderId} needs ${station}: ${input.frames.length} ${input.frames.length === 1 ? 'frame' : 'frames'}`,
     priority: again ? AGAIN_PRIORITY : FIRST_PRIORITY,
     metadata: setFacets(input),
-    envelope: { frames: frameChoices(state.frames) },
-    lookups: refsOf(pinned, checksAt(station), reasonsAt(station), MANUAL_ROUTE),
+    envelope: { frames: frameChoices(state.frames), ...(addonChecks.length ? { addonChecks } : {}) },
+    lookups: refsOf(pinned, checksAt(station), reasonsAt(station), MANUAL_ROUTE, ...(addonChecks.length ? [ADDONS] : [])),
     signalKey: key,
     withResolution: true,
     timeout: WAIT_TIMEOUT.OPERATOR,

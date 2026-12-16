@@ -75,8 +75,10 @@ export const HARVEST_FORM = {
 
 /**
  * A station's form for the whole set. Work complete confirms the station's
- * checklist; Report a problem names what is wrong and the step the set goes
- * back to, from the route the set pinned. A field is required only while it shows.
+ * standard checklist, ticked to start, and the add-ons the row's orders carry,
+ * which the person ticks one by one. Report a problem names what is wrong and
+ * the step the set goes back to, from the route the set pinned. A field is
+ * required only while it shows.
  */
 export function stationForm(station: ManualStation) {
   const working = `resolver.outcome!=${SET_OUTCOME.PROBLEM}`;
@@ -85,7 +87,7 @@ export function stationForm(station: ManualStation) {
     title: 'Work the whole set',
     required: ['outcome', 'checks', 'reason', 'sendBackTo'],
     'x-lt-help': 'Scan bag **{{metadata.salesOrderId}}** and work all {{metadata.unitCount}} frames. Confirm the checks when the set is done, or report a problem and send the set back.',
-    'x-lt-order': ['outcome', 'checks', 'reason', 'sendBackTo', 'frames', 'note'],
+    'x-lt-order': ['outcome', 'checks', 'addonChecks', 'reason', 'sendBackTo', 'frames', 'note'],
     properties: {
       outcome: {
         type: 'string',
@@ -94,6 +96,15 @@ export function stationForm(station: ManualStation) {
         'x-lt-options': [{ value: SET_OUTCOME.DONE, label: 'Work complete' }, { value: SET_OUTCOME.PROBLEM, label: 'Report a problem' }],
       },
       checks: standardChecks(working),
+      addonChecks: {
+        type: 'object',
+        title: 'Add-ons',
+        description: 'Check each add-on these orders carry, on every frame',
+        'x-lt-widget': 'checklist',
+        'x-lt-source': 'envelope.addonChecks',
+        'x-lt-require-all': true,
+        'x-lt-showIf': [working, 'envelope.addonChecks[0].id'],
+      },
       reason: { type: 'string', title: 'What is wrong', 'x-lt-options': 'lookup.reasons.items', 'x-lt-showIf': problem },
       sendBackTo: { type: 'string', title: 'Send the set back to', 'x-lt-options': `${ROUTE}.sendBack.${station}`, 'x-lt-showIf': problem },
       frames: framesToPrint(`resolver.sendBackTo=${MANUAL_STEP.PRINTING}`),

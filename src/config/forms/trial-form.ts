@@ -1,3 +1,4 @@
+import { ADDONS } from '../../knowledge';
 import { LINE } from '../../modules/manual-line';
 import {
   ANY, AREA, CREW, FLAVORS, ON_PAUSE, PACE, ROUTE, STATION_PROCESSES, TRIAL_LIMITS, faultsOf,
@@ -96,7 +97,7 @@ export const FLOOR_TRIAL_INPUT_SCHEMA = {
     ...FLAVORS.map((flavor) => `| ${flavor.label} | ${flavor.summary} |`),
   ].join('\n'),
   'x-lt-order': [
-    'flavor', ...Object.keys(flavorNotes), 'line', 'units', 'crew', 'pace', 'faultAttempts', 'seed', 'deadlineMinutes',
+    'flavor', ...Object.keys(flavorNotes), 'line', 'addons', 'units', 'crew', 'pace', 'faultAttempts', 'seed', 'deadlineMinutes',
     'printerRate', 'printerKind', 'printerOnPause', 'printerNotes',
     'gantryRate', 'gantryKind', 'gantryNotes',
     'stationRate', 'stationKind', 'stationAt', 'stationRoute', 'stationNotes',
@@ -119,6 +120,15 @@ export const FLOOR_TRIAL_INPUT_SCHEMA = {
       title: 'Line',
       description: "The line that makes the trial's sales order; the flavor's line when empty",
       'x-lt-options': options({ [LINE.AUTOMATED]: 'Automated (line-01)', [LINE.MANUAL]: 'Manual (line-02)' }),
+      'x-lt-section': SECTION.TRIAL,
+    },
+    addons: {
+      type: 'array',
+      title: 'Add-ons',
+      description: "The add-ons the trial's first order carries; the flavor's when empty",
+      items: { type: 'string' },
+      'x-lt-widget': 'pills',
+      'x-lt-options': ADDONS.data.items.map(({ id, label }) => ({ value: id, label })),
       'x-lt-section': SECTION.TRIAL,
     },
     units: { type: 'integer', title: 'Units', description: `1 to ${TRIAL_LIMITS.MAX_UNITS}, one printer each`, minimum: 1, maximum: TRIAL_LIMITS.MAX_UNITS, default: 3, 'x-lt-section': SECTION.TRIAL },

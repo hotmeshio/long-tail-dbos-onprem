@@ -1,7 +1,7 @@
 import { conditional } from '@hotmeshio/long-tail-dbos';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
-import { MANUAL_ROUTE, checksAt, reasonsAt } from '../../../../src/knowledge';
+import { ADDONS, MANUAL_ROUTE, checksAt, reasonsAt } from '../../../../src/knowledge';
 import { ROLE, ROW_TYPE } from '../../../../src/modules/constants';
 import { LINE, MANUAL_STEP } from '../../../../src/modules/manual-line';
 import { firstSetState, nextSetState } from '../../../../src/workflows/manual/set-states';
@@ -15,7 +15,7 @@ vi.mock('@hotmeshio/long-tail-dbos', () => ({ conditional: vi.fn() }));
 const waits = conditional as unknown as Mock;
 const frames = [{ unitId: 'S-1-A-1', item: stagedItem('S-1-A', 1), serialNumber: 'PRN-005' }];
 const input = { escalationId: 'esc-1', salesOrderId: 'S-1', profile: PROFILE, line: LINE.MANUAL, frames };
-const PINNED = { ...pinnedAt(4, checksAt(ROLE.TRIMMING)), ...pinnedAt(2, reasonsAt(ROLE.TRIMMING), MANUAL_ROUTE) };
+const PINNED = { ...pinnedAt(4, checksAt(ROLE.TRIMMING)), ...pinnedAt(2, reasonsAt(ROLE.TRIMMING), MANUAL_ROUTE), ...pinnedAt(7, ADDONS, checksAt(ROLE.QUALITY_INSPECTING), reasonsAt(ROLE.QUALITY_INSPECTING)) };
 
 beforeEach(() => waits.mockReset());
 
@@ -35,6 +35,21 @@ describe('set waits', () => {
       ],
       withResolution: true,
     });
+  });
+
+  it("embeds the add-on checks a station needs for the set's own orders, with the catalog edition they came from", async () => {
+    const withAddOns = [
+      { unitId: 'S-1-A-1', item: stagedItem('S-1-A', 2, { addons: ['temple-engraving'] }), serialNumber: 'PRN-005' },
+      { unitId: 'S-1-A-2', item: stagedItem('S-1-A', 2, { addons: ['temple-engraving'] }), serialNumber: 'PRN-006' },
+      { unitId: 'S-1-B-1', item: stagedItem('S-1-B', 1), serialNumber: 'PRN-007' },
+    ];
+    const set = { ...input, frames: withAddOns };
+    await postStation('S-1-6-quality-inspecting', set, firstSetState(withAddOns), ROLE.QUALITY_INSPECTING, PINNED);
+    const row = waitConfig(waits, 'S-1-6-quality-inspecting');
+    expect(row.envelope.addonChecks).toEqual([{ id: 'addon:S-1-A:temple-engraving', label: 'S-1-A (2 frames): Engraving is crisp and spelled as ordered on the left temple' }]);
+    expect(row.lookups.at(-1)).toEqual({ domain: 'catalog', key: 'addons', version: 7, as: 'addons' });
+    await postStation('S-1-5-trimming', set, firstSetState(withAddOns), ROLE.TRIMMING, PINNED);
+    expect(waitConfig(waits, 'S-1-5-trimming').envelope).not.toHaveProperty('addonChecks');
   });
 
   it('asks manual reviewing where a stopped set goes, starting the form from the suggestion', async () => {

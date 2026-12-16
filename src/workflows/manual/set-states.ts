@@ -47,6 +47,8 @@ export interface SetResolution {
   /** A station: the work is done, or the set goes back to an earlier step. */
   outcome?: string;
   checks?: Record<string, boolean>;
+  /** The add-ons the station checked, one per order and add-on. */
+  addonChecks?: Record<string, boolean>;
   reason?: string;
   sendBackTo?: ManualStep;
   /** Frames to print again, when the set goes back to printing. */

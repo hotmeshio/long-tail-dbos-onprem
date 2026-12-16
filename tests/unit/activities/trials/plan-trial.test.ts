@@ -15,6 +15,10 @@ describe('trialItems', () => {
     expect(trialItems('T-1', 3)).toEqual([{ orderId: 'T-1-A', quantity: 2 }, { orderId: 'T-1-B', quantity: 1 }]);
     expect(trialItems('T-1', 4)).toEqual([{ orderId: 'T-1-A', quantity: 2 }, { orderId: 'T-1-B', quantity: 2 }]);
   });
+
+  it("gives the trial's add-ons to its first order only, so each order carries its own", () => {
+    expect(trialItems('T-1', 3, ['color-inlay'])).toEqual([{ orderId: 'T-1-A', quantity: 2, addons: ['color-inlay'] }, { orderId: 'T-1-B', quantity: 1 }]);
+  });
 });
 
 describe('planTrial', () => {

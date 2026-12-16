@@ -72,6 +72,15 @@ describe('workSets', () => {
     expect(escalations.resolve).not.toHaveBeenCalled();
   });
 
+  it("ticks every add-on check a station's row embeds", async () => {
+    const addonChecks = [{ id: 'addon:T-1-A:temple-engraving', label: 'x' }, { id: 'addon:T-1-A:textured-finish', label: 'y' }];
+    const row = { ...setRow('q-1', ROLE.QUALITY_INSPECTING), envelope: JSON.stringify({ addonChecks }) };
+    const { ctx, escalations } = crewContext([trialRow(trialProgram()), row]);
+    escalations.getLookups.mockResolvedValue(checklist);
+    await workSets({ now: () => NOW })(ctx);
+    expect(answers(escalations.resolve)['q-1']).toMatchObject({ addonChecks: { 'addon:T-1-A:temple-engraving': true, 'addon:T-1-A:textured-finish': true } });
+  });
+
   it('does nothing while no trial runs', async () => {
     const { ctx, escalations } = crewContext([setRow('g-1', ROLE.GLUING)]);
     expect(await workSets({ now: () => NOW })(ctx)).toEqual({ counts: { trials: 0 } });

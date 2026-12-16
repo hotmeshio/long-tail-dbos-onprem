@@ -38,6 +38,7 @@ Trials need a site that plays the mock floor (`SITE_FLOOR`), locally in compose 
 | `manual-golden` | Manual golden path | The sales order goes to the manual line. Every frame prints, the harvester picks the set into one bag, and the set rides gluing, trimming and quality inspecting by hand. |
 | `manual-reprint` | Manual reprint | The harvester fails every frame of the first harvest. The good bag hangs by printing, the frames print again, and the harvester adds them to the waiting bag. |
 | `manual-send-back` | Manual send-back | Quality inspecting sends the set back to trimming on its first visit. The whole bag rides trimming and quality inspecting again. |
+| `manual-addons` | Manual add-ons | The first order carries a temple engraving and a textured finish. Trimming checks the finish, and quality inspecting checks both, each on its own checkbox beside the standard checks. |
 
 Flavors live in [`src/trials/flavors.ts`](../src/trials/flavors.ts). A flavor names the areas of the form it opens and the settings it starts from.
 

@@ -6,8 +6,8 @@ import { ASSET, LOG_EVENTS, NOZZLE_DEFAULT, manufacturingKey, storyRunId, type A
 import type { Eye, ManufacturingProfile, SalesOrderInput, StagedAsset, StagedItem } from '../types/manufacturing';
 import type { ManufacturingRuns } from '../brokers/cloud-intake';
 
-/** One story item: an order and how many copies of it to make. */
-export interface StoryItem { orderId: string; quantity: number }
+/** One story item: an order, how many copies of it to make, and the add-ons they carry. */
+export interface StoryItem { orderId: string; quantity: number; addons?: string[] }
 
 /** A story sales order: two items, three units, one printer each on one line. */
 export interface StorySalesOrder { salesOrderId: string; items: StoryItem[] }
@@ -15,7 +15,7 @@ export interface StorySalesOrder { salesOrderId: string; items: StoryItem[] }
 /** The story on the automated line: an odd sales order number. */
 export const storySalesOrder: StorySalesOrder = { salesOrderId: 'S-1001', items: [{ orderId: 'A-1042', quantity: 2 }, { orderId: 'A-1043', quantity: 1 }] };
 /** The story on the manual line: an even sales order number. */
-export const manualStorySalesOrder: StorySalesOrder = { salesOrderId: 'S-1002', items: [{ orderId: 'A-1040', quantity: 2 }, { orderId: 'A-1041', quantity: 1 }] };
+export const manualStorySalesOrder: StorySalesOrder = { salesOrderId: 'S-1002', items: [{ orderId: 'A-1040', quantity: 2, addons: ['temple-engraving'] }, { orderId: 'A-1041', quantity: 1 }] };
 /** Both stories, one per line. */
 export const storySalesOrders: StorySalesOrder[] = [storySalesOrder, manualStorySalesOrder];
 
@@ -34,7 +34,7 @@ async function stageFile(workDir: string, runId: string, as: AssetAlias, name: s
 }
 
 /** Write one item's frame and prescription files under its order id, where a claimed sales order keeps them. */
-async function stageItem(workDir: string, runId: string, { orderId, quantity }: StoryItem): Promise<StagedItem> {
+async function stageItem(workDir: string, runId: string, { orderId, quantity, addons }: StoryItem): Promise<StagedItem> {
   const prescription = { right: RIGHT, left: LEFT, pd: ORDER.PD };
   const assets = [
     await stageFile(workDir, runId, ASSET.FRAME, `${orderId}-${frameFile(ORDER.FRAME_STYLE)}`, frameBytes(orderId)),
@@ -49,6 +49,7 @@ async function stageItem(workDir: string, runId: string, { orderId, quantity }: 
     lotNumber: ORDER.LOT_NUMBER,
     prescription,
     assets,
+    ...(addons?.length ? { addons } : {}),
   };
 }
 

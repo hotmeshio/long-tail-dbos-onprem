@@ -94,6 +94,22 @@ The route is the order a set meets its stations and where each may send it back.
 
 A step's checklist is the `checklist` widget reading `lookup.checks.items`. Every item starts ticked (`x-lt-default-checked`): the person unticks what is wrong, and `x-lt-require-all` holds **Work complete** until every item is ticked again. The server checks it too (`enforce_schema`). A field that shows only on a problem, such as the reason and the step to send the set back to, is required while it shows and never while it is hidden.
 
+## Add-ons
+
+An order may carry add-ons: embellishments added to a frame while it prints, such as a temple engraving or a textured finish. The order names them by slug on its item (`addons: ["temple-engraving"]`), and every unit of the order carries them. The site declares the add-ons it makes in one catalog, `catalog/addons` ([`src/knowledge/catalog.ts`](../src/knowledge/catalog.ts)): each add-on's slug, its name, what a person checks, and the stations that check it. The intake refuses a slug the catalog does not declare. The cloud's sales orders carry no add-ons today; a trial's do (`manual-addons`), and so does the seeded manual story, `S-1002`.
+
+A station's form holds two checklists. **Checks** is the station's standard list, the same for every set, read from its pinned lookup and ticked to start. **Add-ons** holds one checkbox per order and add-on that station checks, built when the row opens from the set's own orders and labelled from the catalog the set pinned:
+
+```json
+{ "addonChecks": [
+  { "id": "addon:A-1040:temple-engraving", "label": "A-1040 (2 frames): Engraving is crisp and spelled as ordered on the left temple" }
+] }
+```
+
+The person ticks each add-on on the frames; none starts ticked, and **Work complete** waits for every one. A row whose orders carry no add-on the station checks has no `addonChecks`, and the list does not show. The row also carries a ref to the catalog edition its labels came from.
+
+The pattern in one line: a list every row shares is a lookup the row refers to; a list built from this row's own order is written onto the row when it opens.
+
 ## The bag label
 
 The bag label is a template on the bag scan scheme (`14`), on 4 x 2 inch thermal stock: the sales order's code, the frame count and the line ([`src/config/scan-schemes.ts`](../src/config/scan-schemes.ts)). The set issues it through the labels API with its workflow id as the idempotency key, so a step that runs twice prints once ([`src/activities/manual/bag-label.ts`](../src/activities/manual/bag-label.ts)). It goes out through the `zebra` transport ([`src/lib/zebra-transport.ts`](../src/lib/zebra-transport.ts)), which writes the ZPL to the printer named by `LABEL_PRINTER` (`host:9100`) on the floor network, and works with the internet down. With `LABEL_PRINTER` unset, as on the mock floor, the label is written to the log as `site.label.sent`.

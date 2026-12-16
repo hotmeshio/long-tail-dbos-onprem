@@ -5,7 +5,7 @@ import { log } from '../../lib/logger';
 import { LOG_EVENTS, ROLE } from '../../modules/constants';
 import { MANUAL_STEP, SET_OUTCOME, type ManualStep } from '../../modules/manual-line';
 import { AREA, FRAME_FAIL_REASON, MANUAL_FAULT, SEND_BACK, strikes, type TrialProgram } from '../../trials';
-import { rowsOf, type BrokerRow } from '../rows';
+import { envelopeOf, rowsOf, type BrokerRow } from '../rows';
 import { crewTrials, isRipe, openRows, text } from './trials';
 
 /** The manual line's queues and the trial queue the manual crew reads and writes. */
@@ -38,6 +38,12 @@ async function harvestSet(lt: Lt, row: BrokerRow, program: TrialProgram, salesOr
   return { checks: await allChecked(lt, row.id), failed, ...(failed.length ? { failReason: FRAME_FAIL_REASON } : {}), repair: [], note: CREW_NOTE };
 }
 
+/** Every add-on check the row embeds, ticked. */
+function addOnsChecked(row: BrokerRow): Record<string, boolean> {
+  const items = envelopeOf(row).addonChecks;
+  return Array.isArray(items) ? Object.fromEntries(items.map((item: { id: string }) => [item.id, true])) : {};
+}
+
 /** A station works the set; a programmed fault sends it back from quality inspecting on its first visit. */
 async function workStation(lt: Lt, role: string, row: BrokerRow, program: TrialProgram, salesOrderId: string) {
   if (role === ROLE.QUALITY_INSPECTING) {
@@ -45,7 +51,8 @@ async function workStation(lt: Lt, role: string, row: BrokerRow, program: TrialP
     const struck = strikes(program, AREA.MANUAL, { unitId: salesOrderId, attempt: visit, process: role });
     if (struck === MANUAL_FAULT.SENT_BACK) return { outcome: SET_OUTCOME.PROBLEM, reason: SEND_BACK.REASON, sendBackTo: SEND_BACK.TO, note: CREW_NOTE };
   }
-  return { outcome: SET_OUTCOME.DONE, checks: await allChecked(lt, row.id), note: CREW_NOTE };
+  const addonChecks = addOnsChecked(row);
+  return { outcome: SET_OUTCOME.DONE, checks: await allChecked(lt, row.id), ...(Object.keys(addonChecks).length ? { addonChecks } : {}), note: CREW_NOTE };
 }
 
 /** A stopped set goes back to the station it stopped at, or prints the frames suggested again. */

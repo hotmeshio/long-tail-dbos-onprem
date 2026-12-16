@@ -35,6 +35,16 @@ describe('stationForm', () => {
     expect(form.properties.frames).toMatchObject({ 'x-lt-options': 'envelope.frames', 'x-lt-showIf': `resolver.sendBackTo=${MANUAL_STEP.PRINTING}` });
   });
 
+  it("asks for each add-on the row's orders carry, unticked, and hides the list when there are none", () => {
+    expect(form.properties.addonChecks).toMatchObject({
+      'x-lt-widget': 'checklist',
+      'x-lt-source': 'envelope.addonChecks',
+      'x-lt-require-all': true,
+      'x-lt-showIf': [`resolver.outcome!=${SET_OUTCOME.PROBLEM}`, 'envelope.addonChecks[0].id'],
+    });
+    expect(form.properties.addonChecks).not.toHaveProperty('x-lt-default-checked');
+  });
+
   it('requires each field while it shows: the checks on work complete, the reason and step on a problem', () => {
     expect(form.required).toEqual(['outcome', 'checks', 'reason', 'sendBackTo']);
   });

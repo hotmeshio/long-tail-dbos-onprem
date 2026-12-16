@@ -6,7 +6,7 @@ The site takes its sales orders from a cloud Long Tail ([long-tail-temporal-clou
 |---|---|
 | [`pull-orders.ts`](pull-orders.ts) | The broker. Long Tail runs it every 15 seconds; it runs one intake pass and asks to run again at once when the batch was full. An unreachable cloud is logged and tried on the next pass |
 | [`run-intake.ts`](run-intake.ts) | One pass, in three numbered steps: claim, list what the site holds, stage and start what has no run yet |
-| [`read-sales-order.ts`](read-sales-order.ts) | Reads the sales order a cloud row advertises from the data its workflow put on the wait: its profile and its items, each with a quantity |
+| [`read-sales-order.ts`](read-sales-order.ts) | Reads the sales order a cloud row advertises from the data its workflow put on the wait: its profile and its items, each with a quantity and, when it has any, its `addons`: slugs the add-on catalog declares (`catalog/addons`). A slug the catalog does not declare refuses the sales order |
 | [`stage-files.ts`](stage-files.ts) | Downloads each item's `frame` and `prescription` through signed links into `WORK_DIR/<escalationId>/`, named `<orderId>-<file>`, and verifies each checksum |
 | [`dbos-runs.ts`](dbos-runs.ts) | Starts `salesOrderPipeline` with the cloud escalation id as the workflow id, so a sales order starts once however many passes see it |
 
