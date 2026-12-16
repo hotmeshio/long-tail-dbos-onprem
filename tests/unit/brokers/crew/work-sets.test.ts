@@ -20,7 +20,7 @@ describe('workSets', () => {
     expect(MANUAL_CREW_ROLES).toEqual([ROLE.HARVESTING, ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING, ROLE.TRIALS]);
   });
 
-  it('harvests, glues, trims and passes a trial set, ticking every check on the checklist the row pinned', async () => {
+  it('harvests, glues, trims and passes a trial set, ticking every check on the checklist each row pinned', async () => {
     const { ctx, escalations } = crewContext([
       trialRow(trialProgram()),
       setRow('h-1', ROLE.HARVESTING, { frames: FRAMES, status: ESCALATION_STATUS.PENDING }),
@@ -29,7 +29,7 @@ describe('workSets', () => {
     escalations.getLookups.mockResolvedValue(checklist);
     expect(await workSets({ now: () => NOW })(ctx)).toEqual({ counts: { trials: 1, worked: 4 } });
     const answered = answers(escalations.resolve);
-    expect(answered['h-1']).toEqual({ failed: [], repair: [], note: 'trial crew' });
+    expect(answered['h-1']).toEqual({ checks: { 'hinge-bond': true, 'nose-pads': true }, failed: [], repair: [], note: 'trial crew' });
     expect(answered['g-1']).toEqual({ outcome: SET_OUTCOME.DONE, checks: { 'hinge-bond': true, 'nose-pads': true }, note: 'trial crew' });
     expect(answered['q-1']).toMatchObject({ outcome: SET_OUTCOME.DONE });
   });
@@ -38,7 +38,7 @@ describe('workSets', () => {
     const program = striking(AREA.MANUAL, MANUAL_FAULT.FRAME_FAILED);
     const first = crewContext([trialRow(program), setRow('h-1', ROLE.HARVESTING, { frames: FRAMES })]);
     await workSets({ now: () => NOW })(first.ctx);
-    expect(answers(first.escalations.resolve)['h-1']).toEqual({ failed: FRAMES, failReason: FRAME_FAIL_REASON, repair: [], note: 'trial crew' });
+    expect(answers(first.escalations.resolve)['h-1']).toEqual({ checks: {}, failed: FRAMES, failReason: FRAME_FAIL_REASON, repair: [], note: 'trial crew' });
 
     const second = crewContext([trialRow(program), setRow('h-0', ROLE.HARVESTING, { frames: FRAMES }), setRow('h-1', ROLE.HARVESTING, { frames: ['T-1-A-2'] })]);
     await workSets({ now: () => NOW })(second.ctx);
@@ -70,6 +70,15 @@ describe('workSets', () => {
     ]);
     expect(await workSets({ now: () => NOW })(ctx)).toEqual({ counts: { trials: 1, worked: 0 } });
     expect(escalations.resolve).not.toHaveBeenCalled();
+  });
+
+  it("ticks every add-on check a station's row embeds", async () => {
+    const addonChecks = [{ id: 'addon:T-1-A:temple-engraving', label: 'x' }, { id: 'addon:T-1-A:textured-finish', label: 'y' }];
+    const row = { ...setRow('q-1', ROLE.QUALITY_INSPECTING), envelope: JSON.stringify({ addonChecks }) };
+    const { ctx, escalations } = crewContext([trialRow(trialProgram()), row]);
+    escalations.getLookups.mockResolvedValue(checklist);
+    await workSets({ now: () => NOW })(ctx);
+    expect(answers(escalations.resolve)['q-1']).toMatchObject({ addonChecks: { 'addon:T-1-A:temple-engraving': true, 'addon:T-1-A:textured-finish': true } });
   });
 
   it('does nothing while no trial runs', async () => {

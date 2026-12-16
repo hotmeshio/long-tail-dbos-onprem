@@ -1,6 +1,6 @@
 import { Machines, type LTRoleConfig } from '@hotmeshio/long-tail';
 
-import { LINE_ROUTE } from '../floor/line-route';
+import { REJECT_REASONS, ROUTE } from '../knowledge';
 import { FLEET, OUTCOME, PRINT_ABOARD, ROLE } from '../modules/constants';
 import {
   COLLATING_LIST, MACHINE_LIST, NEED_LIST, PACKAGING_LIST, PRIORITIZING_LIST, SERVICE_LIST, STOP_LIST, TRIAL_LIST,
@@ -44,7 +44,7 @@ export const REVIEW_FORM = {
       type: 'string',
       title: 'Next step',
       description: 'For a station, submit, then set the plate on the conveyor.',
-      'x-lt-options': `lookup.${LINE_ROUTE.as}.steps`,
+      'x-lt-options': `lookup.${ROUTE.as}.steps`,
     },
     note: { type: 'string', format: 'textarea', title: 'Note' },
   },
@@ -112,14 +112,6 @@ export const STATION_SERVICE_FORM = {
   },
 };
 
-/** Why final inspection turns a unit back. */
-const REJECT_REASONS = [
-  { value: 'cosmetic', label: 'Cosmetic defect' },
-  { value: 'fit', label: 'Lens fit' },
-  { value: 'prescription', label: 'Prescription out of tolerance' },
-  { value: 'damaged', label: 'Damaged' },
-];
-
 /** Final inspection's form: an accepted unit is scanned into its bag; this form sends a unit to automated reviewing. */
 export const PACKAGING_FORM = {
   title: 'Reject this unit',
@@ -130,12 +122,12 @@ export const PACKAGING_FORM = {
     unitId: { type: 'string', title: 'Unit', readOnly: true },
     salesOrderId: { type: 'string', title: 'Sales order', readOnly: true },
     outcome: { type: 'string', title: 'Outcome', default: OUTCOME.REJECTED, 'x-lt-options': [{ value: OUTCOME.REJECTED, label: 'Reject' }] },
-    reason: { type: 'string', title: 'Reason', 'x-lt-options': REJECT_REASONS },
+    reason: { type: 'string', title: 'Reason', 'x-lt-options': `lookup.${REJECT_REASONS.as}.items` },
     returnTo: {
       type: 'string',
       title: 'Suggest a step',
       'x-lt-showIf': `resolver.outcome=${OUTCOME.REJECTED}`,
-      'x-lt-options': `lookup.${LINE_ROUTE.as}.returns`,
+      'x-lt-options': `lookup.${ROUTE.as}.returns`,
     },
     note: { type: 'string', format: 'textarea', title: 'Note' },
   },

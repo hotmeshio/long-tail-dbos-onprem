@@ -15,6 +15,7 @@ vi.mock('@dbos-inc/dbos-sdk', () => ({
 }));
 vi.mock('@hotmeshio/long-tail-dbos', () => ({ conditional: vi.fn() }));
 vi.mock('../../../../../src/lib/durable', () => ({ proxySteps: vi.fn((activities: unknown) => activities), STEP_ONCE: {} }));
+vi.mock('../../../../../src/activities/knowledge', () => ({ pinLookups: vi.fn(async (ids: string[]) => Object.fromEntries(ids.map((id) => [id, { version: 1, data: {} }]))) }));
 vi.mock('../../../../../src/workflows/twins/twin-restart', () => ({ registerTwin: vi.fn((fn: unknown) => fn) }));
 vi.mock('../../../../../src/activities/escalations/needs', () => ({
   cancelNeedOf: vi.fn(), resolveNeedAs: vi.fn(async () => true), stamp: vi.fn(async () => '2026-12-08T10:00:00.000Z'),
@@ -96,6 +97,10 @@ describe('a person steps in on a printer', () => {
     scriptWaits(waits, { [`${ID}-1-plating`]: { action: 'send-home', reason: 'other', reasonDetail: 'bed is cracked' }, [`${ID}-2-${PRINTER_STATE.SERVICING}`]: null });
     await printerTwin(input({ state: PRINTER_STATE.PLATING }));
     expect(waitConfig(waits, `${ID}-1-plating`).formSchema).toBeDefined();
+    expect(waitConfig(waits, `${ID}-1-plating`).lookups).toEqual([
+      { domain: 'printer', key: 'service-reasons', version: 1, as: 'serviceReasons' },
+      { domain: 'printer', key: 'defects', version: 1, as: 'defects' },
+    ]);
     const service = waitConfig(waits, `${ID}-2-${PRINTER_STATE.SERVICING}`);
     expect(service.metadata.code).toBe('sent-home:other');
     expect(service.envelope).toEqual({ formDefaults: { line: 'line-01', position: 1, cell: 'print', filament: 'PLA', nozzle: '0.4', note: 'bed is cracked' } });

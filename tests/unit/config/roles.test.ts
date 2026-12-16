@@ -102,6 +102,7 @@ describe('roles', () => {
   it('enforces the packaging form, which only rejects a unit', () => {
     expect(roleOf(ROLE.PACKAGING)).toMatchObject({ form_schema: PACKAGING_FORM, list_schema: PACKAGING_LIST, enforce_schema: true, entity_facet: 'unitId' });
     expect(PACKAGING_FORM.required).toEqual(['outcome', 'reason', 'returnTo']);
+    expect(PACKAGING_FORM.properties.reason['x-lt-options']).toBe('lookup.reasons.items');
     expect(PACKAGING_FORM.properties.outcome['x-lt-options'].map((option) => option.value)).toEqual([OUTCOME.REJECTED]);
     expect(PACKAGING_FORM['x-lt-help']).toContain('scan the unit, then the bag');
   });

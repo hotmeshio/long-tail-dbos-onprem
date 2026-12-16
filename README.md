@@ -18,7 +18,7 @@ This repo is a working site and a tutorial. Each principle below lives in one pl
 | [Brokers pair needs with offers](#brokers-pair-needs-with-offers) | [`src/brokers/`](src/brokers/) | [Your queue is a market](https://hotmesh.io/blog/your-queue-is-a-market) |
 | [The queue is the network edge](#the-queue-is-the-network-edge) | [`src/brokers/cloud-intake/`](src/brokers/cloud-intake/) | [The queue is the network edge](https://hotmesh.io/blog/the-queue-is-the-network-edge) |
 | [People, machines and agents resolve the same rows](#people-machines-and-agents-resolve-the-same-rows) | [`src/config/`](src/config/), [`mock/`](mock/) | [Machines resolve rows too](https://hotmesh.io/blog/machines-resolve-rows-too), [A barcode is an API call](https://hotmesh.io/blog/a-barcode-is-an-api-call) |
-| [Code owns the configuration](#code-owns-the-configuration) | [`src/config/`](src/config/) | [Forms](https://hotmesh.io/docs/reference/forms/) |
+| [Code owns the configuration](#code-owns-the-configuration) | [`src/config/`](src/config/), [`src/knowledge/`](src/knowledge/) | [Forms](https://hotmesh.io/docs/reference/forms/) |
 | [Two lines, one contract](#two-lines-one-contract) | [`src/workflows/manual/`](src/workflows/manual/) | [The manual line](docs/manual-line.md) |
 
 To read the code in order, start at [`src/README.md`](src/README.md). To run everything on one laptop, go to [Run the full simulation](#run-the-full-simulation).
@@ -64,7 +64,7 @@ deploy/                      AWS (CDK) and the site machine's services
 tests/unit/                  one test file per module, mirroring src/ and mock/
 ```
 
-Each folder with a README tells its part: [workflows](src/workflows/README.md), [activities](src/activities/README.md), [brokers](src/brokers/README.md), [cloud intake](src/brokers/cloud-intake/README.md), [fleets](src/fleets/README.md), [mock floor](mock/README.md), [floor trials](docs/trials.md), [the manual line](docs/manual-line.md).
+Each folder with a README tells its part: [workflows](src/workflows/README.md), [activities](src/activities/README.md), [brokers](src/brokers/README.md), [cloud intake](src/brokers/cloud-intake/README.md), [fleets](src/fleets/README.md), [mock floor](mock/README.md), [floor trials](docs/trials.md), [the manual line](docs/manual-line.md), [knowledge](src/knowledge/README.md).
 
 ## Every wait is an escalation
 
@@ -246,6 +246,8 @@ The scans run the rules in `scan-schemes.ts`, so the agent's scan and Pat's scan
 ## Code owns the configuration
 
 The roles, forms, list schemas, scan schemes, search, people, workers and the domain dictionary are owned by code: every boot applies [`src/config/`](src/config/) to the site's database. The dictionary ([`src/config/domain.ts`](src/config/domain.ts)) gives MCP clients the floor's words, which rows are which, and runbooks such as moving a printer, in the server's instructions and through `get_domain_context`. The machine registry owns the fleets, so a provisioned machine stays across restarts.
+
+Every list a form offers, and every list a workflow decides by, is a lookup declared in [`src/knowledge/`](src/knowledge/): the routes, each step's checklist, the reasons a person picks, and the catalog of add-ons an order may carry. Startup publishes each one as a versioned knowledge entry. A run pins the editions it reads, and its rows carry refs to them, so a form shows the list its work was done against. A list built from a row's own order, such as the add-on checks a station needs for one set, is written onto the row when it opens. [`src/knowledge/README.md`](src/knowledge/README.md) shows where each kind of list belongs.
 
 ## Two lines, one contract
 

@@ -30,6 +30,8 @@ export interface SalesOrderItem {
   lotNumber: string;
   prescription: { right: Eye; left: Eye; pd: number };
   assets: OrderAsset[];
+  /** The add-ons every unit of this order carries, by slug (`catalog/addons`). Absent when it carries none. */
+  addons?: string[];
 }
 
 /** A cloud sales order read from its manufacturing escalation. */

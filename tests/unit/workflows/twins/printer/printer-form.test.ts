@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 // The same list-token check Long Tail runs before it stores an embedded form.
 import { formSchemaTokenError } from '@hotmeshio/long-tail/build/shared/form-validation/form-schema-tokens';
 
-import { PRINTER_ACTION, PRINTER_REASON, PRINTER_STATE, actionCode } from '../../../../../src/modules/constants';
+import { PRINTER_ACTION, PRINTER_STATE, actionCode } from '../../../../../src/modules/constants';
 import { interceptNote, interceptOf, printerFormFor } from '../../../../../src/workflows/twins/printer/printer-form';
 
 const actions = (state: Parameters<typeof printerFormFor>[0]) =>
@@ -24,7 +24,8 @@ describe('printerFormFor', () => {
   it('asks for a reason once an action is chosen, the detail for other, and the layer only while printing', () => {
     const props = printerFormFor(PRINTER_STATE.PRINTING).properties as Record<string, any>;
     expect(props.reason['x-lt-showIf']).toBe('resolver.action');
-    expect(props.reason['x-lt-options'].map((o: { value: string }) => o.value)).toEqual(Object.values(PRINTER_REASON));
+    expect(props.reason['x-lt-options']).toBe('lookup.serviceReasons.items');
+    expect(props.defects['x-lt-options']).toBe('lookup.defects.items');
     expect(props.reasonDetail['x-lt-showIf']).toBe('resolver.reason=other');
     expect(props.layer['x-lt-showIf']).toBe('escalation.subtype=printing');
     expect(printerFormFor(PRINTER_STATE.PRINTING).required).toEqual(['action']);

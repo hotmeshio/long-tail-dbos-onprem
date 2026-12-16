@@ -2,23 +2,26 @@ import { conditional } from '@hotmeshio/long-tail-dbos';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import * as planActivities from '../../../../src/activities/order/plan';
-import * as routeActivities from '../../../../src/activities/order/route';
-import { SITE_ROUTE, routeOf } from '../../../../src/floor/line-route';
+import * as knowledgeActivities from '../../../../src/activities/knowledge';
+import { routeOf } from '../../../../src/floor/line-route';
+import { LINE_LOOKUPS, REJECT_REASONS, ROUTE, lookupId } from '../../../../src/knowledge';
 import { ESCALATION_SUBTYPE, ESCALATION_TYPE, OUTCOME, PROCESS, ROLE, ROW_TYPE, WAIT_TIMEOUT, processJobId } from '../../../../src/modules/constants';
 import { orderPipeline } from '../../../../src/workflows/order/order-pipeline';
 import { LINE, PROFILE, SALES_ORDER_ID, orderPipelineInput } from '../../../helpers/sales-order-fixtures';
+import { pinnedAt } from '../../../helpers/pinned';
 import { scriptWaits, waitConfig, waitKeys } from '../../../helpers/wait-script';
 
 vi.mock('@dbos-inc/dbos-sdk', () => ({ DBOS: { registerWorkflow: vi.fn((fn: unknown) => fn) } }));
 vi.mock('@hotmeshio/long-tail-dbos', () => ({ conditional: vi.fn() }));
 vi.mock('../../../../src/lib/durable', () => ({ proxySteps: vi.fn((activities: unknown) => activities) }));
 vi.mock('../../../../src/activities/order/plan', () => ({ planOrder: vi.fn(), planSalesOrder: vi.fn() }));
-vi.mock('../../../../src/activities/order/route', () => ({ readLineRoute: vi.fn() }));
+vi.mock('../../../../src/activities/knowledge', () => ({ pinLookups: vi.fn() }));
 
 const waits = conditional as unknown as Mock;
 const planOrder = vi.mocked(planActivities.planOrder);
-const readLineRoute = vi.mocked(routeActivities.readLineRoute);
+const pinLookups = vi.mocked(knowledgeActivities.pinLookups);
 const ROUTE_REF = { domain: 'line', key: 'route', version: 3, as: 'route' };
+const REASONS_REF = { domain: 'line', key: 'reject-reasons', version: 3, as: 'reasons' };
 const input = orderPipelineInput();
 const U = input.unitId;
 const PRINT = { gcodeUrl: 'http://assets.invalid/esc-1001/A-1042-round-48.gcode.3mf', sha256: 'a'.repeat(64), ...PROFILE };
@@ -40,8 +43,8 @@ const happyPath = (start: number, serialNumber = 'PRN-001') => ({
 beforeEach(() => {
   waits.mockReset();
   planOrder.mockReset();
-  readLineRoute.mockReset();
-  readLineRoute.mockResolvedValue({ ...SITE_ROUTE, version: 3 });
+  pinLookups.mockReset();
+  pinLookups.mockResolvedValue(pinnedAt(3, ...LINE_LOOKUPS));
   planOrder.mockResolvedValue({
     site: 'site-1',
     print: PRINT,
@@ -54,11 +57,11 @@ describe('orderPipeline', () => {
     scriptWaits(waits, { ...happyPath(1), [`${U}-5-packaging`]: BAGGED });
     await orderPipeline(input);
     expect(planOrder).toHaveBeenCalledWith({ escalationId: 'esc-1001', item: input.item, profile: PROFILE });
-    expect(readLineRoute).toHaveBeenCalledOnce();
+    expect(pinLookups).toHaveBeenCalledExactlyOnceWith(LINE_LOOKUPS.map(lookupId));
   });
 
   it('works the stations in the order of the route it pinned', async () => {
-    readLineRoute.mockResolvedValue({ ...routeOf([PROCESS.EDGING, PROCESS.MOUNTING, PROCESS.INSPECTING]), version: 1 });
+    pinLookups.mockResolvedValue({ ...pinnedAt(1, REJECT_REASONS), [lookupId(ROUTE)]: { version: 1, data: routeOf([PROCESS.EDGING, PROCESS.MOUNTING, PROCESS.INSPECTING]) } });
     scriptWaits(waits, {
       [`${U}-1-printing`]: PRINTED,
       [`${U}-2-edging`]: DONE,
@@ -68,7 +71,7 @@ describe('orderPipeline', () => {
     });
     expect((await orderPipeline(input)).bagged).toBe(true);
     expect(waitKeys(waits)).toEqual([`${U}-1-printing`, `${U}-2-edging`, `${U}-3-mounting`, `${U}-4-inspecting`, `${U}-5-packaging`]);
-    expect(waitConfig(waits, `${U}-5-packaging`).lookups).toEqual([{ ...ROUTE_REF, version: 1 }]);
+    expect(waitConfig(waits, `${U}-5-packaging`).lookups).toEqual([{ ...ROUTE_REF, version: 1 }, { ...REASONS_REF, version: 1 }]);
   });
 
   it('prints first on the printer its sales order reserved, on its line', async () => {
@@ -107,7 +110,7 @@ describe('orderPipeline', () => {
       subtype: ESCALATION_SUBTYPE.PACKAGING,
       description: `${U} needs packing into ${SALES_ORDER_ID}`,
       metadata: { ...FACETS, bagKey: SALES_ORDER_ID, attempt: 1, carrierId: 'PLT-7' },
-      lookups: [ROUTE_REF],
+      lookups: [ROUTE_REF, REASONS_REF],
       accumulate: { max: 1 },
       timeout: WAIT_TIMEOUT.PACKAGE,
     });

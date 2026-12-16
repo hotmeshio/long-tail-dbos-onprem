@@ -1,3 +1,4 @@
+import { ADDON_IDS } from '../knowledge';
 import type { StationProcess } from '../modules/constants';
 import { LINES } from '../modules/manual-line';
 import { faultsOf } from './faults';
@@ -12,6 +13,8 @@ export interface TrialInput {
   flavor: string;
   /** The line the sales order is made on; the flavor's line when empty. */
   line?: string;
+  /** The add-ons the trial's first order carries, by slug; its other orders carry none. */
+  addons?: string[];
   units?: number;
   seed?: number;
   pace?: PaceName;
@@ -66,6 +69,7 @@ export function trialSettings(input: TrialInput): TrialSettings {
     oneOf(`${area}Kind`, settings[`${area}Kind`], kindsOf(area));
   }
   oneOf('line', settings.line, LINES);
+  for (const addOn of settings.addons) oneOf('addons', addOn, ADDON_IDS);
   oneOf('pace', settings.pace, Object.values(PACE));
   oneOf('crew', settings.crew, Object.values(CREW));
   oneOf('printerOnPause', settings.printerOnPause, Object.values(ON_PAUSE));

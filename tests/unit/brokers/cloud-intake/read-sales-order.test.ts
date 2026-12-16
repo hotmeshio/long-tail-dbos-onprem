@@ -106,6 +106,24 @@ describe('readSalesOrder', () => {
   });
 });
 
+describe('readSalesOrder add-ons', () => {
+  it("reads an item's add-ons once each, and leaves the field off an item with none", () => {
+    const order = readSalesOrder(rowWith(withItem({ addons: ['temple-engraving', 'textured-finish', 'temple-engraving'] })));
+    expect(order.items[0].addons).toEqual(['temple-engraving', 'textured-finish']);
+    expect(readSalesOrder(rowWith(withItem({ addons: [] }))).items[0]).not.toHaveProperty('addons');
+    expect(readSalesOrder(cloudRow()).items[0]).not.toHaveProperty('addons');
+  });
+
+  it('refuses an add-on the catalog does not declare, naming it', () => {
+    expect(() => readSalesOrder(rowWith(withItem({ addons: ['gold-tips'] })))).toThrow(`${NOT_SALES_ORDER}: item 1: add-on gold-tips is not in the catalog`);
+  });
+
+  it('refuses add-ons that are not a list of slugs', () => {
+    expect(() => readSalesOrder(rowWith(withItem({ addons: 'temple-engraving' })))).toThrow('item 1: addons is not a list of slugs');
+    expect(() => readSalesOrder(rowWith(withItem({ addons: [''] })))).toThrow('item 1: addons is not a list of slugs');
+  });
+});
+
 describe('unitCount', () => {
   it('counts every copy of every item', () => {
     expect(unitCount({ items: [itemData({ quantity: 2 }), itemData({ orderId: 'A-1043' })] })).toBe(3);

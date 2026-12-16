@@ -2,26 +2,30 @@ import { DBOS } from '@dbos-inc/dbos-sdk';
 import { conditional } from '@hotmeshio/long-tail-dbos';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
+import * as knowledgeActivities from '../../../../src/activities/knowledge';
 import * as manualActivities from '../../../../src/activities/manual';
 import { HARVEST_FORM } from '../../../../src/config/manual-forms';
 import { ESCALATION_SUBTYPE, ESCALATION_TYPE, ROLE, ROW_TYPE } from '../../../../src/modules/constants';
 import { LINE, MANUAL_STEP, NOT_PICKED_CODE, SET_OUTCOME, handPickKey } from '../../../../src/modules/manual-line';
 import { framePrintWorkflow } from '../../../../src/workflows/manual/frame-print';
 import { manualOrder } from '../../../../src/workflows/manual/manual-order';
+import { SET_LOOKUPS } from '../../../../src/workflows/manual/set-waits';
 import { PROFILE, stagedItem } from '../../../helpers/sales-order-fixtures';
+import { pinnedAt } from '../../../helpers/pinned';
 import { scriptWaits, waitConfig, waitKeys } from '../../../helpers/wait-script';
 
 const start = vi.hoisted(() => vi.fn());
 vi.mock('@dbos-inc/dbos-sdk', () => ({ DBOS: { registerWorkflow: vi.fn((fn: unknown) => fn), startWorkflow: vi.fn(() => start) } }));
 vi.mock('@hotmeshio/long-tail-dbos', () => ({ conditional: vi.fn() }));
 vi.mock('../../../../src/lib/durable', () => ({ proxySteps: vi.fn((activities: unknown) => activities), workflowId: vi.fn(() => 'esc-1-manual') }));
-vi.mock('../../../../src/activities/manual', () => ({ readManualLookups: vi.fn(), printBagLabel: vi.fn(), relayHandPick: vi.fn() }));
+vi.mock('../../../../src/activities/manual', () => ({ printBagLabel: vi.fn(), relayHandPick: vi.fn() }));
+vi.mock('../../../../src/activities/knowledge', () => ({ pinLookups: vi.fn() }));
 
 const waits = conditional as unknown as Mock;
 const startWorkflow = DBOS.startWorkflow as unknown as Mock;
 const printBagLabel = vi.mocked(manualActivities.printBagLabel);
 const relayHandPick = vi.mocked(manualActivities.relayHandPick);
-const PINNED = { 'checks-gluing': 1, 'reasons-gluing': 1, 'checks-trimming': 2, 'reasons-trimming': 1, 'checks-quality-inspecting': 1, 'reasons-quality-inspecting': 1, 'print-fails': 3 };
+const PINNED = pinnedAt(1, ...SET_LOOKUPS);
 const SO = 'S-1001';
 const frames = [
   { unitId: 'S-1001-A-1', item: stagedItem('S-1001-A', 2), serialNumber: 'PRN-005' },
@@ -39,7 +43,7 @@ const printed = (unitId: string, attempt: number, serialNumber: string) => ({ un
 beforeEach(() => {
   for (const mock of [waits, startWorkflow, start, printBagLabel, relayHandPick]) mock.mockReset();
   startWorkflow.mockReturnValue(start);
-  vi.mocked(manualActivities.readManualLookups).mockResolvedValue(PINNED);
+  vi.mocked(knowledgeActivities.pinLookups).mockResolvedValue(PINNED);
   relayHandPick.mockResolvedValue(true);
 });
 
@@ -71,7 +75,11 @@ describe('manualOrder', () => {
       metadata: { salesOrderId: SO, bagKey: SO, line: LINE.MANUAL, unitCount: 2, bag: 'new', frames: ['S-1001-A-1', 'S-1001-A-2'], printers: ['PRN-005', 'PRN-006'] },
       envelope: { frames: [{ value: 'S-1001-A-1', label: 'S-1001-A-1' }, { value: 'S-1001-A-2', label: 'S-1001-A-2' }] },
       formSchema: HARVEST_FORM,
-      lookups: [{ domain: 'manual-line', key: 'print-fails', version: 3, as: 'printFails' }],
+      lookups: [
+        { domain: 'manual-line', key: 'checks-harvesting', version: 1, as: 'checks' },
+        { domain: 'manual-line', key: 'print-fails', version: 1, as: 'printFails' },
+        { domain: 'printer', key: 'service-reasons', version: 1, as: 'serviceReasons' },
+      ],
     });
   });
 

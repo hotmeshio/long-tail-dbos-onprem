@@ -48,4 +48,10 @@ describe('programOf', () => {
   it('leaves the pace to the floor when asked', () => {
     expect(programOf(trialSettings({ flavor: 'golden', pace: PACE.FLOOR }), IDS)).not.toHaveProperty('pace');
   });
+
+  it("starts the manual add-ons flavor on the manual line with its add-ons, and refuses one the catalog does not declare", () => {
+    expect(trialSettings({ flavor: 'manual-addons' })).toMatchObject({ line: 'line-02', addons: ['temple-engraving', 'textured-finish'] });
+    expect(trialSettings({ flavor: 'golden' }).addons).toEqual([]);
+    expect(() => trialSettings({ flavor: 'manual-golden', addons: ['gold-tips'] })).toThrow('addons must be one of temple-engraving,');
+  });
 });

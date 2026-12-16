@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { LINE_ROUTE, LINE_STATIONS, SITE_ROUTE, firstStation, isStationOf, routeOf, routeRef, stepAfter } from '../../../src/floor/line-route';
+import { LINE_STATIONS, SITE_ROUTE, firstStation, isStationOf, routeOf, stepAfter } from '../../../src/floor/line-route';
 import { ORDER_STEP, PROCESS } from '../../../src/modules/constants';
 
 const { PRINTING, MOUNTING, EDGING, INSPECTING, PACKAGING } = ORDER_STEP;
@@ -29,9 +29,5 @@ describe('the line route', () => {
     expect(isStationOf(short, EDGING)).toBe(true);
     expect(isStationOf(short, MOUNTING)).toBe(false);
     expect(isStationOf(SITE_ROUTE, PACKAGING)).toBe(false);
-  });
-
-  it('names the pinned edition as a lookup ref read as `route`', () => {
-    expect(routeRef({ ...SITE_ROUTE, version: 4 })).toEqual({ domain: LINE_ROUTE.domain, key: LINE_ROUTE.key, version: 4, as: 'route' });
   });
 });

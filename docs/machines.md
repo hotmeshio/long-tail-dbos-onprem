@@ -72,20 +72,20 @@ A push that fails three times sends the printer to `print-servicing` with `code:
 
 ## A person steps in on the gantry or a station
 
-The gantry's waiting row carries a form like the printer's. **Send to servicing** with a reason (jammed, plate misaligned, gripper fault, other), a detail for other, and a note takes the gantry off the floor: `gantry-servicing` opens with `sent-to-servicing:<reason>` and the person's words prefilled. Printers wait for the gantry until a person signs it back.
+The gantry's waiting row carries a form like the printer's. **Send to servicing** with a reason from `gantry/service-reasons` (jammed, plate misaligned, gripper fault, other), a detail for other, and a note takes the gantry off the floor: `gantry-servicing` opens with `sent-to-servicing:<reason>` and the person's words prefilled. Printers wait for the gantry until a person signs it back.
 
 A station's watch row carries help: what the twin watches in that state and what closes the row (an alarm, the station going offline or coming back, or the hourly report). The station's work happens on its own queue; its watch keeps alarms as items, and presence only when it changes.
 
 ## A person steps in on a printer
 
-The twin embeds a printer form on its row in each state it waits in (`printing`, `idling`, `plating`), in the row's envelope. The gateway leaves printer watch rows unclaimed, so anyone on the role can claim one and answer:
+The twin embeds a printer form on its row in each state it waits in (`printing`, `idling`, `plating`), in the row's envelope. Its reasons and defects are lookups ([`src/knowledge/machines.ts`](../src/knowledge/machines.ts)) that the twin pins at each generation, and each row carries refs to them. The gateway leaves printer watch rows unclaimed, so anyone on the role can claim one and answer:
 
 | Field | Shown | What it says |
 |---|---|---|
 | `action` | always | `send-home`, or while printing also `pause` |
-| `reason` | once an action is chosen | spaghetti, first layer, warping, layer shift, nozzle clog, wrong filament, other |
+| `reason` | once an action is chosen | From `printer/service-reasons`: spaghetti, first layer, warping, layer shift, nozzle clog, wrong filament, other |
 | `reasonDetail` | when the reason is other | What the person saw |
-| `defects` | once an action is chosen | Pills: stringing, blobs, gaps, rough top, elephant foot |
+| `defects` | once an action is chosen | Pills from `printer/defects`: stringing, blobs, gaps, rough top, elephant foot |
 | `layer` | while printing | The layer they stopped at |
 | `note` | always | Anything else |
 
@@ -161,7 +161,7 @@ On the mock floor, a [floor trial](trials.md) has the gantry misread a pickup, f
 
 ## The line's route
 
-The stations a printed unit meets, in order, are the line's route: `mounting`, then `edging`, then `inspecting`, then final inspection. The route is a versioned knowledge entry, `line/route`, that the site writes from code at startup ([`floor/line-route.ts`](../src/floor/line-route.ts)). An unchanged route keeps its edition; a new order of stations makes a new one.
+The stations a printed unit meets, in order, are the line's route: `mounting`, then `edging`, then `inspecting`, then final inspection. The route is a versioned knowledge entry, `line/route`, declared in [`knowledge/line.ts`](../src/knowledge/line.ts) and published at startup. An unchanged route keeps its edition; a new order of stations makes a new one.
 
 | Field | Holds |
 |---|---|
