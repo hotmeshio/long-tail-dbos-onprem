@@ -144,8 +144,8 @@ describe('SiteStack', () => {
     expect(app.Environment).toContainEqual({ Name: 'SITE_FLOOR', Value: 'tutorial' });
     expect(app.Environment).toContainEqual({ Name: 'MACHINE_RECEIPT_DELAY_MS', Value: '0' });
     expect(app.Environment).toContainEqual({ Name: 'LT_BROKER_STATUS_GAP_MS', Value: '60000' });
-    // The app's connector logs in to each mock printer's own broker, on its port and without TLS.
-    expect(app.Environment).toContainEqual({ Name: 'BAMBU_MQTT_TLS', Value: 'false' });
+    // The app's connector logs in to each mock printer's own broker over TLS, on its port.
+    expect(app.Environment.map((e: { Name: string }) => e.Name)).not.toContain('BAMBU_MQTT_TLS');
     expect(app.Environment).toContainEqual({ Name: 'BAMBU_MQTT_PORTS', Value: expect.stringContaining('p1s-01:8801') });
     expect(mock).toMatchObject({
       Name: 'mock-floor',

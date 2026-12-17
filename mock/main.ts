@@ -6,9 +6,8 @@ import { loadMachineMqtt, type MachineMqttConfig } from '../src/modules/config';
 import { LOG_EVENTS, PROCESS } from '../src/modules/constants';
 import { Floor } from './floor';
 import { printerLogin, printerMqttPort } from '../src/floor/printer-access';
-import { MockGantry, MockPrinter, MockStation, cardTls, type MachineSettings } from './machines';
+import { MockGantry, MockPrinter, MockStation, printerTls, type MachineSettings } from './machines';
 import { PrinterBroker } from './machines/printer-broker';
-import type { CardTls } from './machines/printer-card';
 import { shareLogin, smbReader, type ReadFile } from './machines/share';
 import { PowerSwitch } from './power';
 import { Programs } from './program';
@@ -67,7 +66,7 @@ export function oneMachine(argv: string[], fleets: FleetDef[]): FleetDef | null 
   return { ...fleet, machines: [def] };
 }
 
-function machinesOf(fleet: FleetDef, mqtt: MachineMqttConfig, floor: Floor, programs: Programs, stationCapacity: number, tls: () => CardTls, readFile: () => ReadFile): Played[] {
+function machinesOf(fleet: FleetDef, mqtt: MachineMqttConfig, floor: Floor, programs: Programs, stationCapacity: number, readFile: () => ReadFile): Played[] {
   return fleet.machines.map((def) => {
     const id = def.machineId;
     const settings: MachineSettings = {
@@ -76,10 +75,11 @@ function machinesOf(fleet: FleetDef, mqtt: MachineMqttConfig, floor: Floor, prog
       heartbeats: true,
     };
     if (def.process === PROCESS.PRINT) {
-      // A printer hosts its own broker; the site's connector logs in to it.
-      const card = { ...printerLogin(id), tls: tls() };
-      const broker = new PrinterBroker(printerMqttPort(id), card.code);
-      return new MockPrinter(def, fleet, broker, { cycleMs: settings.cycleMs, heartbeats: settings.heartbeats, programs, card });
+      // A printer hosts its own broker over TLS, with a certificate issued to its serial; the site's connector logs in to it.
+      const card = printerLogin(id);
+      const tls = printerTls(def.address ?? id);
+      const broker = new PrinterBroker(printerMqttPort(id), card.code, tls);
+      return new MockPrinter(def, fleet, broker, { cycleMs: settings.cycleMs, heartbeats: settings.heartbeats, programs, card, tls });
     }
     const link = new Machines.MqttMachineLink(mqtt);
     const timezone = process.env.SITE_TIMEZONE || DEFAULTS.TIMEZONE;
@@ -99,11 +99,9 @@ async function main(): Promise<void> {
   const one = oneMachine(process.argv, fleets);
   const floor = new Floor();
   const stationCapacity = Math.max(1, parseCount('STATION_CAPACITY', process.env.STATION_CAPACITY));
-  let made: CardTls | undefined;
-  const tls = () => (made ??= cardTls());
   let reader: ReadFile | undefined;
   const readFile = () => (reader ??= smbReader(shareLogin()));
-  const machines = (one ? [one] : fleets).flatMap((fleet) => machinesOf(fleet, mqtt, floor, programs, stationCapacity, tls, readFile));
+  const machines = (one ? [one] : fleets).flatMap((fleet) => machinesOf(fleet, mqtt, floor, programs, stationCapacity, readFile));
   for (const machine of machines) await machine.start();
   await new PowerSwitch(siteId, machines).start(new Machines.MqttMachineLink(mqtt));
 

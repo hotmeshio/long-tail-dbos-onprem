@@ -2,33 +2,18 @@
  * A mock printer's SD card, served as a P1S serves it: implicit FTPS, user
  * bblp with the access code, passive mode with the data channel over TLS.
  * Ported from long-tail-mqtt-printer (src/sim/ftps.ts). It keeps what each
- * STOR delivered (name, size, sha256) and forgets a file on DELE.
+ * STOR delivered (name, size, sha256) and forgets a file on DELE. It serves
+ * the same certificate as the printer's broker.
  */
 
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { createServer, type Server, type TLSSocket } from 'node:tls';
 
 import { PRINTER_LOGIN } from '../../src/floor/printer-access';
+import type { PrinterTls } from './printer-tls';
 
 export interface StoredFile { name: string; bytes: number; sha256: string; at: string }
-export interface CardTls { key: Buffer; cert: Buffer }
-
-/** A self-signed certificate for the mock printers, made once per host with openssl. */
-export function cardTls(dir = join(tmpdir(), 'mock-printer-tls')): CardTls {
-  mkdirSync(dir, { recursive: true });
-  const key = join(dir, 'printer.key');
-  const cert = join(dir, 'printer.pem');
-  if (!existsSync(cert)) {
-    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '825', '-subj', '/CN=mock-printer', '-keyout', key, '-out', cert],
-      { stdio: ['ignore', 'ignore', 'pipe'] });
-  }
-  return { key: readFileSync(key), cert: readFileSync(cert) };
-}
 
 /** One control session: log in, then PASV and STOR pairs, and DELE. */
 class Session {
@@ -37,7 +22,7 @@ class Session {
   private data?: Promise<TLSSocket>;
   private buffer = '';
 
-  constructor(private readonly socket: TLSSocket, private readonly tls: CardTls, private readonly code: string, private readonly card: Map<string, StoredFile>) {
+  constructor(private readonly socket: TLSSocket, private readonly tls: PrinterTls, private readonly code: string, private readonly card: Map<string, StoredFile>) {
     socket.setEncoding('utf8');
     socket.on('data', (chunk: string) => this.read(chunk));
     socket.on('error', () => socket.destroy());
@@ -92,7 +77,7 @@ class Session {
 
   /** A data listener for one transfer, as `h1,h2,h3,h4,p1,p2`. */
   private passive(): Promise<string> {
-    const server = createServer(this.tls);
+    const server = createServer({ key: this.tls.key, cert: this.tls.cert });
     this.data = new Promise((resolve) => server.once('secureConnection', (socket) => {
       server.close();
       resolve(socket);
@@ -130,8 +115,8 @@ class Session {
 }
 
 /** Serve a printer's card on `port`; the card fills as files arrive. */
-export function serveCard(port: number, tls: CardTls, code: string, card: Map<string, StoredFile>): Promise<Server> {
-  const server = createServer(tls, (socket) => new Session(socket, tls, code, card));
+export function serveCard(port: number, tls: PrinterTls, code: string, card: Map<string, StoredFile>): Promise<Server> {
+  const server = createServer({ key: tls.key, cert: tls.cert }, (socket) => new Session(socket, tls, code, card));
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, () => resolve(server));

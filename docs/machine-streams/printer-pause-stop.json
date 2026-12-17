@@ -277,12 +277,24 @@
     "topic": "line/v1/site-1/printer/PRN-001/report",
     "payload": {
       "print": {
+        "print_error": 50348044,
+        "command": "push_status",
+        "msg": 1,
+        "sequence_id": "1006"
+      }
+    }
+  },
+  {
+    "direction": "from machine",
+    "topic": "line/v1/site-1/printer/PRN-001/report",
+    "payload": {
+      "print": {
         "gcode_state": "FAILED",
         "stg_cur": 255,
         "print_error": 0,
         "command": "push_status",
         "msg": 1,
-        "sequence_id": "1006"
+        "sequence_id": "1007"
       }
     }
   }

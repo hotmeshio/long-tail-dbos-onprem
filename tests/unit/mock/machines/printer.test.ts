@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { printErrorOf, RUNOUT } from '../../../../mock/machines/printer';
+import { CANCELLED, printErrorOf, RUNOUT } from '../../../../mock/machines/printer';
 import { AREA, PRINTER_FAULT } from '../../../../src/trials';
 import { spyOnLog } from '../../../helpers/log-spy';
 import { makePrinterHarness, projectFile, type PrinterHarness } from '../../../helpers/printer-harness';
@@ -91,17 +91,23 @@ describe('MockPrinter', () => {
     expect(rig.printer.state.gcode_state).toBe('RUNNING');
     rig.ask({ print: { sequence_id: 'c3', command: 'stop', param: '' } });
     await rig.settle();
-    expect(rig.printer.state).toMatchObject({ gcode_state: 'FAILED', print_error: 0 });
+    // As a P1S stops: the cancel code alone, then FAILED with the error cleared
+    expect(rig.statuses().slice(-2)).toMatchObject([{ print_error: CANCELLED }, { gcode_state: 'FAILED', print_error: 0 }]);
+    expect(rig.statuses().at(-2)).not.toHaveProperty('gcode_state');
     expect(rig.acks().map((a) => a.sequence_id)).toEqual(['row-1:dispatch', 'c1', 'c2', 'c3']);
   });
 
   it('acks a print speed and the chamber light, the light as a system message', async () => {
     await open();
     rig.ask({ print: { sequence_id: 's1', command: 'print_speed', param: '3' } });
-    rig.ask({ system: { sequence_id: 'l1', command: 'ledctrl', led_node: 'chamber_light', led_mode: 'off' } });
+    const light = { sequence_id: 'l1', command: 'ledctrl', led_node: 'chamber_light', led_mode: 'off', led_on_time: 500, led_off_time: 500, loop_times: 0, interval_time: 0 };
+    rig.ask({ system: light });
+    rig.ask({ pushing: { sequence_id: 'p1', command: 'pushall' } });
     await rig.settle();
     expect(rig.printer.state.spd_lvl).toBe(3);
-    expect(rig.reports.find((r) => r.system)?.system).toMatchObject({ sequence_id: 'l1', command: 'ledctrl', led_mode: 'off', result: 'success' });
+    // The ack echoes the request, as a P1S's does; the full report shows the light as set
+    expect(rig.reports.find((r) => r.system)?.system).toEqual({ ...light, reason: 'success', result: 'success' });
+    expect(rig.reports.at(-1)?.print.lights_report).toEqual([{ node: 'chamber_light', mode: 'off' }]);
   });
 });
 

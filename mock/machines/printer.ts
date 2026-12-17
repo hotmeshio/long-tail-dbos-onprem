@@ -10,12 +10,15 @@ import { AREA, PRINTER_CODE, PRINTER_FAULT } from '../../src/trials';
 import type { Programs } from '../program';
 import { fullReport } from './full-report';
 import type { PrinterLink } from './printer-broker';
-import { serveCard, type CardTls, type StoredFile } from './printer-card';
+import { serveCard, type StoredFile } from './printer-card';
+import type { PrinterTls } from './printer-tls';
 
 const { QOS } = Machines;
 
 /** `print_error` for the external spool running out (07FF-8011). */
 export const RUNOUT = 134184977;
+/** `print_error` a P1S reports for a moment when a print is stopped (0300-400C), before it reads FAILED. */
+export const CANCELLED = 0x0300400c;
 /** `err_code` for a print the printer refuses while busy. */
 const BUSY_CODE = 84033544;
 const BUSY_STATES: readonly string[] = [PRINT_STATE.PREPARE, PRINT_STATE.RUNNING, PRINT_STATE.PAUSE];
@@ -35,7 +38,9 @@ export interface PrinterSettings {
   /** The trials on the floor: a print for a trial's unit may fail as the trial says, at the trial's pace. */
   programs?: Programs;
   /** The printer's SD card over FTPS. */
-  card: { port: number; code: string; tls: CardTls };
+  card: { port: number; code: string };
+  /** The certificate its broker and SD card serve. */
+  tls: PrinterTls;
   /** Temperatures on a timer; tests turn it off. */
   heartbeats?: boolean;
 }
@@ -49,8 +54,8 @@ export function printErrorOf(code: string): number {
 
 /**
  * A Bambu P1S on its own broker: its reports on `device/<serial>/report`, its
- * requests on `device/<serial>/request`, which the site's connector carries to
- * and from the site broker. Its SD card takes files over FTPS. A
+ * requests on `device/<serial>/request`, over TLS, which the site's connector
+ * carries to and from the site broker. Its SD card takes files over FTPS. A
  * print request names a file on the card; the printer acks it, names the job,
  * heats and levels (`stg_cur`), lays its layers, and finishes. Between full
  * reports it sends only what changed. An error pauses the print until it is
@@ -68,6 +73,7 @@ export class MockPrinter {
   private server?: Server;
   private work: Promise<void> = Promise.resolve();
   private beat?: NodeJS.Timeout;
+  private lights = [{ node: 'chamber_light', mode: 'on' }];
 
   constructor(private readonly def: MachineDef, fleet: FleetDef, private readonly link: PrinterLink, private readonly settings: PrinterSettings) {
     this.ident = Machines.identOf(fleet, def.machineId);
@@ -89,7 +95,7 @@ export class MockPrinter {
 
   async start(): Promise<void> {
     // 1. The SD card over FTPS
-    this.server = await serveCard(this.settings.card.port, this.settings.card.tls, this.settings.card.code, this.card);
+    this.server = await serveCard(this.settings.card.port, this.settings.tls, this.settings.card.code, this.card);
 
     // 2. Its own broker, then its requests
     await this.link.connect();
@@ -118,10 +124,12 @@ export class MockPrinter {
 
   private async receive(req: Record<string, any>): Promise<void> {
     if (req.pushing?.command === PRINTER_COMMAND.PUSH_ALL) {
-      return this.send(fullReport({ ...this.report, sequence_id: String(this.seq++) }));
+      return this.send(fullReport({ ...this.report, lights_report: this.lights, sequence_id: String(this.seq++) }));
     }
     if (req.system?.command === PRINTER_COMMAND.LED_CONTROL) {
-      return this.send({ system: { sequence_id: req.system.sequence_id, command: PRINTER_COMMAND.LED_CONTROL, led_node: req.system.led_node, led_mode: req.system.led_mode, ...ACK_OK } });
+      // The ack echoes the request; the next full report shows the light as set
+      this.lights = [{ node: req.system.led_node, mode: req.system.led_mode }];
+      return this.send({ system: { ...req.system, ...ACK_OK } });
     }
     const p = req.print;
     if (!p) return;
@@ -137,6 +145,8 @@ export class MockPrinter {
         await this.ack(p);
         if (this.timer) clearInterval(this.timer);
         log(LOG_EVENTS.PRINTER_JOB_FAILED, { machineId: this.machineId, job: this.report.subtask_name, reason: 'stopped' });
+        // As a P1S stops: the cancel code alone, then FAILED with the error cleared
+        await this.change({ print_error: CANCELLED });
         return this.change({ gcode_state: PRINT_STATE.FAILED, stg_cur: IDLE_STAGE, print_error: 0 });
       case PRINTER_COMMAND.PRINT_SPEED:
         await this.ack(p);

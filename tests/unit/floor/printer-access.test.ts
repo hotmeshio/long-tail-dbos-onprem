@@ -40,8 +40,8 @@ describe('printerBroker', () => {
     expect(printerBroker('p1s-02', { ...env, BAMBU_CA_FILE: '/certs/bambu-ca.pem' })).toMatchObject({ verifyServer: 'chain', caFile: '/certs/bambu-ca.pem' });
   });
 
-  it('speaks plain MQTT to the mock printers', () => {
-    expect(printerBroker('p1s-01', { ...env, BAMBU_MQTT_PORTS: '*:8801', BAMBU_MQTT_TLS: 'false' })).toEqual({ url: 'mqtt://machines:8801', protocolVersion: 4, username: 'bblp', password: 'code-a' });
+  it('speaks TLS to the mock printers too, on the ports the site names', () => {
+    expect(printerBroker('p1s-01', { ...env, BAMBU_MQTT_PORTS: '*:8801' })).toMatchObject({ url: 'mqtts://machines:8801', verifyServer: 'none' });
   });
 
   it('throws on a bad port, naming the setting', () => {
