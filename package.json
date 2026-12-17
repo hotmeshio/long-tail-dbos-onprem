@@ -22,8 +22,8 @@
   },
   "dependencies": {
     "@dbos-inc/dbos-sdk": "^5.5.0",
-    "@hotmeshio/long-tail": "^0.50.4",
-    "@hotmeshio/long-tail-dbos": "^0.7.2",
+    "@hotmeshio/long-tail": "^0.51.0",
+    "@hotmeshio/long-tail-dbos": "^0.8.0",
     "aedes": "~1.2.0",
     "dotenv": "^16.4.7",
     "mqtt": "^5.16.1",
