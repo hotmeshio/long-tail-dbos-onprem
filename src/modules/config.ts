@@ -131,6 +131,8 @@ export function loadConfig(env: Env = process.env): AppConfig {
   if (report.capSeconds < report.baseSeconds) {
     throw new Error(`REPORT_RETRY_CAP_SECONDS (${report.capSeconds}) must be at least REPORT_RETRY_BASE_SECONDS (${report.baseSeconds})`);
   }
+  const siteId = envStr(env, 'SITE_ID', 'site-1');
+  const nodeId = envStr(env, 'NODE_ID', 'node-1');
   return {
     port: envInt(env, 'PORT', 3000),
     admin: {
@@ -153,7 +155,8 @@ export function loadConfig(env: Env = process.env): AppConfig {
       : undefined,
     dbos: {
       name: envStr(env, 'DBOS_APP_NAME', 'long-tail-dbos-onprem'),
-      executorId: envStr(env, 'DBOS__VMID', 'site-1'),
+      // One executor per node: it recovers its own runs, and a live node takes over a stopped node's.
+      executorId: envStr(env, 'DBOS__VMID', `${siteId}-${nodeId}`),
       appVersion: envStr(env, 'DBOS__APPVERSION', 'onprem-v1'),
       systemDatabaseUrl: env.DBOS_SYSTEM_DATABASE_URL || undefined,
     },
@@ -178,8 +181,8 @@ export function loadConfig(env: Env = process.env): AppConfig {
       port: assetPort,
       baseUrl: envStr(env, 'ASSET_BASE_URL', `http://localhost:${assetPort}`).replace(/\/+$/, ''),
     },
-    siteId: envStr(env, 'SITE_ID', 'site-1'),
-    nodeId: envStr(env, 'NODE_ID', 'node-1'),
+    siteId,
+    nodeId,
     line: {
       timezone: envStr(env, 'SITE_TIMEZONE', 'America/Chicago'),
       share: { host: envStr(env, 'SHARE_HOST', 'site-1'), name: envStr(env, 'SHARE_NAME', 'manufacturing') },

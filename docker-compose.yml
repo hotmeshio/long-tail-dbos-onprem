@@ -22,7 +22,6 @@ services:
       NATS_URL: nats://nats:4222
       NATS_TOKEN: dev_api_secret
       NATS_WS_TARGET: ws://nats:9222
-      DBOS__VMID: ${DBOS__VMID:-site-1}
       DBOS__APPVERSION: ${DBOS__APPVERSION:-onprem-v1}
       CLOUD_URL: ${CLOUD_URL:-http://host.docker.internal:3600}
       CLOUD_API_KEY: ${CLOUD_API_KEY:-}

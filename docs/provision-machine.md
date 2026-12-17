@@ -145,7 +145,8 @@ The reference runs on one machine. The same image runs on three, each a node of 
 | On every node | Why |
 |---|---|
 | NATS joined as a cluster, with `mqtt { stream_replicas: 3 }` (below) | JetStream holds every MQTT session, queued QoS 1 message and retained topic on all three; a client that reconnects to any node resumes its session there |
-| `NODE_ID` unique to the node, the same across its restarts | The site's own MQTT clients are named for their node |
+| `NODE_ID` unique to the node, the same across its restarts | The node's DBOS executor (`<SITE_ID>-<NODE_ID>`) and the site's own MQTT clients are named for it. A live node takes over the runs of a node that has stopped |
+| `DBOS__APPVERSION` the same on every node | DBOS runs a workflow only on a node of its version |
 | `MACHINE_MQTT_URL` and `NATS_URL` listing all three nodes, comma-separated | Each client fails over to another node |
 | Postgres through the cluster's address (Patroni) | Every node reads and writes one database |
 | `WORK_DIR` on storage every node mounts (the Samba share on DRBD), and `ASSET_BASE_URL` on an address that moves with it | A twin may run on a different node from the intake that staged its files |

@@ -115,7 +115,6 @@ export class SiteStack extends cdk.Stack {
         NATS_WS_TARGET: config.natsWsUrl,
         SITE_ID: config.siteId,
         NODE_ID: config.nodeId,
-        DBOS__VMID: config.siteId,
         DBOS__APPVERSION: config.dbosAppVersion,
         CLOUD_URL: config.cloudUrl,
         WORK_DIR: WORK_CONTAINER_PATH,

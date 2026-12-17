@@ -354,4 +354,4 @@ The tests mirror the source tree: `tests/unit/workflows/twins/printer/printer-st
 
 ## Configuration
 
-`.env.example` lists every variable with its local default. `DBOS__VMID` stays the same across restarts so the site recovers its own runs. `LINES` lists the site's manufacturing lines (`line-01,line-02` in compose). `LABEL_PRINTER` names the label printer by the manual line's printers as `host:port`; unset, bag labels are written to the log.
+`.env.example` lists every variable with its local default. Each node runs as its own DBOS executor, `<SITE_ID>-<NODE_ID>`: the same across its restarts, so it recovers its own runs, and a live node takes over the runs of a node that has stopped ([long-tail-dbos](https://github.com/hotmeshio/long-tail-dbos#run-it-on-more-than-one-node)). `LINES` lists the site's manufacturing lines (`line-01,line-02` in compose). `LABEL_PRINTER` names the label printer by the manual line's printers as `host:port`; unset, bag labels are written to the log.

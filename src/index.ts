@@ -1,6 +1,6 @@
 import { DBOS } from '@dbos-inc/dbos-sdk';
 import { Machines, midnightTheme, start } from '@hotmeshio/long-tail';
-import { configureLongTail } from '@hotmeshio/long-tail-dbos';
+import { configureLongTail, startExecutorTakeover, type TakeoverEvent } from '@hotmeshio/long-tail-dbos';
 import { dbosProvider } from '@hotmeshio/long-tail-dbos/provider';
 
 import { fleetRegistry } from './activities/machines/fleet';
@@ -30,6 +30,14 @@ import { holdTwinRestarts, provisionMachineWorkflow, salesOrderPipelineWorkflow 
 try { require('dotenv/config'); } catch { /* env comes from the platform */ }
 
 const SHUTDOWN_GRACE_MS = 8000;
+
+/** What each takeover event logs as. */
+const TAKEOVER_LOG = {
+  'took-over': LOG_EVENTS.DBOS_TOOK_OVER,
+  'duplicate-executor': LOG_EVENTS.DBOS_DUPLICATE_EXECUTOR,
+  'heartbeat-failed': LOG_EVENTS.DBOS_HEARTBEAT_FAILED,
+  'sweep-failed': LOG_EVENTS.DBOS_TAKEOVER_FAILED,
+} as const satisfies Record<TakeoverEvent['kind'], string>;
 const TRIAL_CLIENT = 'trial-programs';
 
 async function main(): Promise<void> {
@@ -78,7 +86,14 @@ async function main(): Promise<void> {
   });
   configureCloud(cloud);
 
-  // 5. DBOS: recover the orders in flight, then run new ones
+  // 5. DBOS: claim this node's executor (refused while another live process holds it), recover its runs,
+  // run new ones, and take over the runs of any node that has stopped
+  const takeover = await startExecutorTakeover({
+    systemDatabaseUrl,
+    executorId: config.dbos.executorId,
+    applicationVersion: config.dbos.appVersion,
+    onEvent: ({ kind, ...detail }) => log(TAKEOVER_LOG[kind], detail),
+  });
   DBOS.setConfig({
     name: config.dbos.name,
     systemDatabaseUrl,
@@ -127,6 +142,7 @@ async function main(): Promise<void> {
   // 10. Stop taking work, then close in reverse order
   const closers: Array<[string, () => Promise<unknown> | unknown]> = [
     ['assets', () => assets.close()],
+    ['takeover', () => takeover.stop()],
     ['dbos', () => DBOS.shutdown()],
     ['long-tail', () => lt.shutdown()],
     ['provider', () => provider.close()],

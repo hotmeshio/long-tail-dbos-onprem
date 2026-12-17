@@ -38,7 +38,7 @@ describe('loadConfig defaults', () => {
     expect(config.jwtSecret).toBeUndefined();
     expect(config.database).toEqual({ connectionString: undefined, host: 'localhost', port: 5432, user: 'postgres', password: 'password', database: 'longtail' });
     expect(config.nats).toBeUndefined();
-    expect(config.dbos).toEqual({ name: 'long-tail-dbos-onprem', executorId: 'site-1', appVersion: 'onprem-v1', systemDatabaseUrl: undefined });
+    expect(config.dbos).toEqual({ name: 'long-tail-dbos-onprem', executorId: 'site-1-node-1', appVersion: 'onprem-v1', systemDatabaseUrl: undefined });
   });
 
   it('defaults the cloud timeouts and retry policy', () => {
@@ -65,6 +65,16 @@ describe('loadConfig defaults', () => {
 
   it('reads process.env when no env is given', () => {
     expect(loadConfig().cloud.url).toBe(process.env.CLOUD_URL);
+  });
+});
+
+describe('the DBOS executor', () => {
+  it('is the site and the node, so each node of a site recovers its own runs and no other\'s', () => {
+    expect(load({ SITE_ID: 'site-2', NODE_ID: 'node-c' }).dbos.executorId).toBe('site-2-node-c');
+  });
+
+  it('takes DBOS__VMID when the deployment names it', () => {
+    expect(load({ NODE_ID: 'node-c', DBOS__VMID: 'press-hall-a' }).dbos.executorId).toBe('press-hall-a');
   });
 });
 

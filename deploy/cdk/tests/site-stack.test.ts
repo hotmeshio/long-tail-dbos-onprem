@@ -67,8 +67,9 @@ describe('SiteStack', () => {
       CLOUD_URL: TEST_CLOUD_URL,
       WORK_DIR: '/work',
       NODE_ID: 'node-1',
-      DBOS__VMID: 'site-1',
     });
+    // The executor id is the site and node, so each node of a site recovers only its own runs.
+    expect(environment).not.toHaveProperty('DBOS__VMID');
   });
 
   it('injects every credential as a secret', () => {
