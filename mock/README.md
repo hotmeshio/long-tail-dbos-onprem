@@ -50,18 +50,17 @@ sequenceDiagram
 
 | It hears `process_job_create` with `recipe.process_parameters.action` | It does |
 |---|---|
-| `SWAP` (`target_machine_id`, and the unit's `carrier_id`, the plate expected) | Lifts the printed plate, seats a blank one, then sets the printed plate on the outfeed |
+| `UNLOAD` (`target_machine_id`, and the unit's `carrier_id`, the plate expected) | Lifts the printed plate, seats a blank one, then sets the printed plate on the outfeed |
 | `LOAD` (`target_machine_id`) | Seats a blank plate and names it |
-| `UNLOAD` (`target_machine_id`, and the unit's `carrier_id`) | Lifts the plate onto the outfeed |
 
-It says `ready_for_work` after BIRTH, after every action, and with its heartbeat while idle. Each action is acknowledged at once (`ACCEPTED`, or `REJECTED` with `INVALID_PAYLOAD`), then reported: `process_start` with the plate read at pick, `processing_event_occurred` `TRAY_PICKED`, `EMPTY_TRAY_PLACED` and `TRAY_ON_OUTFEED` numbered from 1, `process_end` with `payload.placed_carrier_id`, and `product_exit`. A repeated job gets its stored acknowledgement again and runs once. The printed plate goes onto the conveyor.
+It says `ready_for_work` after BIRTH, after every action, and with its heartbeat while idle. Each action is acknowledged at once (`ACCEPTED`, or `REJECTED` with `INVALID_PAYLOAD`), then reported: `process_start` with the plate read at pick, `processing_event_occurred` `TRAY_PICKED`, `EMPTY_TRAY_PLACED` and `TRAY_ON_OUTFEED` numbered from 1, `process_end` and `product_exit`, each with `payload.placed_carrier_id`. A repeated job gets its stored acknowledgement again and runs once. The printed plate goes onto the conveyor.
 
 ```mermaid
 sequenceDiagram
   participant S as Site (gantryTwin via gateway)
   participant G as Mock gantry
   G-->>S: connection_status BIRTH, ready_for_work
-  S->>G: process_job_create {recipe.process_parameters {action SWAP, target_machine_id}, units[0].carrier_id}
+  S->>G: process_job_create {recipe.process_parameters {action UNLOAD, target_machine_id}, units[0].carrier_id}
   G-->>S: process_job_create_ack ACCEPTED
   G-->>S: process_start {carrier_id read at pick}
   G-->>S: processing_event_occurred TRAY_PICKED, EMPTY_TRAY_PLACED, TRAY_ON_OUTFEED

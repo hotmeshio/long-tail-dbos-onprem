@@ -90,7 +90,7 @@ describe('the machine streams in docs/machine-streams', () => {
     await expect(json).toMatchFileSnapshot(`${STREAMS}/printer-pause-stop.json`);
   });
 
-  it('gantry: ready for work, swaps a printed plate for a blank one, then plates a bare bed, each event receipted', async () => {
+  it('gantry: ready for work, unloads a printed plate and seats a blank one, then plates a bare bed, each event receipted', async () => {
     const broker = new Machines.MemoryBroker();
     const fleet = floorFleet(FLEET.GANTRY);
     const plates = ['PL-004822', 'PL-004823'];
@@ -110,7 +110,7 @@ describe('the machine streams in docs/machine-streams', () => {
     await gantry.start();
     const sent = new SentMoves();
     const actions = [
-      { cmdId: 'cmd-swap', jobId: 'job-swap', move: GANTRY_MOVE.SWAP, printer: 'PRN-001', unit: { unitId: 'A-1042-1', carrierId: 'PL-004821' } },
+      { cmdId: 'cmd-unload', jobId: 'job-unload', move: GANTRY_MOVE.UNLOAD, printer: 'PRN-001', unit: { unitId: 'A-1042-1', carrierId: 'PL-004821' } },
       { cmdId: 'cmd-load', jobId: 'job-load', move: GANTRY_MOVE.LOAD, printer: 'PRN-002', unit: { unitId: 'job-load', carrierId: null } },
     ];
     for (const action of actions) {

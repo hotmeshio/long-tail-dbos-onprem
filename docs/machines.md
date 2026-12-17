@@ -34,7 +34,7 @@ Each fleet speaks its own wire under the same root:
 | [`printer-print.json`](machine-streams/printer-print.json) | A printer is reachable, answers `pushall`, prints the file on its card and finishes |
 | [`printer-filament-out.json`](machine-streams/printer-filament-out.json) | A printer runs out of filament partway, pauses, and finishes once resumed |
 | [`printer-pause-stop.json`](machine-streams/printer-pause-stop.json) | A person pauses a running print, resumes it, then stops it |
-| [`gantry-moves.json`](machine-streams/gantry-moves.json) | The gantry reports ready, swaps a printed plate for a blank one, then plates a bare bed |
+| [`gantry-moves.json`](machine-streams/gantry-moves.json) | The gantry reports ready, unloads a printed plate and seats a blank one, then plates a bare bed |
 | [`station-visit.json`](machine-streams/station-visit.json) | A station scans a carrier in, reads its files from the share, works it and passes it on, with a receipt for each event |
 
 The printer streams end while the connector is still running. On a live site, a connector that stops publishes `0` on each printer's `.../bridge` as it goes, so the printers read down until a connector runs again. A connector that loses the lead to another node leaves `.../bridge` as it was, and the next leader carries on.
@@ -141,16 +141,16 @@ The gantry speaks the line spec, the same envelope and topics as the stations, a
 |---|---|---|---|
 | 1 | `connection_status` | BIRTH, with a Last Will registered at connect; a heartbeat every 60 seconds | The gantry is online |
 | 2 | `ready_for_work` | the envelope, `retry`, `carrier_id: null`, an empty `payload` | A ready row: the gateway may send one action |
-| 3 | `process_job_create` to the gantry | `command_id`, `process_job_id`, `process_type: plate_transfer` (an agreed extension), `processing_mode: PROCESS`, `recipe` with `recipe_id: move-plate` and `process_parameters` `{ action: SWAP, LOAD or UNLOAD, target_machine_id: the printer's serial, plate_type }`, and one unit `{ product_id: the unit, work_order_id, carrier_id: the plate expected on the bed, nest_id: gripper }` | The action's handoff is sent; the twin's `working` row watches it |
+| 3 | `process_job_create` to the gantry | `command_id`, `process_job_id`, `process_type: plate_transfer` (an agreed extension), `processing_mode: PROCESS`, `recipe` with `recipe_id: move-plate` and `process_parameters` `{ action: UNLOAD or LOAD, target_machine_id: the printer's serial, plate_type }`, and one unit `{ product_id: the unit, work_order_id, carrier_id: the plate expected on the bed, nest_id: gripper }` | The action's handoff is sent; the twin's `working` row watches it |
 | 4 | `process_job_create_ack` | `ACCEPTED`, or `REJECTED` with `reason_code` (`INVALID_PAYLOAD`); `detail`, `process_job_id`, and `responding_to_uuid`: the job's `message_id` | The handoff is claimed, or refused |
 | 5 | `process_start` | `carrier_id`, the plate the gantry read at pick | Kept on the watch |
 | 6 | `processing_event_occurred` | `event_code` `TRAY_PICKED`, `EMPTY_TRAY_PLACED` (with the blank plate in `carrier_id`), `TRAY_ON_OUTFEED`; `event_sequence` 1 to 3 per unit within the job, `event_catalog_version`, `process_step` | Each event is an item on the watch |
 | 7 | `process_end` | `COMPLETED`, `PASS`, `fail_reason_code: 0`, `start_ts`, `stop_ts`, `duration_sec`, and `payload.placed_carrier_id`, the blank plate now on the bed | The printer's `harvesting` need resolves as the gantry; the unit's `printing` need resolves as the printer with the plate read at pick; the printer goes to `idling` on the blank one |
-| 8 | `product_exit` | `NORMAL_TRANSFER`, `destination_station_id: edge-01` | The printed plate is on the outfeed, on its way to edging |
+| 8 | `product_exit` | `NORMAL_TRANSFER`, `destination_station_id: edge-01`, and `payload.placed_carrier_id`, the blank plate seated in its place | The printed plate is on the outfeed, on its way to edging |
 | 9 | `event_receipt` to the gantry | One per `process_start`, `process_end` and `product_exit` | |
 | 10 | `machine_state_change`, `ready_for_work` | PackML `state_previous: EXECUTE`, `state_current: IDLE`, then ready again | The gantry is `waiting`; the next action may go |
 
-The blank plate is seated before the printed one goes to the outfeed, since the gantry carries both. A harvest is `SWAP`, a printer with a bare bed gets `LOAD`, and `UNLOAD` lifts a plate off a printer leaving the pool. A repeated `process_job_create` gets its stored acknowledgement again and nothing moves twice. An idle gantry repeats `ready_for_work` with its heartbeat, so a site that was down when it first said it still sends it work.
+The blank plate is seated before the printed one goes to the outfeed, since the gantry carries both. A harvest is `UNLOAD`, which always seats a blank plate in the same visit, and a printer with a bare bed gets `LOAD`. A repeated `process_job_create` gets its stored acknowledgement again and nothing moves twice. An idle gantry repeats `ready_for_work` with its heartbeat, so a site that was down when it first said it still sends it work.
 
 | What happens | On the site |
 |---|---|

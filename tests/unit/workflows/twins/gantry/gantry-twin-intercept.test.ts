@@ -29,7 +29,7 @@ vi.mock('../../../../../src/activities/machines/fleet', () => ({
 const waits = conditional as unknown as Mock;
 const ID = 'twin-gantry-01';
 const input: GantryTwinInput = { siteId: 'site-1', fleetId: 'gantry', machineId: 'gantry-01', serialNumber: 'gantry-01', position: 1, moveTimeout: '2m', plateType: 'textured-pei' };
-const SWAP_STOP = { needId: 'n-1', serialNumber: 'PRN-001', machineId: 'p1s-01', position: 1, kind: 'harvest', move: GANTRY_MOVE.SWAP, carrierId: 'PL-1', unitId: 'T-8407' };
+const UNLOAD_STOP = { needId: 'n-1', serialNumber: 'PRN-001', machineId: 'p1s-01', position: 1, kind: 'harvest', move: GANTRY_MOVE.UNLOAD, carrierId: 'PL-1', unitId: 'T-8407' };
 
 beforeEach(() => {
   waits.mockReset();
@@ -73,12 +73,12 @@ describe('a person steps in on the gantry', () => {
     expect(service.envelope).toEqual({ formDefaults: { line: 'line-01', cell: 'print', plateType: 'textured-pei', note: 'plate stuck in the gripper' } });
   });
 
-  it('names the printer and the order on a swap, and sends the action as a handoff before it watches', async () => {
-    scriptWaits(waits, { [`${ID}-1-waiting`]: SWAP_STOP, [`${ID}-2-working-watch`]: null });
+  it('names the printer and the order on an unload, and sends the action as a handoff before it watches', async () => {
+    scriptWaits(waits, { [`${ID}-1-waiting`]: UNLOAD_STOP, [`${ID}-2-working-watch`]: null });
     await gantryTwin(input);
-    expect(waitConfig(waits, `${ID}-2-working-watch`).description).toBe('gantry-01 swaps the plate on PRN-001 for T-8407');
+    expect(waitConfig(waits, `${ID}-2-working-watch`).description).toBe('gantry-01 unloads the plate from PRN-001 for T-8407');
     const parked = vi.mocked(handoff.openHandoff).mock.calls[0][0] as any;
-    expect(parked.metadata).toMatchObject({ jobId: `${ID}-2-working`, parameters: { action: GANTRY_MOVE.SWAP, targetMachineId: 'PRN-001', plateType: 'textured-pei' } });
+    expect(parked.metadata).toMatchObject({ jobId: `${ID}-2-working`, parameters: { action: GANTRY_MOVE.UNLOAD, targetMachineId: 'PRN-001', plateType: 'textured-pei' } });
     expect(waitConfig(waits, `${ID}-2-working-watch`).metadata).toMatchObject({ printer: 'PRN-001', unitId: 'T-8407' });
   });
 });
@@ -92,8 +92,8 @@ describe('the gantry works one action', () => {
     ],
   });
 
-  it('an arrived swap resolves the printer need with the plate seated and the plate it took away, then waits again', async () => {
-    scriptWaits(waits, { [`${ID}-1-waiting`]: SWAP_STOP, [`${ID}-2-working-watch`]: arrived('PL-1', 'PL-NEW'), [`${ID}-3-waiting`]: null });
+  it('an arrived unload resolves the printer need with the plate seated and the plate it took away, then waits again', async () => {
+    scriptWaits(waits, { [`${ID}-1-waiting`]: UNLOAD_STOP, [`${ID}-2-working-watch`]: arrived('PL-1', 'PL-NEW'), [`${ID}-3-waiting`]: null });
     await gantryTwin(input);
     expect(needs.resolveNeedAs).toHaveBeenCalledWith('line-controller-site-1-gantry', 'n-1', { outcome: 'done', carrierId: 'PL-NEW', pickedCarrierId: 'PL-1', gantry: 'gantry-01' });
     expect(handoff.withdrawHandoff).not.toHaveBeenCalled();
@@ -101,7 +101,7 @@ describe('the gantry works one action', () => {
 
   it('a withdrawn action fails the need with the gantry reason and sends the gantry to servicing', async () => {
     scriptWaits(waits, {
-      [`${ID}-1-waiting`]: SWAP_STOP,
+      [`${ID}-1-waiting`]: UNLOAD_STOP,
       [`${ID}-2-working-watch`]: { matched: 'on:withdrawn', $accumulated: [{ itemKey: 'withdrawn', payload: { kind: 'withdrawn', reason: 'INVALID_PAYLOAD' } }] },
       [`${ID}-3-${GANTRY_STATE.SERVICING}`]: null,
     });
@@ -112,7 +112,7 @@ describe('the gantry works one action', () => {
 
   it('a bed with no part fails the need and the gantry goes back to waiting', async () => {
     scriptWaits(waits, {
-      [`${ID}-1-waiting`]: SWAP_STOP,
+      [`${ID}-1-waiting`]: UNLOAD_STOP,
       [`${ID}-2-working-watch`]: { matched: 'on:withdrawn', $accumulated: [{ itemKey: 'withdrawn', payload: { kind: 'withdrawn', reason: 'no-part-on-bed' } }] },
       [`${ID}-3-waiting`]: null,
     });
@@ -123,7 +123,7 @@ describe('the gantry works one action', () => {
 
   it('an alarm during the action fails the need with the alarm code', async () => {
     scriptWaits(waits, {
-      [`${ID}-1-waiting`]: SWAP_STOP,
+      [`${ID}-1-waiting`]: UNLOAD_STOP,
       [`${ID}-2-working-watch`]: { matched: 'is:alarm=raised', $accumulated: [{ itemKey: 'alarm:a', payload: { kind: 'alarm', code: 'BAY-OCCUPIED' } }] },
       [`${ID}-3-${GANTRY_STATE.SERVICING}`]: null,
     });
@@ -134,7 +134,7 @@ describe('the gantry works one action', () => {
 
   it('an alarm after the pick names the plate it took off the bed', async () => {
     scriptWaits(waits, {
-      [`${ID}-1-waiting`]: SWAP_STOP,
+      [`${ID}-1-waiting`]: UNLOAD_STOP,
       [`${ID}-2-working-watch`]: {
         matched: 'is:alarm=raised',
         $accumulated: [
@@ -149,7 +149,7 @@ describe('the gantry works one action', () => {
   });
 
   it('withdraws the action it gave up on before the need is resolved, so no handoff is left open', async () => {
-    scriptWaits(waits, { [`${ID}-1-waiting`]: SWAP_STOP, [`${ID}-2-working-watch`]: false, [`${ID}-3-${GANTRY_STATE.SERVICING}`]: null });
+    scriptWaits(waits, { [`${ID}-1-waiting`]: UNLOAD_STOP, [`${ID}-2-working-watch`]: false, [`${ID}-3-${GANTRY_STATE.SERVICING}`]: null });
     await gantryTwin(input);
     const withdrew = vi.mocked(handoff.withdrawHandoff).mock.invocationCallOrder[0];
     const resolved = vi.mocked(needs.resolveNeedAs).mock.invocationCallOrder[0];

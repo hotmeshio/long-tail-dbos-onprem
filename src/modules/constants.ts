@@ -117,11 +117,11 @@ export const HANDLER = {
 } as const;
 
 /**
- * The one action the gantry is sent at a time: lift a printed plate onto the
- * outfeed and seat a blank one in the same visit, seat a blank plate on a bare
- * bed, or lift a plate off a printer leaving the pool.
+ * The one action the gantry is sent at a time: unload a printed plate onto the
+ * outfeed and seat a blank one in the same visit, or seat a blank plate on a
+ * bare bed.
  */
-export const GANTRY_MOVE = { SWAP: 'SWAP', LOAD: 'LOAD', UNLOAD: 'UNLOAD' } as const;
+export const GANTRY_MOVE = { UNLOAD: 'UNLOAD', LOAD: 'LOAD' } as const;
 export type GantryMove = typeof GANTRY_MOVE[keyof typeof GANTRY_MOVE];
 /** What the gantry reports during an action, in order: the blank plate is seated before the printed one leaves. */
 export const GANTRY_EVENT = { TRAY_PICKED: 'TRAY_PICKED', EMPTY_TRAY_PLACED: 'EMPTY_TRAY_PLACED', TRAY_ON_OUTFEED: 'TRAY_ON_OUTFEED' } as const;

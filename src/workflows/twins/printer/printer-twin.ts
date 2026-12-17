@@ -268,7 +268,7 @@ async function awaitHarvest(key: string, input: PrinterTwinInput, twin: PrinterT
       ...(twin.unitId ? { unitId: twin.unitId } : {}),
       carrierId: twin.carrierId,
       completedAt,
-      move: GANTRY_MOVE.SWAP,
+      move: GANTRY_MOVE.UNLOAD,
       kind: STOP_KIND.HARVEST,
       machineState: PRINTER_STATE.HARVESTING,
     },

@@ -8,7 +8,7 @@ vi.mock('../../../../src/config/workflow-bot', () => ({ workflowBotId: vi.fn(asy
 
 import { openHandoff, withdrawHandoff, type HandoffRow } from '../../../../src/activities/machines/handoff';
 
-const ROW = { role: 'gantry', type: 'handoff', description: 'gantry-01 swaps the plate on PRN-001', metadata: { jobId: 'job-1' }, signal_key: 'handoff:job-1' } as unknown as HandoffRow;
+const ROW = { role: 'gantry', type: 'handoff', description: 'gantry-01 unloads the plate from PRN-001', metadata: { jobId: 'job-1' }, signal_key: 'handoff:job-1' } as unknown as HandoffRow;
 
 beforeEach(() => { create.mockReset(); cancel.mockReset(); });
 

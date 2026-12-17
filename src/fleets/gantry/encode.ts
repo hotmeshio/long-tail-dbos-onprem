@@ -44,7 +44,7 @@ export function moveFields(command: SpecCommand): MoveFields | null {
   const args = (command.args ?? {}) as Record<string, any>;
   const parameters = (args.parameters ?? {}) as Record<string, unknown>;
   const unit = Array.isArray(args.units) ? args.units[0] : null;
-  const action = String(parameters.action ?? GANTRY_MOVE.SWAP);
+  const action = String(parameters.action ?? GANTRY_MOVE.UNLOAD);
   const target = parameters.targetMachineId;
   if (typeof target !== 'string' || !target || !args.jobId) return null;
   const jobId = String(args.jobId);

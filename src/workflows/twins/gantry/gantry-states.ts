@@ -10,7 +10,7 @@ export interface GantryStopJob {
   machineId: string;
   position: number;
   kind: StopKind;
-  /** The action the printer's need asks for; a harvest swaps unless it says unload. */
+  /** The action the printer's need asks for; a harvest unloads and seats a blank plate. */
   move: GantryMove | null;
   /** The plate the site expects on the bed. */
   carrierId: string | null;

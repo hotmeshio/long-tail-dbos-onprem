@@ -52,7 +52,7 @@ export async function makeGantryHarness(settings: Partial<GantrySettings> = {}) 
   const sent = new SentMoves();
   /** Send one action as the site's codec writes it; returns its message. */
   const sendMove = (request: MoveRequest = {}, cmdId: string = randomUUID(), attempt = 1): Record<string, any> => {
-    const move = request.move ?? GANTRY_MOVE.SWAP;
+    const move = request.move ?? GANTRY_MOVE.UNLOAD;
     const unitId = request.unitId ?? 'A-1042-1';
     const args = {
       jobId: request.jobId ?? `job-${cmdId}`,

@@ -41,7 +41,7 @@ describe('MockGantry', () => {
     expect(events(MESSAGE.READY_FOR_WORK)[0]).toMatchObject({ carrier_id: null, payload: {} });
   });
 
-  it('swaps: reads the plate at pick, seats the blank before the printed plate leaves, and names the seated plate', async () => {
+  it('unloads: reads the plate at pick, seats the blank before the printed plate leaves, and names the seated plate', async () => {
     const { sendMove, settle, names, events, entered, gantry } = await rig();
     const sent = sendMove({ printer: 'PRN-002', carrierId: 'PL-7' });
     await settle();
@@ -55,7 +55,7 @@ describe('MockGantry', () => {
       [GANTRY_EVENT.TRAY_PICKED, 1, 'PL-7'], [GANTRY_EVENT.EMPTY_TRAY_PLACED, 2, 'PL-NEW'], [GANTRY_EVENT.TRAY_ON_OUTFEED, 3, 'PL-7'],
     ]);
     expect(events(MESSAGE.PROCESSING_EVENT_OCCURRED)[0]).toMatchObject({
-      work_order_id: 'A-1042-1', recipe_id: 'move-plate', recipe_version: '1', event_catalog_version: 'gantry-1', process_step: GANTRY_MOVE.SWAP,
+      work_order_id: 'A-1042-1', recipe_id: 'move-plate', recipe_version: '1', event_catalog_version: 'gantry-1', process_step: GANTRY_MOVE.UNLOAD,
       payload: { target_machine_id: 'PRN-002' },
     });
     expect(events(MESSAGE.PROCESS_END)[0]).toMatchObject({
@@ -63,7 +63,7 @@ describe('MockGantry', () => {
       carrier_id: 'PL-7', consumed_lots: [], artifacts: [], payload: { target_machine_id: 'PRN-002', placed_carrier_id: 'PL-NEW' },
     });
     expect(events(MESSAGE.PROCESS_END)[0].duration_sec).toEqual(expect.any(Number));
-    expect(events(MESSAGE.PRODUCT_EXIT)[0]).toMatchObject({ carrier_id: 'PL-7', departure_reason: DEPARTURE.NORMAL_TRANSFER, destination_station_id: 'mount-01' });
+    expect(events(MESSAGE.PRODUCT_EXIT)[0]).toMatchObject({ carrier_id: 'PL-7', departure_reason: DEPARTURE.NORMAL_TRANSFER, destination_station_id: 'mount-01', payload: { placed_carrier_id: 'PL-NEW' } });
     expect(entered).toEqual(['PL-7']);
     expect(gantry.position).toBe('PRN-002');
   });
@@ -77,7 +77,7 @@ describe('MockGantry', () => {
       [MACHINE_STATE.IDLE, MACHINE_STATE.EXECUTE], [MACHINE_STATE.EXECUTE, MACHINE_STATE.IDLE],
     ]);
     expect(changes[0]).toMatchObject({
-      state_model: STATE_MODEL, unit_mode_current: UNIT_MODE.PRODUCE, safety_state: SAFETY_STATE.NORMAL, state_reason_code: GANTRY_MOVE.SWAP, carrier_id: null,
+      state_model: STATE_MODEL, unit_mode_current: UNIT_MODE.PRODUCE, safety_state: SAFETY_STATE.NORMAL, state_reason_code: GANTRY_MOVE.UNLOAD, carrier_id: null,
     });
   });
 
@@ -92,15 +92,6 @@ describe('MockGantry', () => {
     expect(events(MESSAGE.PROCESS_END)[0].payload).toEqual({ target_machine_id: 'PRN-002', placed_carrier_id: 'PL-NEW' });
     expect(events(MESSAGE.PRODUCT_EXIT)).toEqual([]);
     expect(entered).toEqual([]);
-  });
-
-  it('unloads a printer leaving the pool: the plate goes out and nothing is seated', async () => {
-    const { sendMove, settle, events, entered } = await rig();
-    sendMove({ move: GANTRY_MOVE.UNLOAD, carrierId: 'PL-9' });
-    await settle();
-    expect(events(MESSAGE.PROCESSING_EVENT_OCCURRED).map((e) => e.event_code)).toEqual([GANTRY_EVENT.TRAY_PICKED, GANTRY_EVENT.TRAY_ON_OUTFEED]);
-    expect(events(MESSAGE.PROCESS_END)[0].payload).toEqual({ target_machine_id: 'PRN-002', placed_carrier_id: null });
-    expect(entered).toEqual(['PL-9']);
   });
 
   it('says graceful shutdown on stop, and leaves a Last Will that reads offline', async () => {

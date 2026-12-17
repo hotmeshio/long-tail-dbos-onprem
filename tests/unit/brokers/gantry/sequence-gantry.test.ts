@@ -53,14 +53,14 @@ describe('sequenceGantry', () => {
   });
 
   it('binds the chosen stop: the need is held for the gantry, the gantry is handed the stop', async () => {
-    const harvest = stop(3, STOP_KIND.HARVEST, { move: GANTRY_MOVE.SWAP, carrierId: 'PLT-9' });
+    const harvest = stop(3, STOP_KIND.HARVEST, { move: GANTRY_MOVE.UNLOAD, carrierId: 'PLT-9' });
     const { ctx, escalations } = floor([gantry()], [harvest]);
     expect(await sequenceGantry(ctx)).toEqual({ counts: { free: 1, stops: 1, sent: 1 } });
     expect(escalations.bind).toHaveBeenCalledWith({
       need: { id: 'stop-3', holdMinutes: GANTRY_HOLD_MINUTES, metadata: { gantry: 'GAN-001' } },
       offer: {
         signalKey: 'twin-gantry-01',
-        payload: { needId: 'stop-3', serialNumber: 'PRN-003', machineId: 'p1s-03', position: 3, kind: STOP_KIND.HARVEST, move: GANTRY_MOVE.SWAP, carrierId: 'PLT-9', unitId: null },
+        payload: { needId: 'stop-3', serialNumber: 'PRN-003', machineId: 'p1s-03', position: 3, kind: STOP_KIND.HARVEST, move: GANTRY_MOVE.UNLOAD, carrierId: 'PLT-9', unitId: null },
       },
       assignee: 'line-controller-site-1-gantry',
     });

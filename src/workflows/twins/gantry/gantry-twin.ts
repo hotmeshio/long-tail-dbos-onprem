@@ -124,8 +124,8 @@ function needResolution(input: GantryTwinInput, outcome: MoveOutcome) {
 /**
  * One action at the printer, then its need resolves as the gantry. The action
  * is a handoff the gateway sends once the gantry is ready for work; the twin
- * watches the gantry's reports for it. A harvest swaps plates in one visit, a
- * bare bed gets a load, and a printer leaving the pool gets an unload.
+ * watches the gantry's reports for it. A harvest unloads the printed plate and
+ * seats a blank one in one visit, and a bare bed gets a load.
  */
 async function awaitMoves(key: string, input: GantryTwinInput, twin: GantryTwinState): Promise<GantryWake> {
   const stop = twin.stop;

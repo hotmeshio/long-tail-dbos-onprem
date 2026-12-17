@@ -26,14 +26,14 @@ const dispatch = (action: string, extra: Record<string, unknown> = {}) => ({
 
 describe('moveFields', () => {
   it('reads one action from the dispatch of a gantry handoff, in the spec\'s job shape', () => {
-    expect(moveFields(dispatch(GANTRY_MOVE.SWAP))).toEqual({
+    expect(moveFields(dispatch(GANTRY_MOVE.UNLOAD))).toEqual({
       process_job_id: 'job-1',
       process_type: PLATE_TRANSFER,
       processing_mode: 'PROCESS',
       recipe: {
         recipe_id: 'move-plate',
         recipe_version: '1',
-        process_parameters: { action: GANTRY_MOVE.SWAP, target_machine_id: 'PRN-002', plate_type: 'textured-pei' },
+        process_parameters: { action: GANTRY_MOVE.UNLOAD, target_machine_id: 'PRN-002', plate_type: 'textured-pei' },
         artifacts: [],
       },
       units: [{ product_id: 'A-1042-1', work_order_id: 'A-1042-1', carrier_id: 'PL-7', nest_id: 'gripper' }],
@@ -41,7 +41,7 @@ describe('moveFields', () => {
   });
 
   it('sends no expiry: the spec has none', () => {
-    expect(moveFields(dispatch(GANTRY_MOVE.SWAP))).not.toHaveProperty('expires_at');
+    expect(moveFields(dispatch(GANTRY_MOVE.UNLOAD))).not.toHaveProperty('expires_at');
   });
 
   it('names the job as the unit and expects no plate for a load', () => {
@@ -51,41 +51,41 @@ describe('moveFields', () => {
   });
 
   it('defaults the recipe and work order when the dispatch names neither', () => {
-    const bare = moveFields(dispatch(GANTRY_MOVE.SWAP, { recipe: undefined, orderRef: undefined }));
+    const bare = moveFields(dispatch(GANTRY_MOVE.UNLOAD, { recipe: undefined, orderRef: undefined }));
     expect(bare?.recipe).toMatchObject({ recipe_id: 'move-plate', recipe_version: '1' });
     expect(bare?.units[0].work_order_id).toBe('A-1042-1');
   });
 
   it('reads nothing without a printer to go to', () => {
-    expect(moveFields(dispatch(GANTRY_MOVE.SWAP, { parameters: { action: GANTRY_MOVE.SWAP } }))).toBeNull();
+    expect(moveFields(dispatch(GANTRY_MOVE.UNLOAD, { parameters: { action: GANTRY_MOVE.UNLOAD } }))).toBeNull();
   });
 });
 
 describe('encodeMove', () => {
   it('sends a dispatch as process_job_create on the commands topic, under a message id from its command id', () => {
     const sent = new SentMoves();
-    const [wire] = encodeMove('line/v1', 'America/Chicago', ident, dispatch(GANTRY_MOVE.SWAP), sent);
+    const [wire] = encodeMove('line/v1', 'America/Chicago', ident, dispatch(GANTRY_MOVE.UNLOAD), sent);
     const message = JSON.parse(wire.payload);
     expect(wire.topic).toBe('line/v1/site-1/gantry/host-eqp/gantry-01/commands');
     expect(keysOf(message)).toEqual(specKeysOf(MESSAGE.PROCESS_JOB_CREATE));
     expect(message).toMatchObject({
       message_name: MESSAGE.PROCESS_JOB_CREATE, schema_version: '1.2', command_id: 'cmd-1', retry: 0, ts: '2026-12-09T15:00:00.000Z',
-      process_job_id: 'job-1', process_type: PLATE_TRANSFER, recipe: { process_parameters: { action: GANTRY_MOVE.SWAP, target_machine_id: 'PRN-002' } },
+      process_job_id: 'job-1', process_type: PLATE_TRANSFER, recipe: { process_parameters: { action: GANTRY_MOVE.UNLOAD, target_machine_id: 'PRN-002' } },
     });
     expect(message.message_id).toBe(stableMessageId('cmd-1', MESSAGE.PROCESS_JOB_CREATE));
     expect(sent.cmdOf(message.message_id)).toBe('cmd-1');
   });
 
   it('keeps the message id on a resend and counts it in retry', () => {
-    const first = JSON.parse(encodeMove('line/v1', 'UTC', ident, dispatch(GANTRY_MOVE.SWAP), new SentMoves())[0].payload);
-    const again = JSON.parse(encodeMove('line/v1', 'UTC', ident, { ...dispatch(GANTRY_MOVE.SWAP), attempt: 2, retry: true }, new SentMoves())[0].payload);
+    const first = JSON.parse(encodeMove('line/v1', 'UTC', ident, dispatch(GANTRY_MOVE.UNLOAD), new SentMoves())[0].payload);
+    const again = JSON.parse(encodeMove('line/v1', 'UTC', ident, { ...dispatch(GANTRY_MOVE.UNLOAD), attempt: 2, retry: true }, new SentMoves())[0].payload);
     expect(again.message_id).toBe(first.message_id);
     expect([first.retry, again.retry]).toEqual([0, 1]);
   });
 
   it('sends nothing for any other op, or a dispatch it cannot read', () => {
     expect(encodeMove('line/v1', 'UTC', ident, { cmdId: 'c', op: Machines.OP.CANCEL, args: {} }, new SentMoves())).toEqual([]);
-    expect(encodeMove('line/v1', 'UTC', ident, dispatch(GANTRY_MOVE.SWAP, { jobId: undefined }), new SentMoves())).toEqual([]);
+    expect(encodeMove('line/v1', 'UTC', ident, dispatch(GANTRY_MOVE.UNLOAD, { jobId: undefined }), new SentMoves())).toEqual([]);
   });
 });
 
