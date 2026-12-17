@@ -40,10 +40,10 @@ beforeEach(() => {
 });
 
 describe('the printer asks the gantry', () => {
-  it('asks for a swap on a harvest, naming the plate it expects aboard', async () => {
+  it('asks for an unload on a harvest, naming the plate it expects aboard', async () => {
     scriptWaits(waits, { [`${ID}-1-harvesting`]: false, [`${ID}-2-harvesting`]: null, [`${ID}-3-${PRINTER_STATE.SERVICING}`]: null });
     await printerTwin(harvesting());
-    expect(waitConfig(waits, `${ID}-1-harvesting`).metadata).toMatchObject({ kind: STOP_KIND.HARVEST, move: GANTRY_MOVE.SWAP, carrierId: 'PL-1', unitId: 'T-9001-1' });
+    expect(waitConfig(waits, `${ID}-1-harvesting`).metadata).toMatchObject({ kind: STOP_KIND.HARVEST, move: GANTRY_MOVE.UNLOAD, carrierId: 'PL-1', unitId: 'T-9001-1' });
     expect(waitConfig(waits, `${ID}-1-harvesting`).metadata).not.toHaveProperty('reload');
   });
 

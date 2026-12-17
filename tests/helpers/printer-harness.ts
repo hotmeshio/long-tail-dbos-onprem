@@ -10,7 +10,7 @@ import { deviceTopic } from '../../src/fleets/printer/bambu/protocol';
 import { memoryBridge } from './memory-bridge';
 import { MockPrinter, type PrinterSettings } from '../../mock/machines/printer';
 import type { PrinterLink } from '../../mock/machines/printer-broker';
-import { cardTls, type CardTls } from '../../mock/machines/printer-card';
+import { printerTls, type PrinterTls } from '../../mock/machines/printer-tls';
 import { FLEET } from '../../src/modules/constants';
 import { floorFleet } from './station-harness';
 
@@ -19,9 +19,9 @@ export const ACCESS_CODE = 'mock-printer';
 export const FILE = 'A-1042-1.gcode.3mf';
 const OBSERVER = 'test-observer';
 
-let tls: CardTls | undefined;
-/** One certificate for every test printer. */
-export const testTls = () => (tls ??= cardTls(mkdtempSync(join(tmpdir(), 'printer-tls-'))));
+let tls: PrinterTls | undefined;
+/** One certificate for the test printer, issued to its serial. */
+export const testTls = () => (tls ??= printerTls(floorFleet(FLEET.PRINTER).machines[0].address ?? 'PRN-001', mkdtempSync(join(tmpdir(), 'printer-tls-'))));
 
 /** A print request for the file on the card, as the codec builds it. */
 export function projectFile(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -49,7 +49,7 @@ function memoryPrinterLink(broker: InstanceType<typeof Machines.MemoryBroker>, c
 }
 
 /** How the test site logs in to its printers' brokers. */
-const SITE_ENV = { BAMBU_HOSTS: '*:printer', BAMBU_ACCESS_CODES: `*:${ACCESS_CODE}`, BAMBU_MQTT_TLS: 'false' };
+const SITE_ENV = { BAMBU_HOSTS: '*:printer', BAMBU_ACCESS_CODES: `*:${ACCESS_CODE}` };
 
 /** A mock P1S on an in-memory broker of its own, with an observer that hears its report topic. */
 export function makePrinterHarness(settings: Partial<PrinterSettings> = {}) {
@@ -57,7 +57,7 @@ export function makePrinterHarness(settings: Partial<PrinterSettings> = {}) {
   const fleet = floorFleet(FLEET.PRINTER);
   const def = fleet.machines[0];
   const printer = new MockPrinter(def, fleet, memoryPrinterLink(broker, `printer-${def.machineId}`), {
-    cycleMs: 22, card: { port: 0, code: ACCESS_CODE, tls: testTls() }, ...settings,
+    cycleMs: 22, card: { port: 0, code: ACCESS_CODE }, tls: testTls(), ...settings,
   });
   const topic = (channel: string) => deviceTopic(def.address ?? def.machineId, channel);
   /** The printer's channel on the site broker, where the connector carries it. */

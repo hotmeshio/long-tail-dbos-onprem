@@ -9,10 +9,9 @@
  *   BAMBU_MQTT_PORTS=p1s-01:8801         8883 when unset
  *   BAMBU_ACCESS_CODES=*:<code>
  *
- * The printer's broker speaks TLS (BAMBU_MQTT_TLS=false for the mock printers).
- * Its certificate is issued to its serial by Bambu's CA: with BAMBU_CA_FILE the
- * site checks it against that CA, otherwise it accepts the printer's certificate,
- * as it does for FTPS.
+ * The printer's broker speaks TLS. Its certificate is issued to its serial by
+ * Bambu's CA: with BAMBU_CA_FILE the site checks it against that CA, otherwise
+ * it accepts the printer's certificate, as it does for FTPS.
  */
 
 import type { Machines } from '@hotmeshio/long-tail';
@@ -78,13 +77,13 @@ export function printerMqttPort(machineId: string, env: Env = process.env): numb
 /** The printer's own MQTT broker, as the site's connector logs in to it; throws when the site has no host or code for it. */
 export function printerBroker(machineId: string, env: Env = process.env): Machines.MqttEndpoint {
   const { host, code } = printerAccess(machineId, env);
-  const tls = env.BAMBU_MQTT_TLS !== 'false';
   const caFile = env.BAMBU_CA_FILE || undefined;
   return {
-    url: `${tls ? 'mqtts' : 'mqtt'}://${host}:${printerMqttPort(machineId, env)}`,
+    url: `mqtts://${host}:${printerMqttPort(machineId, env)}`,
     protocolVersion: PRINTER_MQTT_PROTOCOL,
     username: PRINTER_LOGIN.USER,
     password: code,
-    ...(tls ? { verifyServer: caFile ? 'chain' as const : 'none' as const, ...(caFile ? { caFile } : {}) } : {}),
+    // The certificate names the serial, not the address, so the CA check is by chain alone
+    ...(caFile ? { verifyServer: 'chain' as const, caFile } : { verifyServer: 'none' as const }),
   };
 }

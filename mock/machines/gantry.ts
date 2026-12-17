@@ -243,9 +243,8 @@ export class MockGantry {
   private async run(action: Action): Promise<void> {
     const { action: move, printer, jobId, productId, workOrderId, recipeId, recipeVersion } = action;
     const picks = move !== GANTRY_MOVE.LOAD;
-    const places = move !== GANTRY_MOVE.UNLOAD;
     const unit = { process_job_id: jobId, product_id: productId };
-    const steps = (picks ? 2 : 0) + (places ? 1 : 0);
+    const steps = (picks ? 2 : 0) + 1;
     const pace = this.settings.programs?.pace(productId);
     const step = (pace ? pace.gantrySeconds * 1000 : this.settings.cycleMs) / Math.max(1, steps);
     const startTs = new Date();
@@ -283,7 +282,7 @@ export class MockGantry {
     }
 
     // 2. The events, in order: picked, the blank seated, the printed plate on the outfeed
-    const placed = places ? (this.settings.mintPlate ?? mintPlate)() : null;
+    const placed = (this.settings.mintPlate ?? mintPlate)();
     const events: Array<[string, string]> = [];
     if (picked) events.push([GANTRY_EVENT.TRAY_PICKED, picked]);
     if (placed) events.push([GANTRY_EVENT.EMPTY_TRAY_PLACED, placed]);
@@ -303,7 +302,7 @@ export class MockGantry {
       fail_reason_code: GANTRY_DEFECT.NONE, defect_catalog_version: GANTRY_DEFECT_CATALOG, ...timing(), consumed_lots: [], artifacts: [],
     }, { target_machine_id: printer, placed_carrier_id: placed }, null, recipeId);
     if (picked) {
-      await this.event(MESSAGE.PRODUCT_EXIT, { ...unit, carrier_id: picked, departure_reason: DEPARTURE.NORMAL_TRANSFER, destination_station_id: this.floor.firstStation() });
+      await this.event(MESSAGE.PRODUCT_EXIT, { ...unit, carrier_id: picked, departure_reason: DEPARTURE.NORMAL_TRANSFER, destination_station_id: this.floor.firstStation() }, { placed_carrier_id: placed });
     }
     await this.state(MACHINE_STATE.EXECUTE, MACHINE_STATE.IDLE, move);
     log(LOG_EVENTS.GANTRY_MOVE_DONE, { action: move, printer, picked, placed });

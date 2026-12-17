@@ -39,7 +39,7 @@ describe('MockGantry trouble', () => {
     expect(logged.contexts(LOG_EVENTS.GANTRY_MOVE_FAILED)).toEqual([expect.objectContaining({ reason: REASON_CODE.INVALID_PAYLOAD })]);
   });
 
-  it('rejects a swap that names no plate to pick', async () => {
+  it('rejects an unload that names no plate to pick', async () => {
     const { sendMove, settle, acks } = await rig();
     sendMove({ carrierId: null });
     await settle();

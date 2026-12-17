@@ -42,9 +42,8 @@ services:
       PRINT_FILAMENT: ${PRINT_FILAMENT:-PLA}
       BAMBU_HOSTS: ${BAMBU_HOSTS:-*:machines}
       BAMBU_FTPS_PORTS: ${BAMBU_FTPS_PORTS:-p1s-01:9901,p1s-02:9902,p1s-03:9903,p1s-04:9904,p1s-05:9905,p1s-06:9906,p1s-07:9907,p1s-08:9908}
-      # The connector logs in to each mock printer's own broker, as it would a P1S's (TLS on 8883).
+      # The connector logs in to each mock printer's own broker over TLS, as it would a P1S's on 8883.
       BAMBU_MQTT_PORTS: ${BAMBU_MQTT_PORTS:-p1s-01:8801,p1s-02:8802,p1s-03:8803,p1s-04:8804,p1s-05:8805,p1s-06:8806,p1s-07:8807,p1s-08:8808}
-      BAMBU_MQTT_TLS: ${BAMBU_MQTT_TLS:-false}
       BAMBU_ACCESS_CODES: ${BAMBU_ACCESS_CODES:-*:mock-printer}
       SITE_TIMEZONE: ${SITE_TIMEZONE:-America/Chicago}
       SHARE_HOST: ${SHARE_HOST:-site-1}

@@ -1,15 +1,17 @@
 /**
- * A mock printer's own MQTT broker, as a Bambu P1S hosts one on the LAN: the
- * site's connector logs in as bblp with the access code, reads the printer's
- * reports and sends it requests. The printer itself publishes and subscribes
- * in process, so it is always "connected" to its own broker.
+ * A mock printer's own MQTT broker, as a Bambu P1S hosts one on the LAN: MQTT
+ * 3.1.1 over TLS with the printer's certificate, where the site's connector
+ * logs in as bblp with the access code, reads the printer's reports and sends
+ * it requests. The printer itself publishes and subscribes in process, so it
+ * is always "connected" to its own broker.
  */
 
-import { createServer, type Server } from 'node:net';
+import { createServer, type Server } from 'node:tls';
 
 import type { Aedes } from 'aedes' with { 'resolution-mode': 'import' };
 
 import { PRINTER_LOGIN } from '../../src/floor/printer-access';
+import type { PrinterTls } from './printer-tls';
 
 /** MQTT CONNACK: bad user name or password. */
 const BAD_LOGIN = 4;
@@ -29,7 +31,7 @@ export class PrinterBroker implements PrinterLink {
   private broker?: Broker;
   private server?: Server;
 
-  constructor(private readonly port: number, private readonly code: string) {}
+  constructor(private readonly port: number, private readonly code: string, private readonly tls: PrinterTls) {}
 
   get connected(): boolean {
     return !!this.server?.listening;
@@ -50,7 +52,7 @@ export class PrinterBroker implements PrinterLink {
         done(Object.assign(new Error('bad user name or password'), { returnCode: BAD_LOGIN }), false);
       },
     });
-    const server = createServer(broker.handle);
+    const server = createServer({ key: this.tls.key, cert: this.tls.cert }, broker.handle);
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject);
       server.listen(this.port, () => resolve());

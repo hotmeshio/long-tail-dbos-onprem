@@ -25,18 +25,16 @@ export interface MoveOutcome {
   placed: string | null;
 }
 
-/** A harvest swaps plates unless the stop asks for an unload; a bare bed gets a load. */
-export function moveOf(stop: Pick<GantryStopJob, 'kind' | 'move'>): GantryMove {
-  if (stop.kind === STOP_KIND.PLATE) return GANTRY_MOVE.LOAD;
-  return stop.move === GANTRY_MOVE.UNLOAD ? GANTRY_MOVE.UNLOAD : GANTRY_MOVE.SWAP;
+/** A harvest unloads the printed plate and seats a blank one; a bare bed gets a load. */
+export function moveOf(stop: Pick<GantryStopJob, 'kind'>): GantryMove {
+  return stop.kind === STOP_KIND.PLATE ? GANTRY_MOVE.LOAD : GANTRY_MOVE.UNLOAD;
 }
 
-/** The action as a sentence: `gantry-01 swaps the plate on PRN-001 for A-3001-1`. */
+/** The action as a sentence: `gantry-01 unloads the plate from PRN-001 for A-3001-1`. */
 export function moveDescription(serial: string, stop: GantryStopJob): string {
   const move = moveOf(stop);
   if (move === GANTRY_MOVE.LOAD) return `${serial} loads a plate on ${stop.serialNumber}`;
-  const verb = move === GANTRY_MOVE.UNLOAD ? 'unloads the plate from' : 'swaps the plate on';
-  return `${serial} ${verb} ${stop.serialNumber}${stop.unitId ? ` for ${stop.unitId}` : ''}`;
+  return `${serial} unloads the plate from ${stop.serialNumber}${stop.unitId ? ` for ${stop.unitId}` : ''}`;
 }
 
 /**
@@ -124,6 +122,6 @@ export function readMove(wake: WatchWake | null | false, move: GantryMove, jobId
   const picked = pickedPlate(items, jobId);
   const placed = (arrived?.detail?.placedCarrierId as string | undefined) ?? null;
   if (!arrived) return { ok: false, code: (withdrawn?.reason as string | undefined) || GANTRY_FAIL.MOVE_FAILED, picked, placed: null };
-  const seated = move === GANTRY_MOVE.UNLOAD || Boolean(placed);
+  const seated = Boolean(placed);
   return { ok: seated, code: seated ? null : GANTRY_FAIL.MOVE_FAILED, picked, placed };
 }
