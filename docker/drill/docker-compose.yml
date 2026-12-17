@@ -9,6 +9,8 @@ x-node-env: &node-env
   MACHINE_MQTT_URL: mqtt://nats:1883,mqtt://nats-2:1883,mqtt://nats-3:1883
   # Every node answers as "assets" on one shared work volume: the site's asset VIP and file share.
   ASSET_BASE_URL: http://assets:3001
+  # A person is called to an offline machine after the cluster has had time to recover from a lost node.
+  MACHINE_OFFLINE_DEBOUNCE_MS: 60000
 
 x-node: &node
   # One node process, so a stop reaches the app's own shutdown.

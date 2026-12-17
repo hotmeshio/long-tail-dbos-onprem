@@ -3,6 +3,9 @@ import mqtt, { type MqttClient } from 'mqtt';
 
 const { DEVICE_PRESENCE } = Machines;
 
+const SUBSCRIBE_RETRY_MS = 1_000;
+const SUBSCRIBE_WITHIN_MS = 30_000;
+
 interface Down { device: string; from: number; to?: number }
 
 /**
@@ -17,15 +20,37 @@ export class PresenceWatch {
 
   async start(urls: string[], topicRoot: string, siteId: string, fleetId: string): Promise<void> {
     const servers = urls.map((u) => new URL(u)).map((u) => ({ host: u.hostname, port: Number(u.port) }));
-    const client = mqtt.connect({ servers, clientId: `drill-presence-${process.pid}`, username: 'drill', password: 'dev_api_secret', protocolVersion: 4, clean: true, reconnectPeriod: 500 });
+    const client = mqtt.connect({ servers, clientId: `drill-presence-${process.pid}`, username: 'drill', password: 'dev_api_secret', protocolVersion: 4, clean: true, reconnectPeriod: 500, resubscribe: false });
+    const topic = `${topicRoot}/${siteId}/${fleetId}/+/bridge`;
     client.on('error', () => undefined);
-    client.on('message', (topic, payload) => this.take(topic.split('/').at(-2) ?? '', payload.toString()));
-    await new Promise<void>((resolve, reject) => {
-      client.once('connect', () => resolve());
-      setTimeout(() => reject(new Error(`no site broker answered at ${urls.join(', ')}`)), 10_000);
-    });
-    await client.subscribeAsync(`${topicRoot}/${siteId}/${fleetId}/+/bridge`, { qos: 1 });
+    client.on('message', (t, payload) => this.take(t.split('/').at(-2) ?? '', payload.toString()));
+    // A broker that just lost a peer can refuse a subscribe, so each connection subscribes until one is granted
+    client.on('connect', () => void this.listen(client, topic));
     this.client = client;
+    await this.until(() => this.listening, `no site broker granted ${topic} at ${urls.join(', ')}`);
+  }
+
+  private listening = false;
+  private stopped = false;
+
+  private async listen(client: MqttClient, topic: string): Promise<void> {
+    this.listening = false;
+    while (!this.stopped && client.connected) {
+      const granted = await client.subscribeAsync(topic, { qos: 1 }).catch(() => []);
+      if (granted.length > 0 && granted.every((g) => g.qos <= 1)) {
+        this.listening = true;
+        return;
+      }
+      await new Promise((r) => setTimeout(r, SUBSCRIBE_RETRY_MS));
+    }
+  }
+
+  private async until(done: () => boolean, message: string): Promise<void> {
+    const deadline = Date.now() + SUBSCRIBE_WITHIN_MS;
+    while (!done()) {
+      if (Date.now() > deadline) throw new Error(message);
+      await new Promise((r) => setTimeout(r, 100));
+    }
   }
 
   private take(device: string, value: string): void {
@@ -72,6 +97,7 @@ export class PresenceWatch {
   }
 
   async stop(): Promise<void> {
+    this.stopped = true;
     await this.client?.endAsync(true);
   }
 }

@@ -149,6 +149,7 @@ The reference runs on one machine. The same image runs on three, each a node of 
 | `DBOS__APPVERSION` the same on every node | DBOS runs a workflow only on a node of its version |
 | `MACHINE_MQTT_URL` and `NATS_URL` listing all three nodes, comma-separated | Each client fails over to another node |
 | Postgres through the cluster's address (Patroni) | Every node reads and writes one database |
+| `MACHINE_OFFLINE_DEBOUNCE_MS=60000` | After a node is lost, NATS can take most of a minute to accept a printer's command subscription again, and the printer reads offline until it does. A person is called only when a machine stays offline past this |
 | `WORK_DIR` on storage every node mounts (the Samba share on DRBD), and `ASSET_BASE_URL` on an address that moves with it | A twin may run on a different node from the intake that staged its files |
 
 One node leads each fleet's gateway, the printers' connector and the site's brokers at a time, each through a Postgres advisory lock; when it stops, another node takes them over.

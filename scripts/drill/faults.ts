@@ -175,14 +175,14 @@ export const FAULTS: Fault[] = [
   },
   {
     name: 'printer-power',
-    about: `Switch printer ${IDLE_PRINTER.machineId} off for 45 s, then on`,
+    about: `Switch printer ${IDLE_PRINTER.machineId} off for 90 s, then on`,
     trials: false,
     expect: { offline: [IDLE_PRINTER.machineId] },
     async play(run) {
       const since = Date.now();
       await run.power(IDLE_PRINTER.machineId, false);
       const seenDown = await run.until('the connector to mark it down', async () => !run.presence.isUp(IDLE_PRINTER.serial), 60_000);
-      await run.sleep(45_000);
+      await run.sleep(90_000);
       await run.power(IDLE_PRINTER.machineId, true);
       const seenUp = await run.until('the connector to mark it up', async () => run.presence.isUp(IDLE_PRINTER.serial), 60_000);
       // Its twin leaves offline by itself once the printer reports again.

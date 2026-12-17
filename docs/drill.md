@@ -39,7 +39,7 @@ The site provisions its tutorial floor as it starts. The drill reads `POSTGRES_H
 | `box-loss` | A whole machine loses power: SIGKILL the node leading the printers, the NATS node first in every client's list, and Postgres, which starts again 20 s later as a promoted replica would | Leadership back within 60 s; the node's runs move; no pending run is left without a live node |
 | `pg-pause-30`, `pg-pause-90` | Freeze Postgres: every connection hangs, none drops | Leadership back within 30 s of the thaw; no run changes node |
 | `pg-restart` | Restart Postgres: every connection and every advisory lock drops | Leadership back within 60 s; no run changes node |
-| `printer-power` | Switch printer `p1s-08` off for 45 s, then on | The connector marks it down and up; only it is called offline; its twin returns to idle by itself |
+| `printer-power` | Switch printer `p1s-08` off for 90 s, then on | The connector marks it down and up; only it is called offline; its twin returns to idle by itself |
 | `duplicate-executor` | Start a fourth process under the leading node's executor id | The process refuses to start |
 
 The mock machines take a power switch on `sim/v1/<site>/power/<machineId>` (`off` or `on`) for the `printer-power` fault ([`mock/power.ts`](../mock/power.ts)).
@@ -50,21 +50,21 @@ Measured on compose on one machine, a Mac running Docker Desktop, with every nod
 
 | Fault | Leadership back | Runs moved | Other numbers |
 |---|---|---|---|
-| `kill-node` | within 1 s | 12 runs after 59 s | printers read down at most 0.2 s; 5 offline state flaps, longest 101 ms |
-| `power-loss` | 8 s | 11 runs after 59 s | no printer read down |
-| `partition` | 9 s | 23 runs after 62 s | no printer read down |
-| `rolling-restart` | within 1 s | handed over 5 s and 15 s in | each node back in 11 to 12 s; 10 flaps, longest 28 ms |
+| `kill-node` | within 1 s | 3 runs after 57 s | printers read down at most 0.2 s; 7 offline state flaps, longest 73 ms |
+| `power-loss` | 8 s | 13 runs after 61 s | no printer read down |
+| `partition` | 10 s | 12 runs after 60 s | no printer read down |
+| `rolling-restart` | within 1 s | handed over 2 s and 15 s in | each node back in 11 to 12 s; 8 flaps, longest 59 ms |
 | `nats-node` | never lost | none | no printer read down; trials shipped 1 min after the fault |
-| `box-loss` | 25 s | 29 runs after 83 s | printers read down at most 33 s; 2 flaps, longest 91 ms; trials shipped 2.1 min after the fault |
+| `box-loss` | 25 s | 12 runs after 84 s | printers read down at most 31 s; trials shipped 2.1 min after the fault |
 | `pg-pause-30` | at the thaw, after 28 s frozen | none | no printer read down |
-| `pg-pause-90` | at the thaw, after 88 s frozen | none | no printer read down |
+| `pg-pause-90` | at the thaw, after 95 s frozen | none | no printer read down |
 | `pg-restart` | 5 s | none | no printer read down |
-| `printer-power` | not affected | none | read down after 0.5 s; up, and its twin idle, 1 s after power on |
-| `duplicate-executor` | not affected | none | refused after 14 s |
+| `printer-power` | not affected | none | read down after 0.5 s; up 1 s after power on, its twin idle after 1.5 s |
+| `duplicate-executor` | not affected | none | refused after 15 s |
 
 Every trial shipped in every fault, no unit was printed twice, and no person was called to a machine that stayed reachable.
 
-**Flaps.** A node that dies mid-session leaves its connector's last will, `0` on each printer's `.../bridge`, and the next leader says `1` a moment later. In that moment a printer's twin can read offline: a state row that closes within milliseconds. Nobody is called, because a person is called only after the offline grace (15 s). MQTT 5's will delay would remove the flap, but the NATS MQTT listener speaks MQTT 3.1.1.
+**Flaps.** A node that dies mid-session leaves its connector's last will, `0` on each printer's `.../bridge`, and the next leader says `1` a moment later. In that moment a printer's twin can read offline: a state row that closes within milliseconds. Nobody is called, because a person is called only after the offline grace (`MACHINE_OFFLINE_DEBOUNCE_MS`, 60 s on the drill's three nodes). MQTT 5's will delay would remove the flap, but the NATS MQTT listener speaks MQTT 3.1.1.
 
 **Runs moved.** A node that dies leaves its runs pending. A live node takes them over once the dead node's heartbeat is 60 s old (`long-tail-dbos`, `startExecutorTakeover`), and runs them on from their last recorded step. A node that stops gracefully removes its heartbeat once DBOS has stopped, so a live node takes its runs at once.
 
