@@ -35,9 +35,11 @@ async function printerStream(settings: Parameters<typeof makePrinterHarness>[0],
   await rig.settle(20);
   rig.stage();
   await play(rig);
+  // Read before the connector stops, which marks the printer down.
+  const json = stream.json();
   await rig.disconnect();
   await rig.printer.stop();
-  return stream.json();
+  return json;
 }
 
 /** Confirm each event the spec receipts the moment it arrives, as the site's gateway does once it has saved it. */

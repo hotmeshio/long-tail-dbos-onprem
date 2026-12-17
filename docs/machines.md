@@ -37,6 +37,8 @@ Each fleet speaks its own wire under the same root:
 | [`gantry-moves.json`](machine-streams/gantry-moves.json) | The gantry reports ready, swaps a printed plate for a blank one, then plates a bare bed |
 | [`station-visit.json`](machine-streams/station-visit.json) | A station scans a carrier in, reads its files from the share, works it and passes it on, with a receipt for each event |
 
+The printer streams end while the connector is still running. On a live site, a connector that stops publishes `0` on each printer's `.../bridge` as it goes, so the printers read down until a connector runs again. A connector that loses the lead to another node leaves `.../bridge` as it was, and the next leader carries on.
+
 The files come from the mock machines themselves. `tests/unit/docs/machine-streams.test.ts` runs each mock against an in-memory broker and compares what it published with the file, so `npm test` keeps the files and the mocks in step. After a change to a mock, `npx vitest run tests/unit/docs -u` writes the new streams.
 
 ## A printer prints

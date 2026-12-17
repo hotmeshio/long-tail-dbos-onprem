@@ -142,8 +142,9 @@ async function main(): Promise<void> {
   // 10. Stop taking work, then close in reverse order
   const closers: Array<[string, () => Promise<unknown> | unknown]> = [
     ['assets', () => assets.close()],
-    ['takeover', () => takeover.stop()],
+    // DBOS stops running this node's workflows before its heartbeat goes, so no live node resumes one still running here.
     ['dbos', () => DBOS.shutdown()],
+    ['takeover', () => takeover.stop()],
     ['long-tail', () => lt.shutdown()],
     ['provider', () => provider.close()],
   ];
