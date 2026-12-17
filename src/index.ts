@@ -15,6 +15,7 @@ import { SITE_DOMAIN } from './config/domain';
 import { siteFleets } from './fleets';
 import { plateHandlers } from './handlers/plates';
 import { HttpCloudClient, configureCloud } from './lib/cloud-client';
+import { migrateDbos } from './lib/dbos-migrate';
 import { log } from './lib/logger';
 import { zebraTransport } from './lib/zebra-transport';
 import { SITE_LOOKUPS } from './knowledge';
@@ -52,7 +53,7 @@ async function main(): Promise<void> {
   const fleets = siteFleets({ siteId: config.siteId, root, timezone: config.line.timezone }, fleetGovernors(config));
 
   // 2. DBOS system tables, then the provider Long Tail resolves waits through
-  await DBOS.migrate(systemDatabaseUrl);
+  await migrateDbos(systemDatabaseUrl, database);
   const provider = await dbosProvider({ systemDatabaseUrl });
 
   // 3. Long Tail: dashboard, queues, brokers, and one gateway per fleet
