@@ -110,13 +110,13 @@ describe('the machine streams in docs/machine-streams', () => {
     await gantry.start();
     const sent = new SentMoves();
     const actions = [
-      { cmdId: 'cmd-unload', jobId: 'job-unload', move: GANTRY_MOVE.UNLOAD, printer: 'PRN-001', unit: { unitId: 'A-1042-1', carrierId: 'PL-004821' } },
-      { cmdId: 'cmd-load', jobId: 'job-load', move: GANTRY_MOVE.LOAD, printer: 'PRN-002', unit: { unitId: 'job-load', carrierId: null } },
+      { cmdId: 'cmd-unload', jobId: 'job-unload', move: GANTRY_MOVE.UNLOAD, printer: 'PRN-001', position: 1, unit: { unitId: 'A-1042-1', carrierId: 'PL-004821' } },
+      { cmdId: 'cmd-load', jobId: 'job-load', move: GANTRY_MOVE.LOAD, printer: 'PRN-002', position: 2, unit: { unitId: 'job-load', carrierId: null } },
     ];
     for (const action of actions) {
       const args = {
         jobId: action.jobId, orderRef: action.unit.unitId, recipe: { id: 'move-plate', version: '1' }, units: [action.unit],
-        parameters: { action: action.move, targetMachineId: action.printer, plateType: 'textured-pei' },
+        parameters: { action: action.move, targetMachineId: action.printer, printerPosition: action.position, plateType: 'textured-pei' },
       };
       for (const wire of encodeMove(STATION_TOPIC_ROOT, TIMEZONE, ident, { cmdId: action.cmdId, op: Machines.OP.DISPATCH, args }, sent)) broker.publish(wire.topic, wire.payload);
       await new Promise((done) => setTimeout(done, 20));
