@@ -45,8 +45,8 @@ describe('a manual set', () => {
     expect(state.bagged).toBe(true);
   });
 
-  it('prints only the failed frames again while the bag waits by printing, then harvests them into the same bag', () => {
-    const reprinting = walk([printedAll, { failed: ['S-1-A-2'], failReason: 'first-layer' }]);
+  it('prints only the frames turned down again while the bag waits by printing, then harvests them into the same bag', () => {
+    const reprinting = walk([printedAll, { failed: ['S-1-A-2'], failReasons: { 'S-1-A-2': 'first-layer' } }]);
     expect(reprinting).toMatchObject({ step: MANUAL_STEP.PRINTING, toPrint: ['S-1-A-2'], bagged: true, printed: [] });
     expect(reprinting.frames.find((frame) => frame.unitId === 'S-1-A-2')).toEqual({ unitId: 'S-1-A-2', attempt: 2 });
     expect(reprinting.frames.find((frame) => frame.unitId === 'S-1-A-1')?.attempt).toBe(1);

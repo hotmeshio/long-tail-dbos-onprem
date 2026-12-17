@@ -48,7 +48,7 @@ const unit: LTScanSchemeConfig = {
 };
 
 /** The manual line's queues a set waits in: scanning its bag claims the set's row and opens it. */
-export const SET_ROLES = [ROLE.HARVESTING, ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING];
+export const SET_ROLES = [ROLE.BATCH_HARVESTING, ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING];
 
 /**
  * A sales order's bag. On the automated line it puts the held unit in the bag.
@@ -109,7 +109,7 @@ const bag: LTScanSchemeConfig = {
   ],
 };
 
-/** Scanning a printer opens what it waits on a person for: a plate, a harvest or service. */
+/** Scanning a printer opens what it waits on a person for: a plate, a harvest, the frame it holds, or service. */
 const printer: LTScanSchemeConfig = {
   version: SCAN_SCHEME.PRINTER,
   name: 'Printer',
@@ -120,7 +120,7 @@ const printer: LTScanSchemeConfig = {
       category: '1',
       name: 'Tend this printer',
       steps: [
-        { query: { roles: [ROLE.HARVESTING, ROLE.PLATING, ROLE.PRINT_SERVICING], status: PENDING }, verb: 'claim-show-detail' },
+        { query: { roles: [ROLE.HARVESTING, ROLE.PRINT_HARVESTING, ROLE.PLATING, ROLE.PRINT_SERVICING], status: PENDING }, verb: 'claim-show-detail' },
       ],
       fallback: { markdown: 'This printer needs nothing right now.' },
     },

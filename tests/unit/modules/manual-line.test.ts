@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ROLE } from '../../../src/modules/constants';
 import {
-  LINE, MANUAL_STATIONS, MANUAL_STEP, crossesLines, framePrintRunId, handPickKey, lineOfSalesOrder, manualOrderRunId, repairCode,
+  HARVEST_PHASE, LINE, MANUAL_STATIONS, MANUAL_STEP, WALK_MINUTES, crossesLines, framePrintRunId, lineOfSalesOrder, manualOrderRunId, repairCode,
 } from '../../../src/modules/manual-line';
 
 describe('lineOfSalesOrder', () => {
@@ -30,10 +30,14 @@ describe('the manual line', () => {
     expect(MANUAL_STEP.REVIEWING).toBe(ROLE.MANUAL_REVIEWING);
   });
 
-  it('names its runs and the row a printer holds a frame on', () => {
+  it('names its runs', () => {
     expect(manualOrderRunId('esc-1')).toBe('esc-1-manual');
     expect(framePrintRunId('esc-1-manual', 'A-1-1', 2)).toBe('esc-1-manual-A-1-1-2');
-    expect(handPickKey('A-1-1', 2)).toBe('hand-pick-A-1-1-2');
+  });
+
+  it('harvests in two phases, the walker holding the frames for a shift', () => {
+    expect(HARVEST_PHASE).toEqual({ START: 1, WALK: 2 });
+    expect(WALK_MINUTES).toBe(480);
   });
 
   it('says why a printer went for repair', () => {

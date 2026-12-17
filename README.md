@@ -215,7 +215,7 @@ Every row's description is a short sentence that leads with the id a person scan
 
 The site creates one member per human queue at startup ([`src/config/people.ts`](src/config/people.ts)): Uma (plates), Sam (servicing), Olive (reviewer), Pat (packer) and Lee (shift lead), and for the manual line Hana (manual harvesting), Gus (gluer), Tia (trimmer) and Quinn (quality inspector). Set `PEOPLE_PASSWORD` and they can sign in.
 
-`harvesting` and `print-servicing` serve both lines, and their list views carry a **Line** column so a person sees which line each row belongs to. Every other queue belongs to one line.
+`print-servicing` serves both lines, and its list view carries a **Line** column so a person sees which line each row belongs to. Every other queue belongs to one line: `harvesting` is the automated line's plate stop, and the manual line harvests in `batch-harvesting` and `print-harvesting`.
 
 ### The reviewer steps in
 
@@ -230,7 +230,7 @@ Olive is the reviewer for both lines. Olive works `automated-reviewing` and `man
 
 Scan schemes ([`src/config/scan-schemes.ts`](src/config/scan-schemes.ts)): `11` badge, `12` unit (`12:0:A-1042-1`), `14` bag (`14:0:S-1001`), `21` printer (`21:1:PRN-001`), `22` plate. Scanning a unit at final inspection holds it and names its bag; scanning that bag puts the unit in it. A wrong bag is refused with the right one named, a bag that is not open yet is refused, and a unit already in the bag is harmless. Scanning a printer opens what it waits on a person for. Scanning a plate shows the unit riding it and offers the reviewer **Send to automated reviewing**. On the manual line, scanning a set's bag under a badge claims and opens the set's row wherever it waits; the bag label prints from the bag scheme.
 
-The Pace Board follows a unit through Prioritizing, Printing, Harvesting, Mounting, Edging, Inspecting and Packaging, then its sales order through Collating; a manual set goes from Harvesting through Gluing, Trimming and Quality inspecting. Each line's reviewing comes last: a unit or set reaches it from any step.
+The Pace Board follows a unit through Prioritizing, Printing, Harvesting, Mounting, Edging, Inspecting and Packaging, then its sales order through Collating; a manual set goes from Batch harvesting through Gluing, Trimming and Quality inspecting. Each line's reviewing comes last: a unit or set reaches it from any step.
 
 The search bar in the header finds every escalation of a unit by `unitId`, of an order by `orderId` and of a sales order by `salesOrderId`, including each printer, gantry and station escalation that worked it, of a machine by `serialNumber` and of a plate by `carrierId`, newest first.
 
@@ -294,7 +294,7 @@ Sales orders come from one of two places.
 docker compose exec app npm run seed:story
 ```
 
-Each sales order starts as a `salesOrderPipeline` run with the workflow id `story-<salesOrderId>`, and the brokers, machines and twins take it from there. Every unit of `S-1001` ends in `packaging` with the bag open in `collating`, waiting for Pat. `S-1002` waits in `harvesting` for Hana once its three frames have printed. A sales order that already has a run keeps it, so the script is safe to run again. It runs where the app runs, because the app serves the staged files from `WORK_DIR`.
+Each sales order starts as a `salesOrderPipeline` run with the workflow id `story-<salesOrderId>`, and the brokers, machines and twins take it from there. Every unit of `S-1001` ends in `packaging` with the bag open in `collating`, waiting for Pat. `S-1002` waits in `batch-harvesting` for Hana once its three frames have printed, each frame on its own row in `print-harvesting`. A sales order that already has a run keeps it, so the script is safe to run again. It runs where the app runs, because the app serves the staged files from `WORK_DIR`.
 
 **From a cloud.** Start the cloud stack (`docker compose up -d --build` in `long-tail-temporal-cloud`), run `npm run site-key` there, and set `CLOUD_API_KEY` and `CLOUD_BOT_ID` in `.env` from its output. The site reaches the cloud at `http://host.docker.internal:3600`, and the intake broker claims each sales order the cloud advertises. With the cloud away the intake broker logs each pass and the floor runs the seeded sales order.
 

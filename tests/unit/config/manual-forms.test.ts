@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { HARVEST_FORM, MANUAL_REVIEW_FORM, stationForm } from '../../../src/config/manual-forms';
+import { MANUAL_REVIEW_FORM, stationForm } from '../../../src/config/manual-forms';
 import { ROLE } from '../../../src/modules/constants';
 import { MANUAL_STEP, SET_OUTCOME } from '../../../src/modules/manual-line';
 
@@ -47,26 +47,6 @@ describe('stationForm', () => {
 
   it('requires each field while it shows: the checks on work complete, the reason and step on a problem', () => {
     expect(form.required).toEqual(['outcome', 'checks', 'reason', 'sendBackTo']);
-  });
-});
-
-describe('HARVEST_FORM', () => {
-  it('tells the harvester to start a bag from the label, or to grab the bag waiting by printing', () => {
-    expect(HARVEST_FORM.properties.newBag['x-lt-showIf']).toBe('metadata.bag=new');
-    expect(HARVEST_FORM.properties.existingBag['x-lt-showIf']).toBe('metadata.bag=existing');
-  });
-
-  it("confirms the harvest's pinned checklist, ticked to start", () => {
-    expect(HARVEST_FORM.properties.checks).toMatchObject({ 'x-lt-source': 'lookup.checks.items', 'x-lt-default-checked': true, 'x-lt-require-all': true });
-    expect(HARVEST_FORM.properties.checks).not.toHaveProperty('x-lt-showIf');
-  });
-
-  it("picks failed frames and printers for repair from the row's own lists, each with a reason from its own lookup", () => {
-    expect(HARVEST_FORM.properties.failed['x-lt-options']).toBe('envelope.frames');
-    expect(HARVEST_FORM.properties.repair['x-lt-options']).toBe('envelope.printers');
-    expect(HARVEST_FORM.properties.failReason).toMatchObject({ 'x-lt-options': 'lookup.printFails.items', 'x-lt-showIf': 'resolver.failed' });
-    expect(HARVEST_FORM.properties.repairReason).toMatchObject({ 'x-lt-options': 'lookup.serviceReasons.items', 'x-lt-showIf': 'resolver.repair' });
-    expect(HARVEST_FORM.required).toEqual(['checks', 'failReason', 'repairReason']);
   });
 });
 

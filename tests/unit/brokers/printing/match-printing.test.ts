@@ -131,6 +131,11 @@ describe('needOf', () => {
       id: 'n', unitId: 'U', orderId: 'O', serialNumber: 'S', attempt: 1, createdAt: 'then', gcodeUrl: 'g', sha256: 'h',
     });
   });
+
+  it("reads the unit's sales order when the row names one, for a manual frame's harvest row", () => {
+    expect(needOf({ id: 'n', metadata: { unitId: 'U', salesOrderId: 'S-1002' } }).salesOrderId).toBe('S-1002');
+    expect(needOf({ id: 'n', metadata: { unitId: 'U' } })).not.toHaveProperty('salesOrderId');
+  });
 });
 
 describe('isLapsed', () => {

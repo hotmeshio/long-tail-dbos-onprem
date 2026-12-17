@@ -29,8 +29,12 @@ export const ROLE = {
   QUALITY_INSPECTING: 'quality-inspecting',
   /** Printers that need a blank plate. */
   PLATING: 'plating',
-  /** Printers whose printed plate needs lifting off. */
+  /** Automated line: printers whose printed plate needs lifting off. */
   HARVESTING: 'harvesting',
+  /** Manual line: a set whose frames are all printed, harvested into its bag by one person in one walk. */
+  BATCH_HARVESTING: 'batch-harvesting',
+  /** Manual line: one printed frame on its printer, waiting for the harvester's verdict on the frame and the printer. */
+  PRINT_HARVESTING: 'print-harvesting',
   /** Printers a person services. */
   PRINT_SERVICING: 'print-servicing',
   /** The gantry, when a person services it. */

@@ -39,11 +39,9 @@ export interface SetState {
 export interface SetResolution {
   /** Printing: each frame's print. */
   prints?: FramePrint[];
-  /** Harvesting: the frames that failed and why, and the printers sent for repair and why. */
+  /** Harvesting: the frames turned down, and why each one was. */
   failed?: string[];
-  failReason?: string;
-  repair?: string[];
-  repairReason?: string;
+  failReasons?: Record<string, string>;
   /** A station: the work is done, or the set goes back to an earlier step. */
   outcome?: string;
   checks?: Record<string, boolean>;
@@ -111,7 +109,7 @@ function afterPrinting(state: SetState, prints: FramePrint[]): SetState {
   return { ...next, step: MANUAL_STEP.HARVESTING };
 }
 
-/** The good frames are in the bag. Failed frames print again; the set goes on to the route's first station once every frame is good. */
+/** The good frames are in the bag. The frames turned down print again as the next harvest; the set goes on to the route's first station once every frame is good. */
 function afterHarvest(state: SetState, answer: SetResolution, route: ManualRoute): SetState {
   const harvested = { ...state, bagged: true, printed: [] };
   const onPrinters = new Set(state.printed.map((frame) => frame.unitId));

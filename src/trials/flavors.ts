@@ -124,14 +124,14 @@ export const FLAVORS: readonly Flavor[] = [
   {
     name: FLAVOR.MANUAL_GOLDEN,
     label: 'Manual golden path',
-    summary: 'The sales order goes to the manual line. Every frame prints, the harvester picks the set into one bag, and the set rides gluing, trimming and quality inspecting by hand.',
+    summary: 'The sales order goes to the manual line. Every frame prints, the harvester walks the set into one bag, and the set rides gluing, trimming and quality inspecting by hand.',
     areas: [],
     defaults: { line: LINE.MANUAL },
   },
   {
     name: FLAVOR.MANUAL_REPRINT,
     label: 'Manual reprint',
-    summary: 'The harvester fails every frame of the first harvest. The good bag hangs by printing, the frames print again, and the harvester adds them to the waiting bag.',
+    summary: 'The harvester turns down every frame of the first harvest. The bag hangs by printing, the frames print again as a new harvest, and the harvester adds them to the waiting bag.',
     areas: [AREA.MANUAL],
     defaults: { line: LINE.MANUAL, manualRate: 100, manualKind: MANUAL_FAULT.FRAME_FAILED },
   },

@@ -1,5 +1,5 @@
 import { ESCALATION_STATUS, OUTCOME, ROLE } from '../modules/constants';
-import { SET_OUTCOME } from '../modules/manual-line';
+import { FRAME_VERDICT, HARVEST_PHASE, SET_OUTCOME } from '../modules/manual-line';
 import type { TrialProgram } from './program';
 
 /** A row of the trial's sales order, as the summary reads it. */
@@ -66,20 +66,39 @@ const unitOf = (row: TrialRow, units: Set<string>): string | null => {
 /** A harvest that went through is part of printing; only a failed one is a step of its own. */
 const isRoutine = (row: TrialRow) => row.role === ROLE.HARVESTING && payloadOf(row).outcome === OUTCOME.DONE;
 
-/** The manual line's set queues: one row per set, found by its sales order. */
-const SET_ROLES: readonly string[] = [ROLE.HARVESTING, ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING];
-const isSetRow = (row: TrialRow, salesOrderId: string) => SET_ROLES.includes(row.role) && row.metadata?.salesOrderId === salesOrderId;
+/** The manual line's set queues: one row per set, found by its sales order. A harvest is a step once, by its start. */
+const SET_ROLES: readonly string[] = [ROLE.BATCH_HARVESTING, ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING];
+const isSetRow = (row: TrialRow, salesOrderId: string) =>
+  SET_ROLES.includes(row.role) && row.metadata?.salesOrderId === salesOrderId
+  && (row.role !== ROLE.BATCH_HARVESTING || Number(row.metadata?.phase) === HARVEST_PHASE.START);
+
+const at = (row: TrialRow) => Date.parse(row.created_at ?? '');
+
+/** A frame turned down at its harvest: answered bad, or its row cancelled or expired before it reached the bag. */
+function turnedDown(row: TrialRow): string | null {
+  if (row.status === ESCALATION_STATUS.PENDING) return null;
+  const answer = payloadOf(row);
+  if (row.status === ESCALATION_STATUS.RESOLVED && answer.frame !== FRAME_VERDICT.BAD) return null;
+  return typeof answer.failReason === 'string' && answer.failReason ? answer.failReason : row.status;
+}
+
+/** A harvest as a step: its frames, and those turned down with why. Each frame's row is its last one opened before the harvest started. */
+function harvestStepOf(start: TrialRow, frameRows: TrialRow[]): string {
+  const frames = Array.isArray(start.metadata?.frames) ? start.metadata!.frames as string[] : [];
+  const step = `harvest (${frames.length} ${frames.length === 1 ? 'frame' : 'frames'})`;
+  const down = frames.flatMap((unitId) => {
+    const row = frameRows.filter((frame) => frame.metadata?.unitId === unitId && at(frame) <= at(start)).pop();
+    const why = row ? turnedDown(row) : null;
+    return why ? [`${unitId} failed (${why})`] : [];
+  });
+  return down.length ? `${step}: ${down.join(', ')}` : step;
+}
 
 /** One set row as a step of the set's path. */
-function setStepOf(row: TrialRow): string {
+function setStepOf(row: TrialRow, frameRows: TrialRow[]): string {
   const md = row.metadata ?? {};
   const answer = payloadOf(row);
-  if (row.role === ROLE.HARVESTING) {
-    const failed = Array.isArray(answer.failed) ? answer.failed as string[] : [];
-    const count = Array.isArray(md.frames) ? md.frames.length : 0;
-    const frames = `harvest (${count} ${count === 1 ? 'frame' : 'frames'})`;
-    return failed.length ? `${frames}: ${failed.join(', ')} failed (${String(answer.failReason ?? 'failed')})` : frames;
-  }
+  if (row.role === ROLE.BATCH_HARVESTING) return harvestStepOf(row, frameRows);
   if (row.role === ROLE.MANUAL_REVIEWING) {
     const next = typeof answer.next === 'string' ? ` → ${answer.next}` : '';
     return `review ${String(md.stoppedAt ?? row.subtype ?? '')} (${String(md.reason ?? 'stopped')})${next}`;
@@ -112,6 +131,7 @@ export function summarize(program: TrialProgram, rows: TrialRow[], shipped: bool
   const units = new Set(program.units);
   const sorted = [...rows].sort((a, b) => Date.parse(a.created_at ?? '') - Date.parse(b.created_at ?? ''));
   const setRows = sorted.filter((row) => isSetRow(row, program.salesOrderId));
+  const frameRows = sorted.filter((row) => row.role === ROLE.PRINT_HARVESTING && row.metadata?.salesOrderId === program.salesOrderId);
   const setDone = setPassed(setRows);
   const paths: UnitPath[] = program.units.map((unitId) => {
     const own = sorted.filter((row) => UNIT_ROLES.includes(row.role) && unitOf(row, units) === unitId && !isRoutine(row));
@@ -141,7 +161,7 @@ export function summarize(program: TrialProgram, rows: TrialRow[], shipped: bool
       rejects: sum((p) => p.rejects) + setReturns,
     },
     units: paths,
-    ...(setRows.length ? { set: setRows.map(setStepOf) } : {}),
+    ...(setRows.length ? { set: setRows.map((row) => setStepOf(row, frameRows)) } : {}),
     open: sorted.filter((row) => row.status === ESCALATION_STATUS.PENDING && row.role !== ROLE.TRIALS).map((row) => `${row.role}: ${row.description ?? ''}`),
     ...(notes ? { notes } : {}),
   };

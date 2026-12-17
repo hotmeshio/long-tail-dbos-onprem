@@ -13,7 +13,7 @@ The line rides on the sales order's printer request, so the prioritizing broker 
 | | Automated (`line-01`) | Manual (`line-02`) |
 |---|---|---|
 | Printers | `p1s-01` to `p1s-04` in cell `print`, on build plates | `p1s-05` to `p1s-08` in cell `manual-print`, printing on their own beds |
-| Moves a print off the printer | The gantry, one plate at a time | A person, the whole sales order at once |
+| Moves a print off the printer | The gantry, one plate at a time | A person, the whole sales order in one walk, frame by frame |
 | What travels | Each unit on its own plate | Every frame of the sales order in one bag |
 | After printing | Mounting, edging, inspecting, then packaging | Gluing, trimming, quality inspecting |
 | Who decides for a stopped unit or set | `automated-reviewing` | `manual-reviewing` |
@@ -25,11 +25,12 @@ The line rides on the sales order's printer request, so the prioritizing broker 
 
 1. **Reserve.** The sales order asks `prioritizing` for three printers: `S-1002 needs 3 printers (P1S, PLA) on line-02`. The prioritizing broker reserves three idle printers on `line-02`, all or none, exactly as it does for the automated line.
 2. **Print.** The sales order starts one `manualOrder` run, which starts one `manualPrint` run per frame. Each frame posts the same `printing` need an automated unit posts, so the printing broker starts it on its reserved printer the same way: the frame file goes onto the printer's card over FTPS and the gateway sends the print.
-3. **Hold the frame.** A manual printer has no plate to wait for. When its print finishes, its twin ends the frame's `printing` need, then keeps one row open on the printer, `PRN-005 holds A-1040-1 for the harvester`, until the harvester has picked the frame.
-4. **Harvest the set.** When every frame has printed, the set opens one row in `harvesting`: `S-1002 needs harvesting: 3 frames into a new bag`. Just before it opens, the bag label prints on the label printer by the manual printers. The harvester sticks the label on a bag, scans it to claim the row, picks every frame off its printer into the bag, and submits. The form asks which frames failed and why, and which printers need repair.
-5. **Printers carry on.** The set hands the harvester's answer to each printer's held row. A printer the harvester kept goes back to idle; a printer sent for repair goes to `print-servicing` with the reason, `sent-for-repair:nozzle-clog`.
-6. **Glue, trim, inspect.** The bag rides `gluing`, `trimming` and `quality-inspecting`, one row per station for the whole set: `S-1002 needs gluing: 3 frames`. At each station a person scans the bag, works every frame, and submits either **Work complete**, which needs every item on the station's checklist ticked, or **Report a problem**, with a reason and the step the set goes back to.
-7. **Report.** When quality inspecting passes the set, the sales order reports to the cloud with the same `ManufacturingOutcome` the automated line sends: `{ completed: true, site, salesOrderId, bagKey, units }`.
+3. **Park the frame.** A manual printer has no plate to wait for. When its print finishes, its twin ends the frame's `printing` need and parks the frame's own row in `print-harvesting`: `A-1040-1 on PRN-005 needs harvesting`. The row waits for the harvester's verdict.
+4. **Start the harvest.** When every frame has printed, the set parks its start in `batch-harvesting`: `S-1002 needs harvesting: 3 frames into a new bag`. Hana clicks **Start harvesting** on the list, which claims and submits it in one gesture. The set then prints the bag label on the label printer by the manual printers and claims every frame row for Hana.
+5. **Walk the set.** The walk opens for Hana on its own: a second `batch-harvesting` row, born claimed by her, listing her frames. She sticks the label on a bag and goes printer to printer. A good frame is one click, **Bagged ✓** on its row. To turn a frame down, or send its printer for repair, she opens the frame's row. When the last frame is answered, the walk closes itself.
+6. **Printers carry on.** Each printer reads its own frame's verdict. A printer kept printing goes back to idle; a printer sent for repair goes to `print-servicing` with the reason, `sent-for-repair:nozzle-clog`.
+7. **Glue, trim, inspect.** The bag rides `gluing`, `trimming` and `quality-inspecting`, one row per station for the whole set: `S-1002 needs gluing: 3 frames`. At each station a person scans the bag, works every frame, and submits either **Work complete**, which needs every item on the station's checklist ticked, or **Report a problem**, with a reason and the step the set goes back to.
+8. **Report.** When quality inspecting passes the set, the sales order reports to the cloud with the same `ManufacturingOutcome` the automated line sends: `{ completed: true, site, salesOrderId, bagKey, units }`.
 
 ```mermaid
 sequenceDiagram
@@ -44,20 +45,36 @@ sequenceDiagram
   M->>F: print each frame
   F->>P: printing need, bound by the printing broker
   P-->>F: frame printed: the need ends
-  P->>P: hold the frame for the harvester
-  M->>M: print the bag label
-  M->>H: one harvesting row for the set
-  H-->>M: failed frames, printers for repair
-  M->>P: each printer: back to idle, or to servicing
+  P->>H: one print-harvesting row per frame
+  M->>H: the start, in batch-harvesting
+  H-->>M: start harvesting
+  M->>M: print the bag label, claim every frame for the harvester
+  M->>H: the walk, born claimed by the harvester
+  H-->>P: each frame: good or bad, printer kept or sent for repair
+  H-->>M: the walk closes when the last frame is answered
   M->>W: one row per station for the set
   W-->>M: work complete
   M-->>S: every frame is in the bag
   S->>S: report to the cloud, as the automated line does
 ```
 
-## A frame that fails
+## The harvest forms
 
-The harvester marks a frame failed at harvest: its print is scrap. The good frames go in the bag, and the bag hangs by printing while the failed frame prints again on whichever manual printer is free. When it has printed, the harvest row opens again for that frame alone: `S-1002 needs harvesting: 1 frame, add to the bag by printing`. The label printed once; the form tells the harvester to grab the bag that is waiting. Once every frame is good, the whole set goes on to gluing.
+Each harvest row has its own form ([`src/config/forms/harvest-forms.ts`](../src/config/forms/harvest-forms.ts)). The start's and a frame's belong to their roles and are versioned with them; the walk's rides on its row.
+
+| Row | Form | What the person does |
+|---|---|---|
+| The start (`batch-harvesting`, `phase: 1`) | The role's | **Start harvesting** claims and submits it from the list (`x-lt-submit-on-claim`), then hands off to the walk (`x-lt-transition`). It says whether this is a new bag, whose label prints now, or frames printed again for the bag waiting by printing |
+| The walk (`batch-harvesting`, `phase: 2`) | On the row (`envelope.form_schema`) | The person's own frames of the set (`escalation-list`, `assigned: "me"`), each with **Bagged ✓**. The submit guard reads the same query and closes the walk when none is left (`autoResolveWhenEmpty`) |
+| A frame (`print-harvesting`) | The role's, enforced on the server | Two verdicts in two sections. **The frame**: good, or bad with why (`lookup.printFails`). **The printer**: keep printing, or send for repair with what is wrong (`lookup.serviceReasons`). It starts at good and keep printing |
+
+The set checks the walk itself before it moves on. A walk closed while a frame is still open parks again for the same person, and the set claims any straggler for them.
+
+## A frame turned down
+
+A frame turned down at harvest is scrap. The good frames go in the bag, and the bag hangs by printing while every frame turned down prints again, each on whichever manual printer is free. When they have printed, they are a new harvest of their own: `S-1002 needs harvesting: 1 frame, add to the bag by printing`. The label printed once; the start says no new label prints, and the walk tells the harvester to take the bag that is waiting. Once every frame is good, the whole set goes on to gluing.
+
+A harvest that is cancelled, or expires, stops the set for manual reviewing. Its frame rows still open are withdrawn, so each of their printers goes to `print-servicing`, since a frame may still be aboard. A frame row cancelled on its own counts as turned down: the frame prints again.
 
 A print that fails on the printer itself (a withdrawn job, a lost print) is scrap as well. That frame's `manualPrint` run asks for another printer on the line and prints again, up to three prints. A frame that still has not printed stops the set for a person after the frames that did print are harvested.
 
@@ -84,11 +101,10 @@ Every list a manual form offers is a lookup the site declares in code ([`src/kno
 | Lookup | Read by | As |
 |---|---|---|
 | `manual-line/route` | The set itself, each station's row and manual reviewing | `lookup.route` |
-| `manual-line/checks-harvesting` | The harvest row | `lookup.checks` |
 | `manual-line/checks-gluing`, `checks-trimming`, `checks-quality-inspecting` | Each station's row | `lookup.checks` |
 | `manual-line/reasons-gluing`, `reasons-trimming`, `reasons-quality-inspecting` | Each station's row | `lookup.reasons` |
-| `manual-line/print-fails` | The harvest row | `lookup.printFails` |
-| `printer/service-reasons` | The harvest row, for printers sent for repair | `lookup.serviceReasons` |
+| `manual-line/print-fails` | A frame's harvest row, pinned by its printer's twin | `lookup.printFails` |
+| `printer/service-reasons` | A frame's harvest row, when its printer goes for repair | `lookup.serviceReasons` |
 
 The route is the order a set meets its stations and where each may send it back. The set decides its next step by the edition it pinned, and the forms offer the same steps: a station's **Send the set back to** reads `lookup.route.sendBack.<station>`, and manual reviewing's **Next step** reads `lookup.route.steps`.
 
@@ -114,15 +130,16 @@ The pattern in one line: a list every row shares is a lookup the row refers to; 
 
 The bag label is a template on the bag scan scheme (`14`), on 4 x 2 inch thermal stock: the sales order's code, the frame count and the line ([`src/config/scan-schemes.ts`](../src/config/scan-schemes.ts)). The set issues it through the labels API with its workflow id as the idempotency key, so a step that runs twice prints once ([`src/activities/manual/bag-label.ts`](../src/activities/manual/bag-label.ts)). It goes out through the `zebra` transport ([`src/lib/zebra-transport.ts`](../src/lib/zebra-transport.ts)), which writes the ZPL to the printer named by `LABEL_PRINTER` (`host:9100`) on the floor network, and works with the internet down. With `LABEL_PRINTER` unset, as on the mock floor, the label is written to the log as `site.label.sent`.
 
-Scanning the bag (`14:0:S-1002`) claims the set's row wherever it waits, `harvesting`, `gluing`, `trimming`, `quality-inspecting` or `manual-reviewing`, under the badge scanned before it, and opens it. On the automated line the same scan puts a held unit in its bag.
+Scanning the bag (`14:0:S-1002`) claims the set's row wherever it waits, `batch-harvesting`, `gluing`, `trimming`, `quality-inspecting` or `manual-reviewing`, under the badge scanned before it, and opens it. On the automated line the same scan puts a held unit in its bag.
 
 ## Queues and people
 
-`harvesting` and `print-servicing` serve both lines. Their list views carry a **Line** column, so a person sees at a glance which line a row belongs to, and a set's harvest shows its **Bag**.
+`print-servicing` serves both lines. Its list view carries a **Line** column, so a person sees at a glance which line a row belongs to. Harvesting does not: the automated line harvests a plate in `harvesting` with the gantry, and the manual line harvests a set by hand in `batch-harvesting` and `print-harvesting`.
 
 | Role | A row is | Worked by |
 |---|---|---|
-| `harvesting` | Automated: a printer's plate for the gantry. Manual: a set to pick into its bag | The gantry or Uma; Hana on the manual line |
+| `batch-harvesting` | A set to harvest: its start, then the walk | Hana |
+| `print-harvesting` | One printed frame on its printer, for its verdict | Hana, on her walk; scanning a printer opens its frame too |
 | `gluing` | A set whose hinges, bridge and nose pads need bonding | Gus |
 | `trimming` | A set whose edges and surfaces need finishing | Tia |
 | `quality-inspecting` | A set's final inspection | Quinn |
@@ -137,8 +154,8 @@ Three flavors run on the manual line, and any flavor runs there with `line: "lin
 
 | Flavor | What it tries |
 |---|---|
-| `manual-golden` | Every frame prints, the harvester picks the set into one bag, and the set rides gluing, trimming and quality inspecting |
-| `manual-reprint` | The harvester fails every frame of the first harvest; they print again into the waiting bag |
+| `manual-golden` | Every frame prints, the harvester walks the set into one bag, and the set rides gluing, trimming and quality inspecting |
+| `manual-reprint` | The harvester turns down every frame of the first harvest; they print again as a new harvest into the waiting bag |
 | `manual-send-back` | Quality inspecting sends the set back to trimming on its first visit |
 
 The `manual` crew broker ([`src/brokers/crew/work-sets.ts`](../src/brokers/crew/work-sets.ts)) answers the manual queues for a trial's set. A trial's report adds the set's path:
@@ -158,6 +175,7 @@ See [Floor trials](trials.md).
 | How a set moves, as a pure function | [`src/workflows/manual/set-states.ts`](../src/workflows/manual/set-states.ts) |
 | The rows a set opens | [`src/workflows/manual/set-waits.ts`](../src/workflows/manual/set-waits.ts) |
 | One frame's print | [`src/workflows/manual/frame-print.ts`](../src/workflows/manual/frame-print.ts) |
-| A printer holding its frame | [`src/workflows/twins/printer/hand-pick.ts`](../src/workflows/twins/printer/hand-pick.ts) |
-| Forms, roles and lists | [`src/config/manual-forms.ts`](../src/config/manual-forms.ts), [`src/config/manual-roles.ts`](../src/config/manual-roles.ts), [`src/config/lists.ts`](../src/config/lists.ts) |
+| A printer's frame harvest row | [`src/workflows/twins/printer/frame-harvest.ts`](../src/workflows/twins/printer/frame-harvest.ts) |
+| Claiming, reading and withdrawing a set's frames | [`src/activities/manual/harvest.ts`](../src/activities/manual/harvest.ts) |
+| Forms, roles and lists | [`src/config/forms/harvest-forms.ts`](../src/config/forms/harvest-forms.ts), [`src/config/manual-forms.ts`](../src/config/manual-forms.ts), [`src/config/manual-roles.ts`](../src/config/manual-roles.ts), [`src/config/lists.ts`](../src/config/lists.ts) |
 | Where the line is chosen | [`src/workflows/sales-order/sales-order-pipeline.ts`](../src/workflows/sales-order/sales-order-pipeline.ts) |

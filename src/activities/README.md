@@ -21,7 +21,7 @@ const { cancelNeedOf, resolveNeedAs, stamp } = proxySteps(needActivities);
 | | [`plates.ts`](escalations/plates.ts) | `admitPlate` at a station, answered with a PROCESS or BYPASS job; `notePlate` as it works; `closePlate` with the station's outcome | `plateIn`, `plateNote`, `plateOut` |
 | [`knowledge/`](knowledge/) | [`pin-lookups.ts`](knowledge/pin-lookups.ts) | `pinLookups`: the edition of each lookup in force now, with its data, for a run to pin (see [`knowledge/`](../knowledge/)) | `orderPipeline`, `manualOrder`, the twins |
 | [`manual/`](manual/) | [`bag-label.ts`](manual/bag-label.ts) | `printBagLabel`: issue the set's bag label to the label printer, keyed by the run so it prints once | `manualOrder` |
-| | [`relay.ts`](manual/relay.ts) | `relayHandPick`: hand the harvester's answer for one printer to the row that printer holds its frame on | `manualOrder` |
+| | [`harvest.ts`](manual/harvest.ts) | `claimFrames` for the person who started a set's harvest, once every printer has parked its frame's row; `readHarvest`: each frame good, turned down, or not yet answered; `withdrawFrames`: cancel the frames still open when a harvest ends without its walk | `manualOrder` |
 | [`cloud/`](cloud/) | [`report-outcome.ts`](cloud/report-outcome.ts) | `reportOutcome`: resolve the cloud's escalation by signal key | `reportToCloud` |
 | [`machines/`](machines/) | [`fleet.ts`](machines/fleet.ts) | `addMachine` to its fleet. The module also exports `fleetRegistry`, which boot uses to retire fleets the code no longer declares | `provisionMachine` |
 | | [`printer-files.ts`](machines/printer-files.ts) | `stageOnPrinter` puts a print file on a printer's SD card over FTPS, `clearFromPrinter` takes it off | `printerTwin` |

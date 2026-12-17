@@ -9,8 +9,9 @@ import { ROLE, ROLE_SCOPE, ROLE_TYPE } from '../../../src/modules/constants';
 const PASSWORD = 'pw-for-test';
 const REVIEWING = [ROLE.AUTOMATED_REVIEWING, ROLE.MANUAL_REVIEWING];
 const MANUAL_STATIONS = [ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING];
+const MANUAL_HARVEST = [ROLE.BATCH_HARVESTING, ROLE.PRINT_HARVESTING];
 const REVIEWER_QUEUES = [
-  ...REVIEWING, ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.PLATING, ROLE.HARVESTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ...MANUAL_STATIONS,
+  ...REVIEWING, ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.PLATING, ROLE.HARVESTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ...MANUAL_HARVEST, ...MANUAL_STATIONS,
 ];
 
 describe('seedPeople', () => {
@@ -30,7 +31,7 @@ describe('seedPeople', () => {
     expect(roles).toEqual([
       ROLE.HARVESTING, ROLE.PLATING, ROLE.PRINT_SERVICING, ROLE.GANTRY_SERVICING, ROLE.STATION_SERVICING, ...REVIEWER_QUEUES,
       ROLE.PACKAGING, ROLE.COLLATING, ROLE.SHIFT_LEAD, ...REVIEWING, ROLE.TRIALS,
-      ROLE.HARVESTING, ROLE.PRINT_SERVICING, ...MANUAL_STATIONS,
+      ...MANUAL_HARVEST, ROLE.PRINT_SERVICING, ...MANUAL_STATIONS,
     ]);
     expect(new Set(people.map((person) => person.externalId)).size).toBe(people.length);
   });
@@ -46,7 +47,7 @@ describe('seedPeople', () => {
     });
   });
 
-  it('seats the reviewer on both reviewing queues, every queue a machine works and every manual station', async () => {
+  it('seats the reviewer on both reviewing queues, every queue a machine works, the manual harvest and every manual station', async () => {
     await seedPeople(PASSWORD);
     const olive = users.createUser.mock.calls.map(([input]) => input).find((input) => input.external_id === 'olive-operator');
     expect(olive.display_name).toBe('Olive (reviewer)');
@@ -85,7 +86,7 @@ describe('seedPeople', () => {
     expect(seated).toEqual(['olive-operator']);
     expect(created).not.toContain('olive-operator');
     expect(users.addUserRole.mock.calls.map(([input]) => input)).toEqual(
-      [ROLE.MANUAL_REVIEWING, ROLE.PRIORITIZING, ROLE.PLATING, ROLE.HARVESTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ...MANUAL_STATIONS]
+      [ROLE.MANUAL_REVIEWING, ROLE.PRIORITIZING, ROLE.PLATING, ROLE.HARVESTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ...MANUAL_HARVEST, ...MANUAL_STATIONS]
         .map((role) => ({ id: 'held-id', role, type: ROLE_TYPE.MEMBER })),
     );
   });
@@ -115,7 +116,8 @@ describe('seedPeople', () => {
     expect(holders(ROLE.TRIMMING)).toEqual(['olive-operator', 'tia-trimmer']);
     expect(holders(ROLE.QUALITY_INSPECTING)).toEqual(['olive-operator', 'quinn-inspector']);
     expect(holders(ROLE.MANUAL_REVIEWING)).toEqual(['olive-operator', 'lee-shift-lead']);
-    expect(holders(ROLE.HARVESTING)).toContain('hana-harvester');
+    for (const role of MANUAL_HARVEST) expect(holders(role)).toEqual(['olive-operator', 'hana-harvester']);
+    expect(holders(ROLE.HARVESTING)).not.toContain('hana-harvester');
   });
 
   it('matches the whole id, not a search hit that contains it', async () => {

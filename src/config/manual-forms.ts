@@ -1,10 +1,11 @@
-import { MANUAL_ROUTE, PRINTER_SERVICE_REASONS, PRINT_FAILS } from '../knowledge';
+import { MANUAL_ROUTE } from '../knowledge';
 import { MANUAL_STEP, SET_OUTCOME, type ManualStation } from '../modules/manual-line';
 
 /**
- * The manual line's forms. Every row is one set: the frames of one sales
- * order in one bag. A person scans the bag to open its row, works every frame,
- * and closes the row for the whole set.
+ * The manual line's station and review forms. Every row is one set: the
+ * frames of one sales order in one bag. A person scans the bag to open its
+ * row, works every frame, and closes the row for the whole set. The harvest
+ * has its own forms (`forms/harvest-forms.ts`).
  *
  * Each list a form offers is read from a source:
  * - `lookup.*`: a list the site declares (`src/knowledge`), at the edition the set pinned
@@ -14,9 +15,6 @@ import { MANUAL_STEP, SET_OUTCOME, type ManualStation } from '../modules/manual-
 
 const ROUTE = `lookup.${MANUAL_ROUTE.as}`;
 const note = { type: 'string', format: 'textarea', title: 'Note' };
-
-/** A block of text shown while a condition holds. */
-const notice = (text: string, showIf: string) => ({ type: 'string', readOnly: true, 'x-lt-widget': 'markdown', default: text, 'x-lt-span': 2, 'x-lt-showIf': showIf });
 
 /** A step's checklist from the edition the set pinned. Every item starts ticked: the person unticks what is wrong. */
 const standardChecks = (showIf?: string) => ({
@@ -38,40 +36,6 @@ const framesToPrint = (showIf: string) => ({
   'x-lt-options': 'envelope.frames',
   'x-lt-showIf': showIf,
 });
-
-/**
- * The harvest: every frame of the set is printed, so the harvester picks them
- * all at once. The first harvest starts a bag from the label by printing; a
- * reprint's harvest adds to the bag already hanging there.
- */
-export const HARVEST_FORM = {
-  title: 'Harvest the set',
-  'x-lt-help': 'Pick every frame of **{{metadata.salesOrderId}}** off its printer on {{metadata.line}} and put the good ones in its bag. A frame that failed prints again, and the bag waits by printing for it.',
-  required: ['checks', 'failReason', 'repairReason'],
-  'x-lt-order': ['newBag', 'existingBag', 'checks', 'failed', 'failReason', 'repair', 'repairReason', 'note'],
-  properties: {
-    newBag: notice('**A new bag.** Take the bag label from the label printer by printing and stick it on a fresh bag.', 'metadata.bag=new'),
-    existingBag: notice('**The bag is waiting.** Grab the bag already hanging by printing and add these frames to it.', 'metadata.bag=existing'),
-    checks: standardChecks(),
-    failed: {
-      type: 'array',
-      title: 'Frames that failed',
-      description: 'Leave empty when every frame is good',
-      items: { type: 'string' },
-      'x-lt-options': 'envelope.frames',
-    },
-    failReason: { type: 'string', title: 'Why they failed', 'x-lt-options': `lookup.${PRINT_FAILS.as}.items`, 'x-lt-showIf': 'resolver.failed' },
-    repair: {
-      type: 'array',
-      title: 'Printers to send for repair',
-      description: 'Leave empty to keep every printer printing',
-      items: { type: 'string' },
-      'x-lt-options': 'envelope.printers',
-    },
-    repairReason: { type: 'string', title: 'What is wrong with them', 'x-lt-options': `lookup.${PRINTER_SERVICE_REASONS.as}.items`, 'x-lt-showIf': 'resolver.repair' },
-    note,
-  },
-};
 
 /**
  * A station's form for the whole set. Work complete confirms the station's

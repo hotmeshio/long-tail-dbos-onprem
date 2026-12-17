@@ -7,6 +7,8 @@ export interface PrintJob {
   needId: string;
   unitId: string;
   orderId: string;
+  /** The unit's sales order, which a manual frame's harvest row is found by. */
+  salesOrderId?: string;
   gcodeUrl: string;
   sha256: string;
   attempt: number;

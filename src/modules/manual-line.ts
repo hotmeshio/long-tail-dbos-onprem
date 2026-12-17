@@ -44,6 +44,18 @@ export type ManualStep = typeof MANUAL_STEP[keyof typeof MANUAL_STEP];
 /** How a person closes a station's row: the work is done, or the set goes back. */
 export const SET_OUTCOME = { DONE: 'done', PROBLEM: 'problem' } as const;
 
+/** The two rows of a set's harvest: the start a person claims, then the walk through every frame. */
+export const HARVEST_PHASE = { START: 1, WALK: 2 } as const;
+/** How long the person walking a harvest holds its frames and its walk. */
+export const WALK_MINUTES = 8 * 60;
+
+/** The bag a harvest fills: a new one from the label, or the one waiting by printing for frames printed again. */
+export const BAG = { NEW: 'new', EXISTING: 'existing' } as const;
+
+/** The harvester's verdict on a frame, and on the printer it came off. */
+export const FRAME_VERDICT = { GOOD: 'good', BAD: 'bad' } as const;
+export const PRINTER_VERDICT = { KEEP: 'keep', REPAIR: 'repair' } as const;
+
 /** The bag label: a template on the bag scheme, sent to the label printer by printing. */
 export const BAG_LABEL = { TEMPLATE: 'bag', TRANSPORT: 'zebra' } as const;
 
@@ -51,9 +63,6 @@ export const BAG_LABEL = { TEMPLATE: 'bag', TRANSPORT: 'zebra' } as const;
 export const manualOrderRunId = (salesOrderRunId: string) => `${salesOrderRunId}-manual`;
 /** One frame's print run: one per print attempt. */
 export const framePrintRunId = (manualRunId: string, unitId: string, attempt: number) => `${manualRunId}-${unitId}-${attempt}`;
-/** The row a manual printer holds until the harvester picks its frame: one per print. */
-export const handPickKey = (unitId: string, attempt: number) => `hand-pick-${unitId}-${attempt}`;
-
 /** Why a manual printer goes to servicing: the harvester sent it for repair, or never picked its frame. */
 export const repairCode = (reason?: string | null) => `sent-for-repair:${reason || 'other'}`;
 export const NOT_PICKED_CODE = 'not-picked';
