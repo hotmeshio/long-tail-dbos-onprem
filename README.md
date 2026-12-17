@@ -58,13 +58,13 @@ src/                         the site: Long Tail on DBOS
   modules/                   config (env) and constants
   types/                     the sales order and outcome shapes shared with the cloud
 mock/                        the other side of the wire: printers, gantry, stations, conveyor
-scripts/                     npm run floor:provision, npm run seed:story
-docs/                        machines on the wire, recorded message streams, floor trials, the manual line, provisioning a host
+scripts/                     npm run floor:provision, npm run seed:story, npm run drill
+docs/                        machines on the wire, recorded message streams, floor trials, the failover drill, the manual line, provisioning a host
 deploy/                      AWS (CDK) and the site machine's services
 tests/unit/                  one test file per module, mirroring src/ and mock/
 ```
 
-Each folder with a README tells its part: [workflows](src/workflows/README.md), [activities](src/activities/README.md), [brokers](src/brokers/README.md), [cloud intake](src/brokers/cloud-intake/README.md), [fleets](src/fleets/README.md), [mock floor](mock/README.md), [floor trials](docs/trials.md), [the manual line](docs/manual-line.md), [knowledge](src/knowledge/README.md).
+Each folder with a README tells its part: [workflows](src/workflows/README.md), [activities](src/activities/README.md), [brokers](src/brokers/README.md), [cloud intake](src/brokers/cloud-intake/README.md), [fleets](src/fleets/README.md), [mock floor](mock/README.md), [floor trials](docs/trials.md), [the failover drill](docs/drill.md), [the manual line](docs/manual-line.md), [knowledge](src/knowledge/README.md).
 
 ## Every wait is an escalation
 

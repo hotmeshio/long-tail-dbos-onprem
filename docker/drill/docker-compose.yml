@@ -1,0 +1,77 @@
+# The failover drill's site: three app nodes and a three-node NATS cluster on
+# one Postgres. Layered over the site's compose file:
+#   docker compose -f docker-compose.yml -f docker/drill/docker-compose.yml up -d --build
+# The example itself stays one node; this file exists only for the drill
+# (docs/drill.md). Paths resolve from the repository root.
+
+x-node-env: &node-env
+  NATS_URL: nats://nats:4222,nats://nats-2:4222,nats://nats-3:4222
+  MACHINE_MQTT_URL: mqtt://nats:1883,mqtt://nats-2:1883,mqtt://nats-3:1883
+  # Every node answers as "assets" on one shared work volume: the site's asset VIP and file share.
+  ASSET_BASE_URL: http://assets:3001
+
+x-node: &node
+  # One node process, so a stop reaches the app's own shutdown.
+  command: ["node", "--import", "tsx", "src/index.ts"]
+  stop_grace_period: 20s
+  networks:
+    default:
+      aliases: [assets]
+
+services:
+  app:
+    <<: *node
+    environment:
+      <<: *node-env
+      NODE_ID: node-1
+
+  app-2:
+    <<: *node
+    extends: { file: docker-compose.yml, service: app }
+    ports: !override
+      - "${APP_2_PORT:-3720}:3000"
+    environment:
+      <<: *node-env
+      NODE_ID: node-2
+
+  app-3:
+    <<: *node
+    extends: { file: docker-compose.yml, service: app }
+    ports: !override
+      - "${APP_3_PORT:-3730}:3000"
+    environment:
+      <<: *node-env
+      NODE_ID: node-3
+
+  machines:
+    environment:
+      MACHINE_MQTT_URL: mqtt://nats:1883,mqtt://nats-2:1883,mqtt://nats-3:1883
+
+  nats:
+    environment: { NATS_NAME: nats-1 }
+    volumes: !override
+      - ./docker/drill/nats.conf:/etc/nats/nats.conf:ro
+      - drill-nats-1:/data
+
+  nats-2:
+    extends: { file: docker-compose.yml, service: nats }
+    environment: { NATS_NAME: nats-2 }
+    ports: !override
+      - "${MQTT_2_HOST_PORT:-1894}:1883"
+    volumes: !override
+      - ./docker/drill/nats.conf:/etc/nats/nats.conf:ro
+      - drill-nats-2:/data
+
+  nats-3:
+    extends: { file: docker-compose.yml, service: nats }
+    environment: { NATS_NAME: nats-3 }
+    ports: !override
+      - "${MQTT_3_HOST_PORT:-1895}:1883"
+    volumes: !override
+      - ./docker/drill/nats.conf:/etc/nats/nats.conf:ro
+      - drill-nats-3:/data
+
+volumes:
+  drill-nats-1:
+  drill-nats-2:
+  drill-nats-3:

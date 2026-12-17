@@ -10,6 +10,7 @@ import { MockGantry, MockPrinter, MockStation, cardTls, type MachineSettings } f
 import { PrinterBroker } from './machines/printer-broker';
 import type { CardTls } from './machines/printer-card';
 import { shareLogin, smbReader, type ReadFile } from './machines/share';
+import { PowerSwitch } from './power';
 import { Programs } from './program';
 
 type Played = MockPrinter | MockGantry | MockStation;
@@ -104,6 +105,7 @@ async function main(): Promise<void> {
   const readFile = () => (reader ??= smbReader(shareLogin()));
   const machines = (one ? [one] : fleets).flatMap((fleet) => machinesOf(fleet, mqtt, floor, programs, stationCapacity, tls, readFile));
   for (const machine of machines) await machine.start();
+  await new PowerSwitch(siteId, machines).start(new Machines.MqttMachineLink(mqtt));
 
   const stop = () => void Promise.all(machines.map((machine) => machine.stop())).finally(() => process.exit(0));
   process.once('SIGTERM', stop);

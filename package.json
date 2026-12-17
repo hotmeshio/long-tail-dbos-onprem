@@ -17,7 +17,8 @@
     "test": "vitest run",
     "test:integration": "vitest run --config tests/integration/vitest.config.mts",
     "typecheck": "tsc --noEmit",
-    "floor:provision": "tsx scripts/provision-floor.ts"
+    "floor:provision": "tsx scripts/provision-floor.ts",
+    "drill": "tsx scripts/drill/index.ts"
   },
   "dependencies": {
     "@dbos-inc/dbos-sdk": "^5.5.0",
