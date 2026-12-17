@@ -249,6 +249,8 @@ export const roles: LTRoleConfig[] = [...machineRoles, ...orderRoles, ...cellRol
 /** The roles a person works. */
 export const HUMAN_ROLES: string[] = [
   ROLE.HARVESTING,
+  ROLE.BATCH_HARVESTING,
+  ROLE.PRINT_HARVESTING,
   ROLE.PLATING,
   ROLE.PRINT_SERVICING,
   ROLE.GANTRY_SERVICING,

@@ -4,13 +4,11 @@ import type { Checklist, Choice, Choices, Lookup } from './lookup';
 
 /**
  * The manual line's lists: the order a set meets its stations and where each
- * may send it back, each step's checklist, the reasons a station sends a set
- * back, and why a print fails at harvest.
+ * may send it back, each station's checklist, the reasons a station sends a
+ * set back, and why a frame fails at its harvest.
  */
 export const MANUAL_DOMAIN = 'manual-line';
 
-/** A step with a checklist: the harvest and every station. */
-export type CheckedStep = typeof ROLE.HARVESTING | ManualStation;
 
 const STEP_LABEL: Record<string, string> = {
   [MANUAL_STEP.PRINTING]: 'Print again',
@@ -39,12 +37,7 @@ export function manualRouteOf(stations: ManualStation[]): ManualRoute {
 /** The manual line's route, read as `lookup.route`. A set decides its next step by the edition it pinned. */
 export const MANUAL_ROUTE: Lookup<ManualRoute> = { domain: MANUAL_DOMAIN, key: 'route', as: 'route', data: manualRouteOf([...MANUAL_STATIONS]) };
 
-const STEP_CHECKS: Record<CheckedStep, Checklist['items']> = {
-  [ROLE.HARVESTING]: [
-    { id: 'all-off', label: 'Every frame is off its printer' },
-    { id: 'label-matches', label: 'The bag label names this sales order' },
-    { id: 'beds-clear', label: 'Every printer bed is clear' },
-  ],
+const STEP_CHECKS: Record<ManualStation, Checklist['items']> = {
   [ROLE.GLUING]: [
     { id: 'hinge-bond', label: 'Both hinges bonded and set' },
     { id: 'bridge-bond', label: 'Bridge bonded and set' },
@@ -88,15 +81,15 @@ const SEND_BACK_REASONS: Record<ManualStation, Choices['items']> = {
   ],
 };
 
-/** A step's checklist, read as `lookup.checks`. */
-export const checksAt = (step: CheckedStep): Lookup<Checklist> =>
+/** A station's checklist, read as `lookup.checks`. */
+export const checksAt = (step: ManualStation): Lookup<Checklist> =>
   ({ domain: MANUAL_DOMAIN, key: `checks-${step}`, as: 'checks', data: { items: STEP_CHECKS[step] } });
 
 /** The reasons a station sends its set back, read as `lookup.reasons`. */
 export const reasonsAt = (station: ManualStation): Lookup<Choices> =>
   ({ domain: MANUAL_DOMAIN, key: `reasons-${station}`, as: 'reasons', data: { items: SEND_BACK_REASONS[station] } });
 
-/** Why a frame failed on its printer, as the harvester sees it; read as `lookup.printFails`. */
+/** Why a frame failed on its printer, as the harvester sees it; read as `lookup.printFails` by a manual printer's frame harvest. */
 export const PRINT_FAILS: Lookup<Choices> = {
   domain: MANUAL_DOMAIN,
   key: 'print-fails',
@@ -118,7 +111,6 @@ export const PRINT_FAILS: Lookup<Choices> = {
 /** Every manual line lookup. */
 export const MANUAL_LOOKUPS: Lookup[] = [
   MANUAL_ROUTE,
-  checksAt(ROLE.HARVESTING),
   ...MANUAL_STATIONS.flatMap((station) => [checksAt(station), reasonsAt(station)]),
   PRINT_FAILS,
 ];

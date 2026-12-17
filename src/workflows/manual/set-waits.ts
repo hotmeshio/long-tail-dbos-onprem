@@ -1,16 +1,16 @@
 import { conditional } from '@hotmeshio/long-tail-dbos';
 
-import { HARVEST_FORM } from '../../config/manual-forms';
+import { BATCH_HARVEST_WALK_FORM } from '../../config/forms/harvest-forms';
 import {
-  ADDONS, MANUAL_LOOKUPS, MANUAL_ROUTE, PRINTER_SERVICE_REASONS, PRINT_FAILS, addOnChecks, checksAt, dataOf, reasonsAt, refsOf, type Lookup, type OrderAddOns, type Pinned,
+  ADDONS, MANUAL_LOOKUPS, MANUAL_ROUTE, addOnChecks, checksAt, dataOf, reasonsAt, refsOf, type Lookup, type OrderAddOns, type Pinned,
 } from '../../knowledge';
 import { ESCALATION_SUBTYPE, ESCALATION_TYPE, ROLE, ROW_TYPE, WAIT_TIMEOUT } from '../../modules/constants';
-import { MANUAL_STEP, type ManualStation } from '../../modules/manual-line';
+import { BAG, HARVEST_PHASE, MANUAL_STEP, WALK_MINUTES, type ManualStation } from '../../modules/manual-line';
 import type { ManualOrderInput } from '../../types/manufacturing';
 import type { Frame, SetResolution, SetState } from './set-states';
 
-/** The lookups a set pins when it starts: the manual line's, the reasons a printer goes for repair, and the add-on catalog. */
-export const SET_LOOKUPS: Lookup[] = [...MANUAL_LOOKUPS, PRINTER_SERVICE_REASONS, ADDONS];
+/** The lookups a set pins when it starts: the manual line's and the add-on catalog. */
+export const SET_LOOKUPS: Lookup[] = [...MANUAL_LOOKUPS, ADDONS];
 
 const FIRST_PRIORITY = 3;
 const AGAIN_PRIORITY = 2;
@@ -23,34 +23,64 @@ const setFacets = (input: ManualOrderInput) => ({
 /** The set's frames as a form's choices. */
 const frameChoices = (frames: Frame[]) => frames.map(({ unitId, attempt }) => ({ value: unitId, label: attempt > 1 ? `${unitId} (print ${attempt})` : unitId }));
 
+const frameCount = (count: number) => `${count} ${count === 1 ? 'frame' : 'frames'}`;
+
+/** A harvest row's facets: its phase, the bag it fills, and the frames and printers it walks. */
+function harvestFacets(input: ManualOrderInput, state: SetState, phase: number) {
+  return {
+    ...setFacets(input),
+    phase,
+    bag: state.bagged ? BAG.EXISTING : BAG.NEW,
+    frameCount: state.printed.length,
+    frames: state.printed.map((frame) => frame.unitId),
+    printers: state.printed.map((frame) => frame.serialNumber),
+  };
+}
+
 /**
- * Ask the harvester to pick every printed frame of the set. The first harvest
- * starts the bag from its label; a reprint's harvest adds to the bag that
- * waits by printing.
+ * The harvest's start, parked once every frame of the set is printed. The
+ * person who submits it walks the set: the run claims each frame for them.
+ * The first harvest starts a bag from its label; a reprint's harvest adds to
+ * the bag that waits by printing.
  */
-export function postHarvest(key: string, input: ManualOrderInput, state: SetState, pinned: Pinned) {
-  const { salesOrderId } = input;
+export function postHarvestStart(key: string, input: ManualOrderInput, state: SetState) {
   const count = state.printed.length;
-  return conditional<SetResolution>(key, {
-    role: ROLE.HARVESTING,
+  return conditional<Record<string, unknown>>(key, {
+    role: ROLE.BATCH_HARVESTING,
     type: ESCALATION_TYPE.ROLLUP,
     subtype: ESCALATION_SUBTYPE.BAG,
     description: state.bagged
-      ? `${salesOrderId} needs harvesting: ${count} ${count === 1 ? 'frame' : 'frames'}, add to the bag by printing`
-      : `${salesOrderId} needs harvesting: ${count} ${count === 1 ? 'frame' : 'frames'} into a new bag`,
+      ? `${input.salesOrderId} needs harvesting: ${frameCount(count)}, add to the bag by printing`
+      : `${input.salesOrderId} needs harvesting: ${frameCount(count)} into a new bag`,
     priority: state.bagged ? AGAIN_PRIORITY : FIRST_PRIORITY,
-    metadata: {
-      ...setFacets(input),
-      bag: state.bagged ? 'existing' : 'new',
-      frames: state.printed.map((frame) => frame.unitId),
-      printers: state.printed.map((frame) => frame.serialNumber),
-    },
-    envelope: {
-      frames: frameChoices(state.frames.filter((frame) => state.printed.some((printed) => printed.unitId === frame.unitId))),
-      printers: state.printed.map(({ serialNumber, unitId }) => ({ value: serialNumber, label: `${serialNumber} (printed ${unitId})` })),
-    },
-    formSchema: HARVEST_FORM,
-    lookups: refsOf(pinned, checksAt(ROLE.HARVESTING), PRINT_FAILS, PRINTER_SERVICE_REASONS),
+    metadata: harvestFacets(input, state, HARVEST_PHASE.START),
+    envelope: { formDefaults: { frameCount: count } },
+    signalKey: key,
+    withResolution: true,
+    timeout: WAIT_TIMEOUT.OPERATOR,
+  });
+}
+
+/** Who walks the harvest, and the start they submitted. */
+export interface Walker { userId: string | null; startId?: string }
+
+/**
+ * The walk: the frames claimed for the walker, each bagged in place or opened
+ * for its verdict. Its first park is born claimed by the walker under the
+ * start they submitted, so the dashboard opens it for them; a walk closed
+ * early parks again for the same walker.
+ */
+export function postHarvestWalk(key: string, input: ManualOrderInput, state: SetState, walker: Walker) {
+  return conditional<Record<string, unknown>>(key, {
+    role: ROLE.BATCH_HARVESTING,
+    type: ESCALATION_TYPE.ROLLUP,
+    subtype: ESCALATION_SUBTYPE.BAG,
+    description: `${input.salesOrderId}: harvest ${frameCount(state.printed.length)} ${state.bagged ? 'into the bag by printing' : 'into a new bag'}`,
+    priority: AGAIN_PRIORITY,
+    metadata: harvestFacets(input, state, HARVEST_PHASE.WALK),
+    formSchema: BATCH_HARVEST_WALK_FORM,
+    ...(walker.userId ? { assignee: walker.userId, durationMinutes: WALK_MINUTES } : {}),
+    ...(walker.startId ? { parentId: walker.startId } : {}),
     signalKey: key,
     timeout: WAIT_TIMEOUT.OPERATOR,
   });

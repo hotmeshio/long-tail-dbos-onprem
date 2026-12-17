@@ -6,8 +6,8 @@ export interface Person { externalId: string; displayName: string; roles: string
 
 /** Every queue a machine works. The reviewer holds each one, to step in on any order or printer. */
 const MACHINE_QUEUES = [ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.PLATING, ROLE.HARVESTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING];
-/** The manual line's stations. The reviewer watches them too, to step in on any set. */
-const MANUAL_QUEUES = [ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING];
+/** The manual line's harvest and stations. The reviewer watches them too, to step in on any set. */
+const MANUAL_QUEUES = [ROLE.BATCH_HARVESTING, ROLE.PRINT_HARVESTING, ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING];
 /** Both lines' reviewing queues: one reviewer decides for units on the automated line and sets on the manual line. */
 const REVIEWING = [ROLE.AUTOMATED_REVIEWING, ROLE.MANUAL_REVIEWING];
 
@@ -18,7 +18,7 @@ export const people: Person[] = [
   { externalId: 'olive-operator', displayName: 'Olive (reviewer)', roles: [...REVIEWING, ...MACHINE_QUEUES, ...MANUAL_QUEUES] },
   { externalId: 'pat-packer', displayName: 'Pat (packer)', roles: [ROLE.PACKAGING, ROLE.COLLATING] },
   { externalId: 'lee-shift-lead', displayName: 'Lee (shift lead)', roles: [ROLE.SHIFT_LEAD, ...REVIEWING, ROLE.TRIALS] },
-  { externalId: 'hana-harvester', displayName: 'Hana (manual harvesting)', roles: [ROLE.HARVESTING, ROLE.PRINT_SERVICING] },
+  { externalId: 'hana-harvester', displayName: 'Hana (manual harvesting)', roles: [ROLE.BATCH_HARVESTING, ROLE.PRINT_HARVESTING, ROLE.PRINT_SERVICING] },
   { externalId: 'gus-gluer', displayName: 'Gus (gluer)', roles: [ROLE.GLUING] },
   { externalId: 'tia-trimmer', displayName: 'Tia (trimmer)', roles: [ROLE.TRIMMING] },
   { externalId: 'quinn-inspector', displayName: 'Quinn (quality inspector)', roles: [ROLE.QUALITY_INSPECTING] },

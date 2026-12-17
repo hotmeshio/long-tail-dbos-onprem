@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import * as needs from '../../../../../src/activities/escalations/needs';
 import * as files from '../../../../../src/activities/machines/printer-files';
 import { HARVEST_CANCELLED_CODE, OUTCOME, PRINTER_STATE, ROLE, ROW_TYPE } from '../../../../../src/modules/constants';
-import { NOT_PICKED_CODE, handPickKey } from '../../../../../src/modules/manual-line';
+import { FRAME_VERDICT, NOT_PICKED_CODE, PRINTER_VERDICT } from '../../../../../src/modules/manual-line';
 import { printerTwin, type PrinterTwinInput } from '../../../../../src/workflows/twins/printer/printer-twin';
 import { scriptWaits, waitConfig, waitKeys } from '../../../../helpers/wait-script';
 
@@ -28,8 +28,9 @@ vi.mock('../../../../../src/activities/machines/fleet', () => ({
 
 const waits = conditional as unknown as Mock;
 const ID = 'twin-p1s-05';
-const JOB = { needId: 'need-5', unitId: 'S-1001-A-1', orderId: 'S-1001-A', gcodeUrl: 'u', sha256: 's', attempt: 2, file: { name: 'S-1001-A-1-2.gcode.3mf', url: 'f' } };
-const PICK = handPickKey('S-1001-A-1', 2);
+const JOB = { needId: 'need-5', unitId: 'S-1001-A-1', orderId: 'S-1001-A', salesOrderId: 'S-1001', gcodeUrl: 'u', sha256: 's', attempt: 2, file: { name: 'S-1001-A-1-2.gcode.3mf', url: 'f' } };
+const PICK = `${ID}-1-harvesting`;
+const GOOD = { frame: FRAME_VERDICT.GOOD, printer: PRINTER_VERDICT.KEEP };
 const input = (overrides: Partial<PrinterTwinInput> = {}): PrinterTwinInput => ({
   siteId: 'site-1', fleetId: 'printer', machineId: 'p1s-05', serialNumber: 'PRN-005', printTimeout: '6h', plateless: true, ...overrides,
 });
@@ -48,35 +49,43 @@ describe('a printer on the manual line', () => {
     expect(waitKeys(waits)).toEqual([`${ID}-1-idling`]);
   });
 
-  it('ends the unit\'s print need when the frame is printed, then holds the frame for the harvester', async () => {
-    scriptWaits(waits, { [PICK]: { failed: false, repair: false }, [`${ID}-2-idling`]: null });
+  it('ends the unit\'s print need when the frame is printed, then parks the frame\'s harvest row', async () => {
+    scriptWaits(waits, { [PICK]: GOOD, [`${ID}-2-idling`]: null });
     await printerTwin(printed());
     expect(needs.resolveNeedAs).toHaveBeenCalledWith('line-controller-site-1-printer', 'need-5', { outcome: OUTCOME.DONE, serialNumber: 'PRN-005' });
     expect(vi.mocked(needs.resolveNeedAs).mock.invocationCallOrder[0]).toBeLessThan(waits.mock.invocationCallOrder[0]);
     expect(waitConfig(waits, PICK)).toMatchObject({
-      role: ROLE.PRINTER,
+      role: ROLE.PRINT_HARVESTING,
       type: ROW_TYPE.NEED,
       subtype: PRINTER_STATE.HARVESTING,
-      description: 'PRN-005 holds S-1001-A-1 for the harvester',
-      metadata: { machineId: 'p1s-05', serialNumber: 'PRN-005', unitId: 'S-1001-A-1', attempt: 2, machineState: PRINTER_STATE.HARVESTING },
+      description: 'S-1001-A-1 on PRN-005 needs harvesting',
+      metadata: { machineId: 'p1s-05', serialNumber: 'PRN-005', unitId: 'S-1001-A-1', salesOrderId: 'S-1001', attempt: 2, machineState: PRINTER_STATE.HARVESTING },
+      envelope: { formDefaults: GOOD },
       signalKey: PICK,
     });
   });
 
-  it('takes the file off its card and goes back to idle once the harvester picks the frame, good or failed', async () => {
-    scriptWaits(waits, { [PICK]: { failed: true, repair: false }, [`${ID}-2-idling`]: null });
+  it("carries the reasons its generation pinned, so the frame's form can say why a frame or the printer is bad", async () => {
+    scriptWaits(waits, { [PICK]: GOOD, [`${ID}-2-idling`]: null });
+    await printerTwin(printed());
+    expect(waitConfig(waits, PICK).lookups.map((ref: { as: string }) => ref.as)).toEqual(['serviceReasons', 'defects', 'printFails']);
+  });
+
+  it('takes the file off its card and goes back to idle once the frame is answered, good or bad', async () => {
+    scriptWaits(waits, { [PICK]: { frame: FRAME_VERDICT.BAD, failReason: 'warping', printer: PRINTER_VERDICT.KEEP }, [`${ID}-2-idling`]: null });
     await printerTwin(printed());
     expect(files.clearFromPrinter).toHaveBeenCalledWith('p1s-05', 'S-1001-A-1-2.gcode.3mf');
     expect(waitConfig(waits, `${ID}-2-idling`).metadata).toMatchObject({ carrierId: null });
   });
 
-  it('goes for repair with the harvester\'s reason', async () => {
-    scriptWaits(waits, { [PICK]: { repair: true, reason: 'nozzle-clog' }, [`${ID}-2-${PRINTER_STATE.SERVICING}`]: null });
+  it('goes for repair with the harvester\'s reason and note, whatever the frame\'s verdict', async () => {
+    const repair = { frame: FRAME_VERDICT.GOOD, printer: PRINTER_VERDICT.REPAIR, repairReason: 'nozzle-clog', note: 'stringing on every print' };
+    scriptWaits(waits, { [PICK]: repair, [`${ID}-2-${PRINTER_STATE.SERVICING}`]: null });
     await printerTwin(printed());
     expect(waitConfig(waits, `${ID}-2-${PRINTER_STATE.SERVICING}`).description).toBe('PRN-005 needs servicing: sent-for-repair:nozzle-clog');
   });
 
-  it('goes to servicing when its hold is cancelled or nobody picks the frame', async () => {
+  it('goes to servicing when its frame\'s row is cancelled or expires', async () => {
     scriptWaits(waits, { [PICK]: null, [`${ID}-2-${PRINTER_STATE.SERVICING}`]: null });
     await printerTwin(printed());
     expect(waitConfig(waits, `${ID}-2-${PRINTER_STATE.SERVICING}`).metadata).toMatchObject({ code: HARVEST_CANCELLED_CODE });

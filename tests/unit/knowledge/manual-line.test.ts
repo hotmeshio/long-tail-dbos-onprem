@@ -5,10 +5,9 @@ import { ROLE } from '../../../src/modules/constants';
 import { MANUAL_STATIONS, MANUAL_STEP } from '../../../src/modules/manual-line';
 
 describe('manual line lookups', () => {
-  it('declares the route, the harvest checklist, a checklist and reasons for every station, and the print failures', () => {
+  it('declares the route, a checklist and reasons for every station, and the print failures', () => {
     expect(MANUAL_LOOKUPS.map(lookupId)).toEqual([
       `${MANUAL_DOMAIN}/route`,
-      `${MANUAL_DOMAIN}/checks-harvesting`,
       ...MANUAL_STATIONS.flatMap((station) => [`${MANUAL_DOMAIN}/checks-${station}`, `${MANUAL_DOMAIN}/reasons-${station}`]),
       `${MANUAL_DOMAIN}/print-fails`,
     ]);
@@ -59,9 +58,5 @@ describe('manual line route', () => {
     const route = manualRouteOf([ROLE.GLUING, ROLE.QUALITY_INSPECTING]);
     expect(route.sendBack[ROLE.QUALITY_INSPECTING].map((step) => step.value)).toEqual([MANUAL_STEP.PRINTING, ROLE.GLUING]);
     expect(route.sendBack).not.toHaveProperty(ROLE.TRIMMING);
-  });
-
-  it('checks the harvest before the set leaves the printers', () => {
-    expect(checksAt(ROLE.HARVESTING).data.items.map((item) => item.id)).toEqual(['all-off', 'label-matches', 'beds-clear']);
   });
 });

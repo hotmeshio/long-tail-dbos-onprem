@@ -16,7 +16,7 @@ A form field reads its list from one of three places. Choose by what the list is
 
 1. **Declare.** A lookup names its knowledge entry, the name a form reads it by, and its data ([`lookup.ts`](lookup.ts)). Each domain has one file.
 2. **Publish.** Startup writes every lookup in [`SITE_LOOKUPS`](index.ts) ([`services/publish-lookups.ts`](../services/publish-lookups.ts)). An unchanged list keeps its edition; a changed one makes a new edition. A deploy is the one way a list changes.
-3. **Pin.** A run reads the edition of each lookup it needs once, as a step ([`activities/knowledge/pin-lookups.ts`](../activities/knowledge/pin-lookups.ts)): a sales order's unit when it starts, a manual set when it starts, a twin at each generation. A run that decides by a lookup, such as a set following its route, reads the data of the edition it pinned (`dataOf`).
+3. **Pin.** A run reads the edition of each lookup it needs once, as a step ([`activities/knowledge/pin-lookups.ts`](../activities/knowledge/pin-lookups.ts)): a sales order's unit when it starts, a manual set when it starts, a twin at each generation (a manual printer's twin also pins why a frame fails, for its frame harvests). A run that decides by a lookup, such as a set following its route, reads the data of the edition it pinned (`dataOf`).
 4. **Refer.** Each row the run opens carries refs to the editions it pinned (`refsOf`), and its form reads `lookup.<as>` from them. A row already open keeps the list it started with.
 
 ```ts
@@ -38,10 +38,10 @@ A step's standard checklist is a lookup, ticked to start (`x-lt-default-checked`
 | [`line.ts`](line.ts) | `line/route` | `route` | A unit, to decide its next station; automated reviewing and packaging, for their choices |
 | | `line/reject-reasons` | `reasons` | Packaging |
 | [`manual-line.ts`](manual-line.ts) | `manual-line/route` | `route` | A manual set, to decide its next step; each station and manual reviewing, for their choices |
-| | `manual-line/checks-<step>` | `checks` | The harvest and each station |
+| | `manual-line/checks-<station>` | `checks` | Each station |
 | | `manual-line/reasons-<station>` | `reasons` | Each station |
-| | `manual-line/print-fails` | `printFails` | The harvest |
-| [`machines.ts`](machines.ts) | `printer/service-reasons` | `serviceReasons` | A printer's Step In form, and the harvest for printers sent for repair |
+| | `manual-line/print-fails` | `printFails` | A manual printer's twin, for its frame's harvest row |
+| [`machines.ts`](machines.ts) | `printer/service-reasons` | `serviceReasons` | A printer's Step In form, and a frame's harvest row when its printer goes for repair |
 | | `printer/defects` | `defects` | A printer's Step In form |
 | | `gantry/service-reasons` | `serviceReasons` | The gantry's Step In form |
 

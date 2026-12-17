@@ -11,6 +11,7 @@ export interface PrintNeed {
   id: string;
   unitId: string;
   orderId: string;
+  salesOrderId?: string;
   serialNumber: string;
   attempt: number;
   createdAt: string;
@@ -22,6 +23,7 @@ export const needOf = (row: BrokerRow): PrintNeed => ({
   id: row.id,
   unitId: String(row.metadata?.unitId ?? ''),
   orderId: String(row.metadata?.orderId ?? ''),
+  ...(row.metadata?.salesOrderId ? { salesOrderId: String(row.metadata.salesOrderId) } : {}),
   serialNumber: String(row.metadata?.serialNumber ?? ''),
   attempt: Number(row.metadata?.attempt ?? 1),
   createdAt: String(row.created_at ?? ''),
@@ -51,7 +53,7 @@ async function bindPrint(lt: LTClient, need: PrintNeed, printer: BrokerRow): Pro
     need: { id: need.id, holdMinutes: PRINT_CLAIM_MINUTES },
     offer: {
       signalKey: String(printer.signal_key ?? printer.metadata?.signalKey ?? ''),
-      payload: { needId: need.id, unitId: need.unitId, orderId: need.orderId, gcodeUrl: need.gcodeUrl, sha256: need.sha256, attempt: need.attempt },
+      payload: { needId: need.id, unitId: need.unitId, orderId: need.orderId, salesOrderId: need.salesOrderId, gcodeUrl: need.gcodeUrl, sha256: need.sha256, attempt: need.attempt },
     },
     assignee: fleetAccountOf(printer),
   });

@@ -1,7 +1,7 @@
 import { OTHER_REASON } from '../modules/constants';
 import type { Choices, Lookup } from './lookup';
 
-/** The reasons a person sends a printer to servicing: from its row, or from the harvest; read as `lookup.serviceReasons`. */
+/** The reasons a person sends a printer to servicing: from its row, or from a frame's harvest; read as `lookup.serviceReasons`. */
 export const PRINTER_SERVICE_REASONS: Lookup<Choices> = {
   domain: 'printer',
   key: 'service-reasons',

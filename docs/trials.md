@@ -35,8 +35,8 @@ Trials need a site that plays the mock floor (`SITE_FLOOR`), locally in compose 
 | `packaging` | Packer rejects | The packer turns units back with a reason and a suggested step. The reviewer follows the suggestion. |
 | `custom` | Custom | Every area opens at 0%. Set the rates you want, for example printers at 50% and the packer at 25%. |
 | `chaos` | Chaos | Every area of the automated line at 25%, any kind of fault. The trial still ends with every unit in the bag. |
-| `manual-golden` | Manual golden path | The sales order goes to the manual line. Every frame prints, the harvester picks the set into one bag, and the set rides gluing, trimming and quality inspecting by hand. |
-| `manual-reprint` | Manual reprint | The harvester fails every frame of the first harvest. The good bag hangs by printing, the frames print again, and the harvester adds them to the waiting bag. |
+| `manual-golden` | Manual golden path | The sales order goes to the manual line. Every frame prints, the harvester walks the set into one bag, and the set rides gluing, trimming and quality inspecting by hand. |
+| `manual-reprint` | Manual reprint | The harvester turns down every frame of the first harvest. The bag hangs by printing, the frames print again as a new harvest, and the harvester adds them to the waiting bag. |
 | `manual-send-back` | Manual send-back | Quality inspecting sends the set back to trimming on its first visit. The whole bag rides trimming and quality inspecting again. |
 | `manual-addons` | Manual add-ons | The first order carries a temple engraving and a textured finish. Trimming checks the finish, and quality inspecting checks both, each on its own checkbox beside the standard checks. |
 
@@ -102,7 +102,7 @@ The crew brokers run only on a site that plays the mock floor, and act only on r
 | `packing` ([`pack-units.ts`](../src/brokers/crew/pack-units.ts)) | `packaging`, the trial's program | Rejects the unit with the reason its program strikes and the step that reason suggests, or adds the unit to its bag the way the bag scan does |
 | `reviewing` ([`review-units.ts`](../src/brokers/crew/review-units.ts)) | `automated-reviewing` | Sends the unit on with [`nextStepOf()`](../src/brokers/crew/decide.ts): a packer's rejection where the packer suggested, a station's stop by the trial's route, anything else to print again |
 | `servicing` ([`service-machines.ts`](../src/brokers/crew/service-machines.ts)) | `print-servicing`, `gantry-servicing`, `station-servicing` | Signs the machine back with the plate on its bed; a paused print resumes or is called lost as the program says |
-| `manual` ([`work-sets.ts`](../src/brokers/crew/work-sets.ts)) | `harvesting` (a set's row), `gluing`, `trimming`, `quality-inspecting`, `manual-reviewing` | Answers for the whole set: the harvester picks it and fails the frames the program strikes, each station ticks every check on its pinned checklist, quality inspecting sends the set back when the program strikes, and the reviewer sends a stopped set back to its station or prints its frames again |
+| `manual` ([`work-sets.ts`](../src/brokers/crew/work-sets.ts)) | `batch-harvesting`, `print-harvesting`, `gluing`, `trimming`, `quality-inspecting`, `manual-reviewing` | Answers for the whole set: the harvester starts the harvest, then on the walk answers each frame, turning down the frames the program strikes, each station ticks every check on its pinned checklist, quality inspecting sends the set back when the program strikes, and the reviewer sends a stopped set back to its station or prints its frames again |
 
 ## Faults
 

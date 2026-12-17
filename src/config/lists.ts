@@ -13,14 +13,13 @@ export const NEED_LIST = {
   ],
 };
 
-/** Plating and harvesting: a printer's stop on either line, or a manual set's harvest by its bag. */
+/** Plating and harvesting on the automated line: a printer's stop for the gantry. */
 export const STOP_LIST = {
   'x-lt-layout': 'facet-table',
   'x-lt-columns': [
     { label: 'Printer', value: '{{metadata.serialNumber}}', priority: 1 },
     { label: 'Line', value: '{{metadata.line}}', priority: 1 },
     { label: 'Position', value: '{{metadata.position}}', priority: 1 },
-    { label: 'Bag', value: '{{metadata.salesOrderId}}', priority: 2 },
     { label: 'Plate', value: '{{metadata.carrierId}}', priority: 2 },
     { label: 'Held by', value: '{{escalation.assigned_to}}', format: 'user', priority: 2 },
     { label: 'Waiting', value: '{{escalation.created_at}}', format: 'age' },
@@ -92,6 +91,36 @@ export const TRIAL_LIST = {
     { label: 'Seed', value: '{{metadata.seed}}', priority: 2 },
     { label: 'Running', value: '{{escalation.created_at}}', format: 'age' },
   ],
+};
+
+/** The manual line's harvests: each set ready to walk, oldest first. Start harvesting claims it and opens the walk. */
+export const BATCH_HARVEST_LIST = {
+  'x-lt-layout': 'facet-table',
+  'x-lt-columns': [
+    { label: 'Bag', value: '{{metadata.salesOrderId}}', priority: 1 },
+    { label: 'Line', value: '{{metadata.line}}', priority: 1 },
+    { label: 'Frames', value: '{{metadata.frameCount}}', priority: 1 },
+    { label: 'Into', value: '{{metadata.bag}} bag', priority: 2 },
+    { label: 'Printers', value: '{{metadata.printers}}', priority: 2 },
+    { label: 'Held by', value: '{{escalation.assigned_to}}', format: 'user', priority: 2 },
+    { label: 'Waiting', value: '{{escalation.created_at}}', format: 'age' },
+  ],
+  'x-lt-row-action': { action: 'claim', label: 'Start harvesting', submitOnClaim: true },
+};
+
+/** The manual line's printed frames, each on its printer, oldest first. */
+export const PRINT_HARVEST_LIST = {
+  'x-lt-layout': 'facet-table',
+  'x-lt-columns': [
+    { label: 'Frame', value: '{{metadata.unitId}}', priority: 1 },
+    { label: 'Printer', value: '{{metadata.serialNumber}}', priority: 1 },
+    { label: 'Bag', value: '{{metadata.salesOrderId}}', priority: 1 },
+    { label: 'Print', value: '{{metadata.attempt}}', priority: 2 },
+    { label: 'Line', value: '{{metadata.line}}', priority: 2 },
+    { label: 'Held by', value: '{{escalation.assigned_to}}', format: 'user', priority: 2 },
+    { label: 'Done since', value: '{{escalation.created_at}}', format: 'age' },
+  ],
+  'x-lt-row-action': { action: 'claim', label: 'Harvest' },
 };
 
 /** The manual line's stations: one row per set, found by its bag. */

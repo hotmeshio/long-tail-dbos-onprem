@@ -6,7 +6,7 @@ import * as needActivities from '../../../activities/escalations/needs';
 import * as knowledgeActivities from '../../../activities/knowledge';
 import * as printFileActivities from '../../../activities/machines/printer-files';
 import * as handoffActivities from '../../../activities/machines/handoff';
-import { PRINTER_LOOKUPS, lookupId, refsOf, type LookupRef } from '../../../knowledge';
+import { PRINTER_LOOKUPS, PRINT_FAILS, lookupId, refsOf, type Lookup, type LookupRef } from '../../../knowledge';
 import { STEP_ONCE, proxySteps } from '../../../lib/durable';
 import {
   FLEET, HARVEST_CANCELLED_CODE, OFFLINE_CODE, OUTCOME, PRINT_ABOARD, PRINTER_ACTION, PRINTER_STATE, PROCESS, ROLE, ROW_TYPE, STOP_KIND, WAIT_TIMEOUT, WORKFLOW,
@@ -16,7 +16,7 @@ import type { NeedResolution } from '../../order/order-states';
 import { nextPrinterState, type PrintJob, type PrinterState, type PrinterTwinState, type PrinterWake } from './printer-states';
 import { interceptNote, interceptOf, printerFormFor, type PrinterIntercept } from './printer-form';
 import { facetsOf, fleetAccount, type PrinterTwinInput } from './printer-input';
-import { awaitHandPick } from './hand-pick';
+import { awaitFrameHarvest } from './frame-harvest';
 import { registerTwin } from '../twin-restart';
 import { signBack } from '../sign-back';
 import { ALARM, ALARM_ITEM, OFFLINE, PRESENCE_ITEM, RECONNECT, latestAlarm, wakeKind, type WatchWake } from '../twin-watch';
@@ -89,9 +89,9 @@ async function awaitOrder(key: string, input: PrinterTwinInput, twin: PrinterTwi
   if (answer) return sentHome(answer);
   if (kind === 'offline') return { kind: 'offline' };
   if (kind !== 'bound') return { kind: 'trouble', code: latestAlarm(wake).code ?? kind };
-  const { needId, unitId, orderId, gcodeUrl, sha256, attempt } = wake;
+  const { needId, unitId, orderId, salesOrderId, gcodeUrl, sha256, attempt } = wake;
   if (!needId || !unitId || !gcodeUrl || !sha256) return { kind: 'again' };
-  return { kind: 'bound', job: { needId, unitId, orderId: orderId ?? unitId, gcodeUrl, sha256, attempt: attempt ?? 1 } };
+  return { kind: 'bound', job: { needId, unitId, orderId: orderId ?? unitId, ...(salesOrderId ? { salesOrderId } : {}), gcodeUrl, sha256, attempt: attempt ?? 1 } };
 }
 
 /** A printer that went offline keeps its plate and waits to be seen again, for as long as the grace period. */
@@ -358,7 +358,7 @@ async function awaitService(key: string, input: PrinterTwinInput, twin: PrinterT
   return { kind: 'serviced', carrierId: answer.carrierId?.trim() || null };
 }
 
-/** A wait for one state. The refs are the lookups the generation pinned, for the rows that show the Step In form. */
+/** A wait for one state. The refs are the lookups the generation pinned, for the rows that show the Step In form and a frame's harvest. */
 type PrinterWait = (key: string, input: PrinterTwinInput, twin: PrinterTwinState, lookups: LookupRef[]) => Promise<PrinterWake>;
 
 const WAITS: Record<PrinterState, PrinterWait> = {
@@ -372,13 +372,16 @@ const WAITS: Record<PrinterState, PrinterWait> = {
 
 /** The wait for the state the printer is in. A printer on the manual line is harvested by hand. */
 const waitOf = (input: PrinterTwinInput, state: PrinterState): PrinterWait =>
-  (input.plateless && state === PRINTER_STATE.HARVESTING ? awaitHandPick : WAITS[state]);
+  (input.plateless && state === PRINTER_STATE.HARVESTING ? awaitFrameHarvest : WAITS[state]);
+
+/** The lists a generation pins: the Step In form's, and on the manual line why a frame fails at its harvest. */
+const lookupsOf = (input: PrinterTwinInput): Lookup[] => (input.plateless ? [...PRINTER_LOOKUPS, PRINT_FAILS] : PRINTER_LOOKUPS);
 
 /**
  * A printer's twin: one row at a time says what the printer is doing and what
  * it needs. It runs a bounded number of states, then carries on as a new run.
  * A plateless printer has no plate to wait for: it starts idle and goes back to idle.
- * Each run pins the lists its Step In form reads.
+ * Each run pins the lists its Step In form and its frame harvests read.
  */
 export async function printerTwin(input: PrinterTwinInput): Promise<{ machineId: string; stopped: boolean }> {
   const generation = input.generation ?? 0;
@@ -392,7 +395,8 @@ export async function printerTwin(input: PrinterTwinInput): Promise<{ machineId:
     note: input.note ?? null,
     ...(input.unsent ? { unsent: input.unsent } : {}),
   };
-  const lookups = refsOf(await pinLookups(PRINTER_LOOKUPS.map(lookupId)), ...PRINTER_LOOKUPS);
+  const pins = lookupsOf(input);
+  const lookups = refsOf(await pinLookups(pins.map(lookupId)), ...pins);
   for (let n = 1; n <= STATES_PER_RUN; n++) {
     const wake = await waitOf(input, twin.state)(`${id}-${n}-${twin.state}`, input, twin, lookups);
     const next = nextPrinterState(twin, wake, input.plateless);

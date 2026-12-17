@@ -39,7 +39,7 @@ describe('scanSchemes', () => {
     expect(work.verb).toBe('claim-show-detail');
     expect(work.requireActingIdentity).toBe(true);
     expect(work.query).toEqual({ roles: SET_ROLES, status: ESCALATION_STATUS.PENDING });
-    expect(SET_ROLES).toEqual([ROLE.HARVESTING, ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING]);
+    expect(SET_ROLES).toEqual([ROLE.BATCH_HARVESTING, ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING]);
   });
 
   it('prints the bag label from the bag scheme on thermal stock, its code beside what it does', () => {
@@ -73,13 +73,13 @@ describe('scanSchemes', () => {
     expect(present.choices?.map((choice) => choice.verb)).toEqual(['show-detail']);
   });
 
-  it('opens what a scanned printer waits on a person for', () => {
+  it('opens what a scanned printer waits on a person for, including the frame it holds on the manual line', () => {
     const printer = schemeOf(SCAN_SCHEME.PRINTER);
     const [tend] = stepsOf(SCAN_SCHEME.PRINTER);
     expect(printer.target_facet).toBe('serialNumber');
     expect(printer.rules?.[0]?.category).toBe('1');
     expect(tend.verb).toBe('claim-show-detail');
-    expect(tend.query).toEqual({ roles: [ROLE.HARVESTING, ROLE.PLATING, ROLE.PRINT_SERVICING], status: ESCALATION_STATUS.PENDING });
+    expect(tend.query).toEqual({ roles: [ROLE.HARVESTING, ROLE.PRINT_HARVESTING, ROLE.PLATING, ROLE.PRINT_SERVICING], status: ESCALATION_STATUS.PENDING });
   });
 
   it('shows the unit riding a scanned plate, in any unit queue', () => {
