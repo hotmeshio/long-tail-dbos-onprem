@@ -262,6 +262,8 @@ export const LOG_EVENTS = {
   DBOS_DUPLICATE_EXECUTOR: 'site.dbos.duplicate_executor',
   DBOS_HEARTBEAT_FAILED: 'site.dbos.heartbeat_failed',
   DBOS_TAKEOVER_FAILED: 'site.dbos.takeover_failed',
+  DBOS_RESUMED_LOST: 'site.dbos.resumed_lost',
+  DBOS_LOST_RUNS_FAILED: 'site.dbos.lost_runs_failed',
   FLOOR_PROVISIONED: 'site.floor.provisioned',
   ASSETS_SERVING: 'site.assets.serving',
   PEOPLE_SEEDED: 'site.people.seeded',

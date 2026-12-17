@@ -56,6 +56,15 @@ export class SiteDb {
     return row.n;
   }
 
+  /** Printers resting idle: each holds a pending idling state row. */
+  async printersIdle(machineIds: string[]): Promise<number> {
+    const [row] = await this.rows<{ n: number }>(
+      "SELECT count(DISTINCT metadata->>'machineId')::int AS n FROM lt_escalations WHERE status = 'pending' AND role = 'printer' AND subtype = 'idling' AND metadata->>'machineId' = ANY($1)",
+      [machineIds],
+    );
+    return row.n;
+  }
+
   async pendingOf(executorId: string): Promise<number> {
     const [row] = await this.rows<{ n: number }>("SELECT count(*)::int AS n FROM dbos.workflow_status WHERE status = 'PENDING' AND executor_id = $1", [executorId]);
     return row.n;

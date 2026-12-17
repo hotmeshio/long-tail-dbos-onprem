@@ -55,6 +55,14 @@ describe('nextPrinterState', () => {
       .toEqual(twin(SERVICING, { unitId: 'A-1042-1', code: 'filament-out' }));
   });
 
+  it('idles again on its plate when a print job never reached the printer, and goes to servicing the second time running', () => {
+    const once = nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'unsent', code: 'no-reply' })!;
+    expect(once).toEqual(twin(IDLING, { unsent: 1 }));
+    const twice = nextPrinterState({ ...once, state: PRINTING, job: JOB }, { kind: 'unsent', code: 'no-reply' });
+    expect(twice).toEqual(twin(SERVICING, { unitId: 'A-1042-1', code: 'no-reply', unsent: 1 }));
+    expect(nextPrinterState(twin(HARVESTING, { job: JOB, unsent: 1 }), { kind: 'plated', carrierId: PLATE })).toEqual(twin(IDLING));
+  });
+
   it('goes to servicing on trouble and drops its job', () => {
     expect(nextPrinterState(twin(PRINTING, { job: JOB }), { kind: 'trouble' })).toEqual(twin(SERVICING, { unitId: 'A-1042-1' }));
     expect(nextPrinterState(twin(IDLING), { kind: 'trouble', code: 'door-open' })).toEqual(twin(SERVICING, { code: 'door-open' }));

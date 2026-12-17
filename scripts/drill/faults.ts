@@ -46,6 +46,8 @@ export interface Fault {
 export const executorOf = (siteId: string, node: AppNode) => `${siteId}-${APP_NODES[node]}`;
 
 const TAKEOVER_WAIT_MS = 180_000;
+/** How long Postgres is gone when its machine dies, as Patroni promotes a replica (its TTL is 30 s by default). */
+const PROMOTION_MS = 20_000;
 const IDLE_PRINTER = { machineId: 'p1s-08', serial: 'PRN-008' } as const;
 
 /** Wait until the node's pending runs have moved, then bring it back. */
@@ -119,6 +121,22 @@ export const FAULTS: Fault[] = [
         took[`${node} back after (s)`] = Math.round((Date.now() - started) / 1000);
       }
       return took;
+    },
+  },
+  {
+    name: 'box-loss',
+    about: 'A whole machine loses power: SIGKILL the node leading the printers, the NATS node every client tries first, and Postgres, which starts again 20 s later as a promoted replica would',
+    trials: true,
+    expect: { leadWithinSec: 60, takeover: true },
+    async play(run) {
+      run.down.add(run.leader);
+      await Promise.all([run.stack.kill(run.leader), run.stack.kill(NATS_NODES[0]), run.stack.kill(POSTGRES)]);
+      await run.sleep(PROMOTION_MS);
+      await run.stack.start(POSTGRES);
+      const moved = await awaitTakeover(run, run.leader);
+      await run.stack.start(NATS_NODES[0]);
+      await bringBack(run, run.leader);
+      return { 'runs moved after (s)': Math.round(moved / 1000) };
     },
   },
   {

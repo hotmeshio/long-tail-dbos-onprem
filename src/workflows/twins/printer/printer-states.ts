@@ -30,6 +30,8 @@ export interface PrinterTwinState {
   code: string | null;
   /** What a person said when they sent it there. */
   note?: string | null;
+  /** Print jobs in a row the printer never took, since it last idled clear; a second sends it to servicing. */
+  unsent?: number;
 }
 
 /** What ended the state a printer was in. */
@@ -42,9 +44,14 @@ export type PrinterWake =
   | { kind: 'trouble'; code?: string | null; note?: string | null }
   | { kind: 'bound'; job: PrintJob }
   | { kind: 'printed'; ok: boolean; code?: string | null; job?: PrintJob; note?: string | null }
+  /** The gateway withdrew the print job before the printer took it: nothing printed. */
+  | { kind: 'unsent'; code: string }
   | { kind: 'paused'; code: string | null; job: PrintJob; note?: string | null }
   | { kind: 'resumed' }
   | { kind: 'serviced'; carrierId: string | null };
+
+/** Print jobs in a row a printer may leave untaken before it goes to servicing. */
+export const UNSENT_LIMIT = 2;
 
 /** A cleared printer: idle on a blank plate, or plating without one. A plateless printer is idle on its own bed. */
 const blank = (carrierId: string | null, plateless: boolean): PrinterTwinState =>
@@ -70,6 +77,11 @@ export function nextPrinterState(twin: PrinterTwinState, wake: PrinterWake, plat
       return blank(wake.carrierId, plateless);
     case 'bound':
       return twin.state === PRINTER_STATE.IDLING ? { ...twin, state: PRINTER_STATE.PRINTING, job: wake.job } : twin;
+    case 'unsent': {
+      const unsent = (twin.unsent ?? 0) + 1;
+      if (unsent >= UNSENT_LIMIT) return { ...twin, state: PRINTER_STATE.SERVICING, job: null, unitId: twin.job?.unitId ?? null, code: wake.code, note: null };
+      return { ...twin, state: PRINTER_STATE.IDLING, job: null, unitId: null, code: null, note: null, unsent };
+    }
     case 'printed':
       return {
         ...twin,

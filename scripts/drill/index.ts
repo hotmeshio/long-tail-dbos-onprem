@@ -1,7 +1,7 @@
 /**
  * The failover drill. On the three-node drill stack it runs trials while it
  * injects one fault at a time, then checks the site rode it out: every trial
- * shipped, no unit printed twice, no person was called to a machine that
+ * shipped soon after, no unit printed twice, no person was called to a machine that
  * stayed reachable, and every run has a live node. Run it on purpose (docs/drill.md); it
  * is no part of `npm test`.
  *
@@ -30,6 +30,8 @@ const DATABASE_URL = process.env.DRILL_DATABASE_URL || `postgres://postgres:pass
 const ADMIN = { username: process.env.LT_ADMIN_USER || 'superadmin', password: process.env.LT_ADMIN_PASSWORD || 'l0ngt@1l' };
 const TRIAL_FLAVORS = ['golden', 'manual-golden'];
 const TRIAL_DEADLINE_MINUTES = 20;
+/** Trials finish this soon after a fault, well inside the print timeout, so a unit left waiting on it fails the drill. */
+const TRIALS_WITHIN_MINUTES = 5;
 /** long-tail-dbos's default: a node whose beat is older than this is dead. */
 const STALE_SECONDS = 60;
 const FRESH_SECONDS = 15;
@@ -104,9 +106,11 @@ async function drill(fault: Fault, stack: Stack, db: SiteDb, presence: PresenceW
     }, 300_000);
   };
   try {
-    // 1. A whole site: every node serving, every printer up, no trial running
+    // 1. A whole site: every node serving, every printer up and idle, no trial running
     for (const node of NODES) await healthy(node);
     await until('trials already running to finish', async () => (await db.trialsRunning()) === 0, (TRIAL_DEADLINE_MINUTES + 2) * 60_000);
+    // A printer still holding an earlier run's plate would stall a trial for a reason no fault caused
+    await until('every printer to idle', async () => (await db.printersIdle(PRINTERS.map((p) => p.machineId))) === PRINTERS.length, 120_000);
     const leader = await monitor.leaderOf(FLEET.PRINTER);
     if (!leader) throw new Error('no node leads the printers');
     report.leader = `${leader} (${executorOf(SITE_ID, leader)})`;
@@ -152,6 +156,8 @@ async function drill(fault: Fault, stack: Stack, db: SiteDb, presence: PresenceW
     if (fault.trials) {
       const shipped = (await db.trials(trialIds)).filter((r) => r.completed).length;
       checks.push({ name: 'every trial shipped', pass: shipped === trialIds.length, detail: `${shipped}/${trialIds.length}` });
+      const took = Number(report.metrics['trials finished after fault (min)']);
+      checks.push({ name: `the trials finished within ${TRIALS_WITHIN_MINUTES} min of the fault`, pass: took <= TRIALS_WITHIN_MINUTES, detail: `${took} min` });
     }
     const twice = await db.duplicatePrints(since);
     checks.push({ name: 'no unit printed twice', pass: twice.length === 0, detail: twice.map((d) => `${d.unitId} attempt ${d.attempt}: ${d.jobs} jobs`).join(', ') || undefined });

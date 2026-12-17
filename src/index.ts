@@ -37,6 +37,8 @@ const TAKEOVER_LOG = {
   'duplicate-executor': LOG_EVENTS.DBOS_DUPLICATE_EXECUTOR,
   'heartbeat-failed': LOG_EVENTS.DBOS_HEARTBEAT_FAILED,
   'sweep-failed': LOG_EVENTS.DBOS_TAKEOVER_FAILED,
+  'resumed-lost': LOG_EVENTS.DBOS_RESUMED_LOST,
+  'lost-runs-failed': LOG_EVENTS.DBOS_LOST_RUNS_FAILED,
 } as const satisfies Record<TakeoverEvent['kind'], string>;
 const TRIAL_CLIENT = 'trial-programs';
 

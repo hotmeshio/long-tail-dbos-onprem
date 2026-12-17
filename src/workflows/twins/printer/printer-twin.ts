@@ -219,9 +219,22 @@ async function awaitPrint(key: string, input: PrinterTwinInput, twin: PrinterTwi
   const matched = wake ? wake.matched ?? '' : '';
   if (matched.includes('arrived')) return { kind: 'printed', ok: true, job };
   if (matched.includes('alarm')) return { kind: 'paused', code: latestAlarm(wake as WatchWake).code ?? 'print-error', job };
+  const unsent = matched.includes('withdrawn') ? (wake as WatchWake).code : undefined;
+  if (unsent) return unsentPrint(input, job, unsent);
   const code = matched.includes('withdrawn') ? latestAlarm(wake as WatchWake).code ?? 'print-failed' : 'print-timeout';
   await failPrint(input, job, code);
   return { kind: 'printed', ok: false, code };
+}
+
+/**
+ * The gateway withdrew the print job before the printer took it, so nothing
+ * printed and the unit asks for a printer again as the same attempt. A printer
+ * that refused the job goes to servicing; one that went silent and then said
+ * it does not hold the job goes back to idle (printer-states.ts).
+ */
+async function unsentPrint(input: PrinterTwinInput, job: PrintJob, code: string): Promise<PrinterWake> {
+  await failPrint(input, job, code, OUTCOME.UNRESERVED);
+  return code === Machines.HANDOFF_ERROR.DISPATCH_REFUSED ? { kind: 'printed', ok: false, code } : { kind: 'unsent', code };
 }
 
 /** Ask the printer something as a command row, and wait for its answer. */
@@ -377,6 +390,7 @@ export async function printerTwin(input: PrinterTwinInput): Promise<{ machineId:
     unitId: input.unitId ?? null,
     code: input.code ?? null,
     note: input.note ?? null,
+    ...(input.unsent ? { unsent: input.unsent } : {}),
   };
   const lookups = refsOf(await pinLookups(PRINTER_LOOKUPS.map(lookupId)), ...PRINTER_LOOKUPS);
   for (let n = 1; n <= STATES_PER_RUN; n++) {
@@ -390,4 +404,4 @@ export async function printerTwin(input: PrinterTwinInput): Promise<{ machineId:
   return { machineId: input.machineId, stopped: false };
 }
 
-export const printerTwinWorkflow = registerTwin(printerTwin, WORKFLOW.PRINTER_TWIN, ['state', 'carrierId', 'job', 'unitId', 'code', 'note']);
+export const printerTwinWorkflow = registerTwin(printerTwin, WORKFLOW.PRINTER_TWIN, ['state', 'carrierId', 'job', 'unitId', 'code', 'note', 'unsent']);

@@ -25,7 +25,7 @@ The drill stack is the site's compose stack plus [`docker/drill/docker-compose.y
 - a three-node NATS cluster ([`docker/drill/nats.conf`](../docker/drill/nats.conf)) with every MQTT session kept on all three
 - one Postgres
 
-The site provisions its tutorial floor as it starts. The drill reads `POSTGRES_HOST_PORT`, `LT_ADMIN_USER` and `LT_ADMIN_PASSWORD` as compose does, and `COMPOSE_FILE` when the stack was started with other files. Each fault waits for a whole site first: every node serving and beating, every printer up, and no trial running.
+The site provisions its tutorial floor as it starts. The drill reads `POSTGRES_HOST_PORT`, `LT_ADMIN_USER` and `LT_ADMIN_PASSWORD` as compose does, and `COMPOSE_FILE` when the stack was started with other files. Each fault waits for a whole site first: every node serving and beating, every printer up and idle, and no trial running.
 
 ## The faults
 
@@ -36,6 +36,7 @@ The site provisions its tutorial floor as it starts. The drill reads `POSTGRES_H
 | `partition` | Cut the leading node off the network for 90 s while it keeps running, then reconnect it | Leadership back within 60 s; the node stands down, and no two nodes lead at once |
 | `rolling-restart` | Restart each node in turn with a graceful stop, as a deploy does | Leadership back within 30 s; a stopped node hands its runs to a live one |
 | `nats-node` | Kill the NATS node first in every client's list for 60 s | Leadership never lost |
+| `box-loss` | A whole machine loses power: SIGKILL the node leading the printers, the NATS node first in every client's list, and Postgres, which starts again 20 s later as a promoted replica would | Leadership back within 60 s; the node's runs move; no pending run is left without a live node |
 | `pg-pause-30`, `pg-pause-90` | Freeze Postgres: every connection hangs, none drops | Leadership back within 30 s of the thaw; no run changes node |
 | `pg-restart` | Restart Postgres: every connection and every advisory lock drops | Leadership back within 60 s; no run changes node |
 | `printer-power` | Switch printer `p1s-08` off for 45 s, then on | The connector marks it down and up; only it is called offline; its twin returns to idle by itself |
@@ -53,7 +54,8 @@ Measured on compose on one machine, a Mac running Docker Desktop, with every nod
 | `power-loss` | 8 s | 11 runs after 59 s | no printer read down |
 | `partition` | 9 s | 23 runs after 62 s | no printer read down |
 | `rolling-restart` | within 1 s | handed over 5 s and 15 s in | each node back in 11 to 12 s; 10 flaps, longest 28 ms |
-| `nats-node` | never lost | none | one print command lost; its unit printed on another printer after the 10 min print timeout |
+| `nats-node` | never lost | none | no printer read down; trials shipped 1 min after the fault |
+| `box-loss` | 25 s | 29 runs after 83 s | printers read down at most 33 s; 2 flaps, longest 91 ms; trials shipped 2.1 min after the fault |
 | `pg-pause-30` | at the thaw, after 28 s frozen | none | no printer read down |
 | `pg-pause-90` | at the thaw, after 88 s frozen | none | no printer read down |
 | `pg-restart` | 5 s | none | no printer read down |
@@ -66,6 +68,8 @@ Every trial shipped in every fault, no unit was printed twice, and no person was
 
 **Runs moved.** A node that dies leaves its runs pending. A live node takes them over once the dead node's heartbeat is 60 s old (`long-tail-dbos`, `startExecutorTakeover`), and runs them on from their last recorded step. A node that stops gracefully removes its heartbeat once DBOS has stopped, so a live node takes its runs at once.
 
-**A command lost to a NATS node.** When a NATS node goes, JetStream takes 10 to 15 s to move the sessions it led. A connector that reconnects in that window can be refused its subscription; it asks again until the broker grants it, but a print command the gateway sent in those seconds goes unheard. The gateway gives up after its attempts (`MACHINE_DISPATCH_ATTEMPTS`, `MACHINE_REPLY_TIMEOUT_MS`), knowing the printer does not hold the job, and the printer's twin ends the print at its print timeout (`PRINT_TIMEOUT`), when the unit is printed again.
+**A command lost to a NATS node.** When a NATS node goes, JetStream takes 10 to 15 s to move the sessions it led. A connector that reconnects in that window can be refused its subscription; it asks again until the broker grants it, but a print command the gateway sent in those seconds goes unheard. The gateway gives up after its attempts (`MACHINE_DISPATCH_ATTEMPTS`, `MACHINE_REPLY_TIMEOUT_MS`), knowing the printer does not hold the job, and withdraws the job. The printer's twin releases the unit to ask for a printer again as the same attempt, and the printer idles on its plate. A second job in a row that a printer never takes sends that printer to servicing.
+
+**Runs a live node lost.** While Postgres is away, a run on a surviving node can fail with an error DBOS does not retry and leave the process, its workflow still pending under that node. The node is alive and beating, so no other node takes the workflow. Each node checks its own pending workflows on every beat and hands back to its queue any that its process has not held for three beats in a row (`site.dbos.resumed_lost`).
 
 **Leadership back.** Each fleet's gateway, and the printers' connector, lead through a Postgres advisory lock. A holder pings its lock's connection every 3 s and stands down when a ping fails or takes longer than 3 s. Postgres ends a silent session after about 11 s, freeing its locks for the next node. Long Tail sets these keepalives on every session it opens, so there is nothing to set on the server.
