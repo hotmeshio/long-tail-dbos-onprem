@@ -140,7 +140,17 @@ The Postgres password is set when the database is first created. To rotate it, c
 
 ## Three nodes
 
-A site that replicates across three machines runs one NATS server on each, joined as a cluster. Each server keeps its own `server_name`, lists the other two under `cluster { routes }`, and sets `mqtt { stream_replicas: 3 }`. JetStream then holds every MQTT session, queued QoS 1 message and retained topic on all three, and a machine that reconnects to any node resumes its session there.
+The reference runs on one machine. The same image runs on three, each a node of one site, with these settings and nothing else changed:
+
+| On every node | Why |
+|---|---|
+| NATS joined as a cluster, with `mqtt { stream_replicas: 3 }` (below) | JetStream holds every MQTT session, queued QoS 1 message and retained topic on all three; a client that reconnects to any node resumes its session there |
+| `NODE_ID` unique to the node, the same across its restarts | The site's own MQTT clients are named for their node |
+| `MACHINE_MQTT_URL` and `NATS_URL` listing all three nodes, comma-separated | Each client fails over to another node |
+| Postgres through the cluster's address (Patroni) | Every node reads and writes one database |
+| `WORK_DIR` on storage every node mounts (the Samba share on DRBD), and `ASSET_BASE_URL` on an address that moves with it | A twin may run on a different node from the intake that staged its files |
+
+One node leads each fleet's gateway, the printers' connector and the site's brokers at a time, each through a Postgres advisory lock; when it stops, another node takes them over.
 
 ```
 server_name: site-1-a

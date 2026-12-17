@@ -108,7 +108,7 @@ async function main(): Promise<void> {
   // 8. Trials publish their programs to the mock floor's machines
   if (config.conveyor) {
     const link = new Machines.MqttMachineLink(config.conveyor.mqtt);
-    configureTrials({ siteId: config.siteId, publish: mqttPublish(config.siteId, link, TRIAL_CLIENT) });
+    configureTrials({ siteId: config.siteId, publish: mqttPublish(config, link, TRIAL_CLIENT) });
   }
 
   // 9. Intake: the broker claims cloud sales orders and starts a run for each

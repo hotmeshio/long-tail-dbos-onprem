@@ -1,14 +1,15 @@
 import type { Server } from 'node:net';
 
-import { Machines, type FleetDef, type MachineDef, type MachineIdent, type MachineLink } from '@hotmeshio/long-tail';
+import { Machines, type FleetDef, type MachineDef, type MachineIdent } from '@hotmeshio/long-tail';
 
 import { log } from '../../src/lib/logger';
 import { BAMBU_CHANNEL, PRINTER_COMMAND, PRINT_STATE } from '../../src/fleets/printer/bambu';
-import { jobOf } from '../../src/fleets/printer/bambu/protocol';
+import { deviceTopic, jobOf } from '../../src/fleets/printer/bambu/protocol';
 import { LOG_EVENTS } from '../../src/modules/constants';
 import { AREA, PRINTER_CODE, PRINTER_FAULT } from '../../src/trials';
 import type { Programs } from '../program';
 import { fullReport } from './full-report';
+import type { PrinterLink } from './printer-broker';
 import { serveCard, type CardTls, type StoredFile } from './printer-card';
 
 const { QOS } = Machines;
@@ -29,7 +30,6 @@ const ACK_OK = { reason: 'success', result: 'success' };
 const HEARTBEAT_MS = 30_000;
 
 export interface PrinterSettings {
-  topicRoot: string;
   /** How long one print takes, preparation included. */
   cycleMs: number;
   /** The trials on the floor: a print for a trial's unit may fail as the trial says, at the trial's pace. */
@@ -48,9 +48,9 @@ export function printErrorOf(code: string): number {
 }
 
 /**
- * A Bambu P1S, as the site meets it through the bridge: its reports on
- * `.../report`, its requests on `.../request`, and the bridge's `.../bridge`
- * (1 or 0) for whether it is reachable. Its SD card takes files over FTPS. A
+ * A Bambu P1S on its own broker: its reports on `device/<serial>/report`, its
+ * requests on `device/<serial>/request`, which the site's connector carries to
+ * and from the site broker. Its SD card takes files over FTPS. A
  * print request names a file on the card; the printer acks it, names the job,
  * heats and levels (`stg_cur`), lays its layers, and finishes. Between full
  * reports it sends only what changed. An error pauses the print until it is
@@ -69,7 +69,7 @@ export class MockPrinter {
   private work: Promise<void> = Promise.resolve();
   private beat?: NodeJS.Timeout;
 
-  constructor(private readonly def: MachineDef, fleet: FleetDef, private readonly link: MachineLink, private readonly settings: PrinterSettings) {
+  constructor(private readonly def: MachineDef, fleet: FleetDef, private readonly link: PrinterLink, private readonly settings: PrinterSettings) {
     this.ident = Machines.identOf(fleet, def.machineId);
   }
 
@@ -91,11 +91,9 @@ export class MockPrinter {
     // 1. The SD card over FTPS
     this.server = await serveCard(this.settings.card.port, this.settings.card.tls, this.settings.card.code, this.card);
 
-    // 2. The bridge's state, with its will, then the printer's requests
-    const will = { topic: this.topic(BAMBU_CHANNEL.BRIDGE), payload: '0', retain: true };
-    await this.link.connect({ clientId: Machines.clientIdOf(this.ident), will, onRestored: () => void this.publishBridge() });
+    // 2. Its own broker, then its requests
+    await this.link.connect();
     await this.link.subscribe(this.topic(BAMBU_CHANNEL.REQUEST), (msg) => this.enqueue(String(msg.payload)));
-    await this.publishBridge();
     if (this.settings.heartbeats) this.beat = setInterval(() => void this.change({ nozzle_temper: this.report.nozzle_temper ?? 24, bed_temper: this.report.bed_temper ?? 22 }), HEARTBEAT_MS);
     log(LOG_EVENTS.PRINTER_ONLINE, { machineId: this.machineId, ftpsPort: this.settings.card.port });
   }
@@ -104,9 +102,7 @@ export class MockPrinter {
     if (this.timer) clearInterval(this.timer);
     if (this.beat) clearInterval(this.beat);
     this.server?.close();
-    if (!this.link.connected) return;
-    await this.link.publish(this.topic(BAMBU_CHANNEL.BRIDGE), '0', { qos: QOS.RELIABLE, retain: true });
-    await this.link.disconnect(true);
+    if (this.link.connected) await this.link.disconnect();
   }
 
   /** Resolves when every request received so far is handled. */
@@ -223,17 +219,13 @@ export class MockPrinter {
     return this.send({ print: { ...fields, command: PRINTER_COMMAND.PUSH_STATUS, msg: 1, sequence_id: String(this.seq++) } });
   }
 
-  /** The bridge carries a printer's reports at QoS 0. */
+  /** A printer publishes its reports at QoS 0. */
   private async send(body: Record<string, unknown>): Promise<void> {
     if (!this.link.connected) return;
     await this.link.publish(this.topic(BAMBU_CHANNEL.REPORT), JSON.stringify(body), { qos: QOS.BEST_EFFORT, retain: false });
   }
 
-  private publishBridge(): Promise<void> {
-    return this.link.publish(this.topic(BAMBU_CHANNEL.BRIDGE), '1', { qos: QOS.RELIABLE, retain: true });
-  }
-
   private topic(channel: string): string {
-    return Machines.machineTopic(this.settings.topicRoot, this.ident, channel);
+    return deviceTopic(this.def.address ?? this.def.machineId, channel);
   }
 }

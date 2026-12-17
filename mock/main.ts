@@ -5,8 +5,9 @@ import { log } from '../src/lib/logger';
 import { loadMachineMqtt, type MachineMqttConfig } from '../src/modules/config';
 import { LOG_EVENTS, PROCESS } from '../src/modules/constants';
 import { Floor } from './floor';
-import { printerLogin } from '../src/floor/printer-access';
+import { printerLogin, printerMqttPort } from '../src/floor/printer-access';
 import { MockGantry, MockPrinter, MockStation, cardTls, type MachineSettings } from './machines';
+import { PrinterBroker } from './machines/printer-broker';
 import type { CardTls } from './machines/printer-card';
 import { shareLogin, smbReader, type ReadFile } from './machines/share';
 import { Programs } from './program';
@@ -73,11 +74,13 @@ function machinesOf(fleet: FleetDef, mqtt: MachineMqttConfig, floor: Floor, prog
       cycleMs: seconds(SECONDS_ENV[def.process] ?? STATION_SECONDS, def) * 1000,
       heartbeats: true,
     };
-    const link = new Machines.MqttMachineLink(mqtt);
     if (def.process === PROCESS.PRINT) {
+      // A printer hosts its own broker; the site's connector logs in to it.
       const card = { ...printerLogin(id), tls: tls() };
-      return new MockPrinter(def, fleet, link, { topicRoot: settings.topicRoot, cycleMs: settings.cycleMs, heartbeats: settings.heartbeats, programs, card });
+      const broker = new PrinterBroker(printerMqttPort(id), card.code);
+      return new MockPrinter(def, fleet, broker, { cycleMs: settings.cycleMs, heartbeats: settings.heartbeats, programs, card });
     }
+    const link = new Machines.MqttMachineLink(mqtt);
     const timezone = process.env.SITE_TIMEZONE || DEFAULTS.TIMEZONE;
     if (def.process === PROCESS.MOVE) {
       return new MockGantry(def, fleet, link, { ...settings, timezone, programs }, floor);

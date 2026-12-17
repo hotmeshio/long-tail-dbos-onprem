@@ -23,11 +23,13 @@ afterEach(async () => {
 });
 
 describe('MockPrinter', () => {
-  it('says through the bridge that it is reachable, and that it is gone once it stops', async () => {
+  it('takes requests and reports on its own broker\'s topics, as a P1S does, and leaves presence to the connector', async () => {
     await open();
-    expect(rig.bridge()).toBe('1');
-    await rig.printer.stop();
-    expect(rig.bridge()).toBe('0');
+    expect(rig.topic('report')).toBe('device/PRN-001/report');
+    rig.ask({ pushing: { sequence_id: 'p0', command: 'pushall' } });
+    await rig.settle();
+    expect(rig.reports).toHaveLength(1);
+    expect(rig.broker.retained('device/PRN-001/#')).toEqual([]);
   });
 
   it('answers pushall with a full report of its state', async () => {

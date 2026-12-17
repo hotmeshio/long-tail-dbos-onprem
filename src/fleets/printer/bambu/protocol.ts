@@ -9,12 +9,16 @@
  *   device/<serial>/request   commands in   (`print.project_file`, `print.pause`, `pushing.pushall`, ...)
  *   device/<serial>/report    reports out   (`print.push_status`, and each command's acknowledgement)
  *
- * A connector carries both to the site broker under `{root}/{site}/{fleet}/<serial>/`,
- * and adds `.../bridge` (1 or 0): whether the printer is reachable.
+ * The connector (connector.ts) carries both to the site broker under
+ * `{root}/{site}/{fleet}/<serial>/`, and keeps `.../bridge` (1 or 0): whether
+ * the printer is reachable.
  */
 
 /** The channels under each printer's level of the fleet's topics. */
 export const BAMBU_CHANNEL = { REPORT: 'report', REQUEST: 'request', BRIDGE: 'bridge' } as const;
+
+/** A topic on the printer's own broker: `device/<serial>/report` or `device/<serial>/request`. */
+export const deviceTopic = (serial: string, channel: string) => `device/${serial}/${channel}`;
 
 /** What the bridge publishes on `.../bridge` while the printer is reachable. */
 export const BRIDGE_UP = '1';

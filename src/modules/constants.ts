@@ -274,6 +274,7 @@ export const LOG_EVENTS = {
   SHUTDOWN_ERROR: 'site.shutdown.error',
   FATAL: 'site.fatal',
   PRINTER_ONLINE: 'printer.online',
+  PRINTER_UNREACHABLE: 'printer.unreachable',
   PRINTER_JOB_QUEUED: 'printer.job.queued',
   PRINTER_JOB_DONE: 'printer.job.done',
   PRINTER_JOB_FAILED: 'printer.job.failed',

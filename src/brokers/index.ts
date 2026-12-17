@@ -39,10 +39,10 @@ export function fleetGovernors(site: { lines: string[] }): Partial<Record<FleetI
  * conveyor too, and the crew that packs, reviews and services for its trials
  * and works the manual line's sets.
  */
-export function siteBrokers(site: { siteId: string; conveyor?: ConveyorConfig }): LTBrokerConfig[] {
+export function siteBrokers(site: { siteId: string; nodeId: string; conveyor?: ConveyorConfig }): LTBrokerConfig[] {
   const brokers: LTBrokerConfig[] = [{ name: BROKER.INTAKE, run: pullOrders, every: INTAKE_EVERY }];
   if (!site.conveyor) return brokers;
-  const publish = mqttPublish(site.siteId, new Machines.MqttMachineLink(site.conveyor.mqtt));
+  const publish = mqttPublish(site, new Machines.MqttMachineLink(site.conveyor.mqtt));
   const run = moveConveyor({ siteId: site.siteId, minAgeSeconds: site.conveyor.minAgeSeconds, publish });
   return [
     ...brokers,
