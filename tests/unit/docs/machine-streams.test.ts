@@ -26,15 +26,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** A mock P1S taking requests on its bridged topic, with its report stream recorded. */
+/** A mock P1S carried onto the site by the connector, with the site's stream of it recorded. */
 async function printerStream(settings: Parameters<typeof makePrinterHarness>[0], play: (rig: ReturnType<typeof makePrinterHarness>) => Promise<void>): Promise<string> {
   const rig = makePrinterHarness(settings);
   const stream = recordStream(rig.broker, TOPIC_ROOT, rig.fleet.siteId, rig.fleet.fleetId);
   await rig.printer.start();
+  rig.connect();
+  await rig.settle(20);
   rig.stage();
   await play(rig);
+  // Read before the connector stops, which marks the printer down.
+  const json = stream.json();
+  await rig.disconnect();
   await rig.printer.stop();
-  return stream.json();
+  return json;
 }
 
 /** Confirm each event the spec receipts the moment it arrives, as the site's gateway does once it has saved it. */

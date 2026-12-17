@@ -58,13 +58,13 @@ src/                         the site: Long Tail on DBOS
   modules/                   config (env) and constants
   types/                     the sales order and outcome shapes shared with the cloud
 mock/                        the other side of the wire: printers, gantry, stations, conveyor
-scripts/                     npm run floor:provision, npm run seed:story
-docs/                        machines on the wire, recorded message streams, floor trials, the manual line, provisioning a host
+scripts/                     npm run floor:provision, npm run seed:story, npm run drill
+docs/                        machines on the wire, recorded message streams, floor trials, the failover drill, the manual line, provisioning a host
 deploy/                      AWS (CDK) and the site machine's services
 tests/unit/                  one test file per module, mirroring src/ and mock/
 ```
 
-Each folder with a README tells its part: [workflows](src/workflows/README.md), [activities](src/activities/README.md), [brokers](src/brokers/README.md), [cloud intake](src/brokers/cloud-intake/README.md), [fleets](src/fleets/README.md), [mock floor](mock/README.md), [floor trials](docs/trials.md), [the manual line](docs/manual-line.md), [knowledge](src/knowledge/README.md).
+Each folder with a README tells its part: [workflows](src/workflows/README.md), [activities](src/activities/README.md), [brokers](src/brokers/README.md), [cloud intake](src/brokers/cloud-intake/README.md), [fleets](src/fleets/README.md), [mock floor](mock/README.md), [floor trials](docs/trials.md), [the failover drill](docs/drill.md), [the manual line](docs/manual-line.md), [knowledge](src/knowledge/README.md).
 
 ## Every wait is an escalation
 
@@ -106,6 +106,7 @@ These are the steps on the automated line, `line-01`, which takes sales orders w
 | Its line has too few idle printers | The request waits in `prioritizing`; smaller requests behind it are served meanwhile. A sales order never takes printers from the other line |
 | A print fails | The unit goes to `automated-reviewing`; print again asks `prioritizing` for one printer on its line, as a reprint served ahead of first prints |
 | A reserved printer does not come free within five minutes | The printing broker ends the unit's need as `unreserved`, and the unit asks `prioritizing` again |
+| A print job never reaches the printer | Once the printer says it does not hold the job, the twin ends the unit's need as `unreserved`, so the unit asks `prioritizing` again as the same attempt, and the printer idles on its plate. A printer that refused the job, or misses two in a row, goes to `print-servicing` with the code (`dispatch-refused`, `no-reply`). A printer whose state is unknown keeps the print until it reports or the print timeout ends it, since it may still be printing |
 | Final inspection rejects a unit | The unit goes to `automated-reviewing`, whose form starts at the step the packer suggests |
 | A station fails the plate | The unit goes to `automated-reviewing`, who chooses the next step: print again, a station, or final inspection |
 | The reviewer cancels a unit's need | The unit's workflow wakes and posts the unit in `automated-reviewing`; the reviewer chooses a station and submits, the unit parks that station's need, and the reviewer sets the plate on the conveyor |
@@ -354,4 +355,4 @@ The tests mirror the source tree: `tests/unit/workflows/twins/printer/printer-st
 
 ## Configuration
 
-`.env.example` lists every variable with its local default. `DBOS__VMID` stays the same across restarts so the site recovers its own runs. `LINES` lists the site's manufacturing lines (`line-01,line-02` in compose). `LABEL_PRINTER` names the label printer by the manual line's printers as `host:port`; unset, bag labels are written to the log.
+`.env.example` lists every variable with its local default. Each node runs as its own DBOS executor, `<SITE_ID>-<NODE_ID>`: the same across its restarts, so it recovers its own runs, and a live node takes over the runs of a node that has stopped ([long-tail-dbos](https://github.com/hotmeshio/long-tail-dbos#run-it-on-more-than-one-node)). `LINES` lists the site's manufacturing lines (`line-01,line-02` in compose). `LABEL_PRINTER` names the label printer by the manual line's printers as `host:port`; unset, bag labels are written to the log.

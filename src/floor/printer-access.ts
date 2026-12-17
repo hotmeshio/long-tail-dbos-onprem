@@ -1,15 +1,26 @@
 /**
- * How the site reaches each printer's own storage: a Bambu printer serves its
- * SD card over implicit FTPS, user bblp, its access code as the password.
- * Each setting is a list of `machine:value` pairs, with `*` for every printer
- * not named:
+ * How the site reaches each printer: a Bambu printer hosts its own MQTT broker
+ * and serves its SD card over implicit FTPS, both as user bblp with its access
+ * code as the password. Each per-printer setting is a list of `machine:value`
+ * pairs, with `*` for every printer not named:
  *
  *   BAMBU_HOSTS=*:192.168.1.40,p1s-02:192.168.1.41
  *   BAMBU_FTPS_PORTS=p1s-01:9901         990 when unset
+ *   BAMBU_MQTT_PORTS=p1s-01:8801         8883 when unset
  *   BAMBU_ACCESS_CODES=*:<code>
+ *
+ * The printer's broker speaks TLS (BAMBU_MQTT_TLS=false for the mock printers).
+ * Its certificate is issued to its serial by Bambu's CA: with BAMBU_CA_FILE the
+ * site checks it against that CA, otherwise it accepts the printer's certificate,
+ * as it does for FTPS.
  */
 
-export const PRINTER_LOGIN = { USER: 'bblp', FTPS_PORT: 990, CACHE_DIR: 'cache', CACHE_URL: 'file:///sdcard/cache' } as const;
+import type { Machines } from '@hotmeshio/long-tail';
+
+export const PRINTER_LOGIN = { USER: 'bblp', FTPS_PORT: 990, MQTT_PORT: 8883, CACHE_DIR: 'cache', CACHE_URL: 'file:///sdcard/cache' } as const;
+
+/** MQTT 3.1.1, which a Bambu printer's broker speaks. */
+const PRINTER_MQTT_PROTOCOL = 4;
 
 const ANY = '*';
 
@@ -34,14 +45,19 @@ export function parseMachineMap(name: string, raw: string | undefined): Record<s
 
 const pick = (map: Record<string, string>, machineId: string) => map[machineId] ?? map[ANY];
 
+/** A per-printer port from `name`, or `fallback` when the setting names none. */
+function portOf(name: string, env: Env, machineId: string, fallback: number): number {
+  const raw = pick(parseMachineMap(name, env[name]), machineId);
+  const port = raw ? Number(raw) : fallback;
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error(`${name} has no valid port for printer ${machineId}: "${raw}"`);
+  return port;
+}
+
 /** The port and access code a printer's storage takes; throws when the site has no code for it. */
 export function printerLogin(machineId: string, env: Env = process.env): Omit<PrinterAccess, 'host'> {
   const code = pick(parseMachineMap('BAMBU_ACCESS_CODES', env.BAMBU_ACCESS_CODES), machineId);
   if (!code) throw new Error(`BAMBU_ACCESS_CODES names no access code for printer ${machineId}`);
-  const rawPort = pick(parseMachineMap('BAMBU_FTPS_PORTS', env.BAMBU_FTPS_PORTS), machineId);
-  const port = rawPort ? Number(rawPort) : PRINTER_LOGIN.FTPS_PORT;
-  if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error(`BAMBU_FTPS_PORTS has no valid port for printer ${machineId}: "${rawPort}"`);
-  return { port, code };
+  return { port: portOf('BAMBU_FTPS_PORTS', env, machineId, PRINTER_LOGIN.FTPS_PORT), code };
 }
 
 /** The printer's storage address and login; throws when the site has no host or code for it. */
@@ -53,3 +69,22 @@ export function printerAccess(machineId: string, env: Env = process.env): Printe
 
 /** The URL a print request names for a file in the printer's cache. */
 export const cachedFileUrl = (name: string) => `${PRINTER_LOGIN.CACHE_URL}/${name}`;
+
+/** The port a printer's own MQTT broker listens on. */
+export function printerMqttPort(machineId: string, env: Env = process.env): number {
+  return portOf('BAMBU_MQTT_PORTS', env, machineId, PRINTER_LOGIN.MQTT_PORT);
+}
+
+/** The printer's own MQTT broker, as the site's connector logs in to it; throws when the site has no host or code for it. */
+export function printerBroker(machineId: string, env: Env = process.env): Machines.MqttEndpoint {
+  const { host, code } = printerAccess(machineId, env);
+  const tls = env.BAMBU_MQTT_TLS !== 'false';
+  const caFile = env.BAMBU_CA_FILE || undefined;
+  return {
+    url: `${tls ? 'mqtts' : 'mqtt'}://${host}:${printerMqttPort(machineId, env)}`,
+    protocolVersion: PRINTER_MQTT_PROTOCOL,
+    username: PRINTER_LOGIN.USER,
+    password: code,
+    ...(tls ? { verifyServer: caFile ? 'chain' as const : 'none' as const, ...(caFile ? { caFile } : {}) } : {}),
+  };
+}

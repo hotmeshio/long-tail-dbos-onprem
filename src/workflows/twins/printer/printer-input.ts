@@ -17,6 +17,7 @@ export interface PrinterTwinInput {
   unitId?: string | null;
   code?: string | null;
   note?: string | null;
+  unsent?: number;
 }
 
 /** The facets the twin names on its rows; its line, cell, position and profile come from the registry. */

@@ -41,8 +41,11 @@ export function loadConfig(app: cdk.App) {
   /** 0 until the machine is registered and an image is pushed, then 1. */
   const desiredCount = wholeNumber('desiredCount', app.node.tryGetContext('desiredCount') ?? process.env.SITE_DESIRED_COUNT ?? 0, 0, 1);
 
-  /** DBOS executor id. It stays the same so the site recovers its own orders. */
+  /** The site every machine and fleet is declared under. */
   const siteId: string = app.node.tryGetContext('siteId') || 'site-1';
+
+  /** This machine's node of the site: unique on each node, and stable across its restarts. */
+  const nodeId: string = app.node.tryGetContext('nodeId') || process.env.SITE_NODE_ID || 'node-1';
 
   /** Changes only when workflow code changes shape. */
   const dbosAppVersion: string = app.node.tryGetContext('dbosAppVersion') || 'onprem-v1';
@@ -91,6 +94,7 @@ export function loadConfig(app: cdk.App) {
     imageTag,
     desiredCount,
     siteId,
+    nodeId,
     dbosAppVersion,
     assetBaseUrl: assetBaseUrl.replace(/\/+$/, ''),
     oauthIssuer: oauthIssuer?.replace(/\/+$/, ''),

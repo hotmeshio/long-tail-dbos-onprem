@@ -53,6 +53,10 @@ export interface MachineMqttConfig {
   /** `{clientId}` stands for the client's own id. */
   username?: string;
   password?: string;
+  /** TLS files; `{clientId}` in a path picks each client's own certificate. */
+  caFile?: string;
+  certFile?: string;
+  keyFile?: string;
 }
 
 const MQTT_PROTOCOL_DEFAULT = 4;
@@ -66,6 +70,9 @@ export function loadMachineMqtt(env: Env = process.env): MachineMqttConfig {
     protocolVersion,
     username: env.MACHINE_MQTT_USERNAME || undefined,
     password: env.MACHINE_MQTT_PASSWORD || undefined,
+    caFile: env.MACHINE_MQTT_CA || undefined,
+    certFile: env.MACHINE_MQTT_CERT || undefined,
+    keyFile: env.MACHINE_MQTT_KEY || undefined,
   };
 }
 
@@ -98,6 +105,8 @@ export interface AppConfig {
   assets: { workDir: string; port: number; baseUrl: string };
   /** The site every machine and fleet is declared under. */
   siteId: string;
+  /** This node of the site; unique on each node of a site that runs on several. */
+  nodeId: string;
   /** The line spec: the site's time zone, and the share its machines read job files from. */
   line: { timezone: string; share: { host: string; name: string } };
   /** The manufacturing lines a sales order can be made on: each groups printers with the stations after them. */
@@ -122,6 +131,8 @@ export function loadConfig(env: Env = process.env): AppConfig {
   if (report.capSeconds < report.baseSeconds) {
     throw new Error(`REPORT_RETRY_CAP_SECONDS (${report.capSeconds}) must be at least REPORT_RETRY_BASE_SECONDS (${report.baseSeconds})`);
   }
+  const siteId = envStr(env, 'SITE_ID', 'site-1');
+  const nodeId = envStr(env, 'NODE_ID', 'node-1');
   return {
     port: envInt(env, 'PORT', 3000),
     admin: {
@@ -144,7 +155,8 @@ export function loadConfig(env: Env = process.env): AppConfig {
       : undefined,
     dbos: {
       name: envStr(env, 'DBOS_APP_NAME', 'long-tail-dbos-onprem'),
-      executorId: envStr(env, 'DBOS__VMID', 'site-1'),
+      // One executor per node: it recovers its own runs, and a live node takes over a stopped node's.
+      executorId: envStr(env, 'DBOS__VMID', `${siteId}-${nodeId}`),
       appVersion: envStr(env, 'DBOS__APPVERSION', 'onprem-v1'),
       systemDatabaseUrl: env.DBOS_SYSTEM_DATABASE_URL || undefined,
     },
@@ -169,7 +181,8 @@ export function loadConfig(env: Env = process.env): AppConfig {
       port: assetPort,
       baseUrl: envStr(env, 'ASSET_BASE_URL', `http://localhost:${assetPort}`).replace(/\/+$/, ''),
     },
-    siteId: envStr(env, 'SITE_ID', 'site-1'),
+    siteId,
+    nodeId,
     line: {
       timezone: envStr(env, 'SITE_TIMEZONE', 'America/Chicago'),
       share: { host: envStr(env, 'SHARE_HOST', 'site-1'), name: envStr(env, 'SHARE_NAME', 'manufacturing') },

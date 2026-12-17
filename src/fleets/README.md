@@ -6,7 +6,7 @@ Each fleet speaks its machines' own wire under one root, `line/v1/{site}/{fleet}
 
 | Fleet | Commands | Codec |
 |---|---|---|
-| [`printer/`](printer/) | [`commands.ts`](printer/commands.ts): `pause`, `resume`, `cancel`, plus `print-speed` and `chamber-light` | [`codec.ts`](printer/codec.ts): Bambu's own requests and reports ([`bambu/`](printer/bambu/), ported from long-tail-mqtt-printer), bridged from each printer's broker |
+| [`printer/`](printer/) | [`commands.ts`](printer/commands.ts): `pause`, `resume`, `cancel`, plus `print-speed` and `chamber-light` | [`codec.ts`](printer/codec.ts): Bambu's own requests and reports ([`bambu/`](printer/bambu/), ported from long-tail-mqtt-printer), bridged from each printer's broker by the fleet's connector ([`bambu/connector.ts`](printer/bambu/connector.ts)) |
 | [`gantry/`](gantry/) | none: the gantry is sent one action at a time, each a handoff | [`codec.ts`](gantry/codec.ts): the line spec; each action goes out as `process_job_create` ([`encode.ts`](gantry/encode.ts)) and its reports come back as job events ([`events.ts`](gantry/events.ts)) |
 | [`station/`](station/) | [`commands.ts`](station/commands.ts): `process_job_create` | [`codec.ts`](station/codec.ts): the line spec ([`events.ts`](station/events.ts) routes its events), on `line/v1/{site}/{mounter,edger,inspector}/{host-eqp,eqp-host}/{machine uuid}/{commands,events,telemetry}` |
 

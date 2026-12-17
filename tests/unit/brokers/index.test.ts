@@ -4,7 +4,7 @@ import { fleetGovernors, siteBrokers } from '../../../src/brokers';
 import { matchPrinting } from '../../../src/brokers/printing';
 import { BROKER, FLEET, ROLE } from '../../../src/modules/constants';
 
-const SITE = { siteId: 'site-1', lines: ['line-01'] };
+const SITE = { siteId: 'site-1', nodeId: 'node-1', lines: ['line-01'] };
 const governors = fleetGovernors(SITE);
 const governor = (fleetId: string, name: string) => governors[fleetId as keyof typeof governors]!.find((broker) => broker.name === name)!;
 

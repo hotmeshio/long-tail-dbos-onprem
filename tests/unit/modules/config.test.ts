@@ -38,7 +38,7 @@ describe('loadConfig defaults', () => {
     expect(config.jwtSecret).toBeUndefined();
     expect(config.database).toEqual({ connectionString: undefined, host: 'localhost', port: 5432, user: 'postgres', password: 'password', database: 'longtail' });
     expect(config.nats).toBeUndefined();
-    expect(config.dbos).toEqual({ name: 'long-tail-dbos-onprem', executorId: 'site-1', appVersion: 'onprem-v1', systemDatabaseUrl: undefined });
+    expect(config.dbos).toEqual({ name: 'long-tail-dbos-onprem', executorId: 'site-1-node-1', appVersion: 'onprem-v1', systemDatabaseUrl: undefined });
   });
 
   it('defaults the cloud timeouts and retry policy', () => {
@@ -55,6 +55,7 @@ describe('loadConfig defaults', () => {
     expect(config.intake).toEqual({ role: CLOUD_ROLE.MANUFACTURING, claimMinutes: 10_080, batch: 5 });
     expect(config.assets).toEqual({ workDir: './work', port: 3001, baseUrl: 'http://localhost:3001' });
     expect(config.siteId).toBe('site-1');
+    expect(config.nodeId).toBe('node-1');
     expect(config.print).toEqual({ model: 'P1S', filament: 'PLA', timeout: '4h' });
     expect(config.gantry).toEqual({ moveTimeout: '10m' });
     expect(config.lines).toEqual([LINE_DEFAULT]);
@@ -67,11 +68,21 @@ describe('loadConfig defaults', () => {
   });
 });
 
+describe('the DBOS executor', () => {
+  it('is the site and the node, so each node of a site recovers its own runs and no other\'s', () => {
+    expect(load({ SITE_ID: 'site-2', NODE_ID: 'node-c' }).dbos.executorId).toBe('site-2-node-c');
+  });
+
+  it('takes DBOS__VMID when the deployment names it', () => {
+    expect(load({ NODE_ID: 'node-c', DBOS__VMID: 'press-hall-a' }).dbos.executorId).toBe('press-hall-a');
+  });
+});
+
 describe('loadConfig overrides', () => {
   it('reads every tunable from the environment', () => {
     const config = load({
       PORT: '8080', POSTGRES_HOST: 'db', POSTGRES_PORT: '5433', DBOS__VMID: 'site-2', CLOUD_TIMEOUT_MS: '2000', CLOUD_MAX_RETRIES: '0',
-      INTAKE_ROLE: 'assembly', INTAKE_BATCH: '1', WORK_DIR: '/data/work', SITE_ID: 'site-2',
+      INTAKE_ROLE: 'assembly', INTAKE_BATCH: '1', WORK_DIR: '/data/work', SITE_ID: 'site-2', NODE_ID: 'node-b',
       PRINT_MODEL: 'X1C', PRINT_FILAMENT: 'PETG', PRINT_TIMEOUT: '30m', GANTRY_TIMEOUT: '2m',
       LINES: 'line-01, line-02,', PEOPLE_PASSWORD: 'shown-to-nobody', REPORT_RETRY_BASE_SECONDS: '1', REPORT_RETRY_CAP_SECONDS: '8',
     });
@@ -82,6 +93,7 @@ describe('loadConfig overrides', () => {
     expect(config.intake).toMatchObject({ role: 'assembly', batch: 1 });
     expect(config.assets.workDir).toBe('/data/work');
     expect(config.siteId).toBe('site-2');
+    expect(config.nodeId).toBe('node-b');
     expect(config.print).toEqual({ model: 'X1C', filament: 'PETG', timeout: '30m' });
     expect(config.gantry).toEqual({ moveTimeout: '2m' });
     expect(config.lines).toEqual(['line-01', 'line-02']);
@@ -170,6 +182,11 @@ describe('loadMachineMqtt', () => {
   it('carries the login the gateways use', () => {
     const mqtt = loadMachineMqtt({ ...URL, MACHINE_MQTT_USERNAME: '{clientId}', MACHINE_MQTT_PASSWORD: 'token' });
     expect(mqtt).toMatchObject({ username: '{clientId}', password: 'token' });
+  });
+
+  it('carries the TLS files the gateways use, and a list of cluster nodes as given', () => {
+    const mqtt = loadMachineMqtt({ MACHINE_MQTT_URL: 'mqtts://a:8883,mqtts://b:8883', MACHINE_MQTT_CA: '/certs/ca.pem', MACHINE_MQTT_CERT: '/certs/{clientId}.pem', MACHINE_MQTT_KEY: '/certs/{clientId}.key' });
+    expect(mqtt).toMatchObject({ url: 'mqtts://a:8883,mqtts://b:8883', caFile: '/certs/ca.pem', certFile: '/certs/{clientId}.pem', keyFile: '/certs/{clientId}.key' });
   });
 
   it('throws for a protocol that is not 4 or 5, or no broker', () => {

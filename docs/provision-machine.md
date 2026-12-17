@@ -140,7 +140,29 @@ The Postgres password is set when the database is first created. To rotate it, c
 
 ## Three nodes
 
-A site that replicates across three machines runs one NATS server on each, joined as a cluster. Each server keeps its own `server_name`, lists the other two under `cluster { routes }`, and sets `mqtt { stream_replicas: 3 }`. JetStream then holds every MQTT session, queued QoS 1 message and retained topic on all three, and a machine that reconnects to any node resumes its session there.
+The reference runs on one machine. The same image runs on three, each a node of one site, with these settings and nothing else changed:
+
+| On every node | Why |
+|---|---|
+| NATS joined as a cluster, with `mqtt { stream_replicas: 3 }` (below) | JetStream holds every MQTT session, queued QoS 1 message and retained topic on all three; a client that reconnects to any node resumes its session there |
+| `NODE_ID` unique to the node, the same across its restarts | The node's DBOS executor (`<SITE_ID>-<NODE_ID>`) and the site's own MQTT clients are named for it. A live node takes over the runs of a node that has stopped |
+| `DBOS__APPVERSION` the same on every node | DBOS runs a workflow only on a node of its version |
+| `MACHINE_MQTT_URL` and `NATS_URL` listing all three nodes, comma-separated | Each client fails over to another node |
+| Postgres through the cluster's address (Patroni) | Every node reads and writes one database |
+| `MACHINE_OFFLINE_DEBOUNCE_MS=60000` | After a node is lost, NATS can take most of a minute to accept a printer's command subscription again, and the printer reads offline until it does. A person is called only when a machine stays offline past this |
+| `WORK_DIR` on storage every node mounts (the Samba share on DRBD), and `ASSET_BASE_URL` on an address that moves with it | A twin may run on a different node from the intake that staged its files |
+
+One node leads each fleet's gateway, the printers' connector and the site's brokers at a time, each through a Postgres advisory lock; when it stops, another node takes them over.
+
+The [failover drill](drill.md) runs the site on three nodes and takes one piece away at a time. These numbers were measured on compose on one machine, with Postgres failover simulated by freezing or restarting a single Postgres. They show how the software behaves, and are not an uptime promise:
+
+- a node killed, or losing power or its network: every fleet led again within 10 s, and its pending runs moved to a live node after 60 s
+- a graceful restart of each node in turn: leadership never lapsed, and each node handed its runs over as it stopped
+- Postgres restarted: every fleet led again within 5 s, and no run moved
+- a NATS node killed: leadership never lapsed; a print command sent as the node went can be lost, and its unit prints again after the print timeout
+- in every fault, every trial shipped, no unit printed twice, and no person was called to a machine that stayed reachable
+
+On a real site, Patroni's promotion and the address moving to the new primary add to the Postgres numbers.
 
 ```
 server_name: site-1-a

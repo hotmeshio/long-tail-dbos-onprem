@@ -16,6 +16,8 @@ export interface WatchWake {
   action?: string;
   refused?: boolean;
   reason?: string;
+  /** Set when the gateway withdrew the watch's job before the machine took it: the handoff's error code. */
+  code?: string;
   $trigger?: string;
   $accumulated?: Array<{ payload?: Record<string, unknown> } & Record<string, unknown>>;
 }

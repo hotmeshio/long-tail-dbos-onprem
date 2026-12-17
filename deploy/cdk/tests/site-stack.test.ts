@@ -66,8 +66,10 @@ describe('SiteStack', () => {
       MACHINE_MQTT_USERNAME: '{clientId}',
       CLOUD_URL: TEST_CLOUD_URL,
       WORK_DIR: '/work',
-      DBOS__VMID: 'site-1',
+      NODE_ID: 'node-1',
     });
+    // The executor id is the site and node, so each node of a site recovers only its own runs.
+    expect(environment).not.toHaveProperty('DBOS__VMID');
   });
 
   it('injects every credential as a secret', () => {
@@ -142,6 +144,9 @@ describe('SiteStack', () => {
     expect(app.Environment).toContainEqual({ Name: 'SITE_FLOOR', Value: 'tutorial' });
     expect(app.Environment).toContainEqual({ Name: 'MACHINE_RECEIPT_DELAY_MS', Value: '0' });
     expect(app.Environment).toContainEqual({ Name: 'LT_BROKER_STATUS_GAP_MS', Value: '60000' });
+    // The app's connector logs in to each mock printer's own broker, on its port and without TLS.
+    expect(app.Environment).toContainEqual({ Name: 'BAMBU_MQTT_TLS', Value: 'false' });
+    expect(app.Environment).toContainEqual({ Name: 'BAMBU_MQTT_PORTS', Value: expect.stringContaining('p1s-01:8801') });
     expect(mock).toMatchObject({
       Name: 'mock-floor',
       Essential: false,
@@ -161,6 +166,7 @@ describe('SiteStack', () => {
       { Name: 'SHARE_HOSTS', Value: '*:127.0.0.1' },
       { Name: 'SHARE_USER', Value: 'line' },
       { Name: 'PRINT_SECONDS', Value: '120' },
+      { Name: 'BAMBU_MQTT_PORTS', Value: expect.stringContaining('p1s-08:8808') },
     ]));
     expect(mock.Secrets.map((secret: { Name: string }) => secret.Name)).toEqual(['MACHINE_MQTT_PASSWORD']);
   });

@@ -18,7 +18,7 @@ mock/
 
 ## Printer
 
-[`printer.ts`](machines/printer.ts) plays a Bambu P1S as the site meets it through the bridge, after long-tail-mqtt-printer's simulated printer. It speaks Bambu's own JSON on `.../request` and `.../report`, says `1` or `0` on `.../bridge`, and serves its SD card ([`printer-card.ts`](machines/printer-card.ts)) over implicit FTPS on the port `BAMBU_FTPS_PORTS` gives it, user `bblp`, the code in `BAMBU_ACCESS_CODES`.
+[`printer.ts`](machines/printer.ts) plays a Bambu P1S, after long-tail-mqtt-printer's simulated printer. It hosts its own MQTT broker ([`printer-broker.ts`](machines/printer-broker.ts)) on the port `BAMBU_MQTT_PORTS` gives it, user `bblp`, the code in `BAMBU_ACCESS_CODES`, and speaks Bambu's own JSON on `device/<serial>/request` and `device/<serial>/report`; the site's connector carries both onto the site broker and says `1` or `0` on `.../bridge`. It serves its SD card ([`printer-card.ts`](machines/printer-card.ts)) over implicit FTPS on the port `BAMBU_FTPS_PORTS` gives it, user `bblp`, the code in `BAMBU_ACCESS_CODES`.
 
 | It hears | It does |
 |---|---|

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { cachedFileUrl, parseMachineMap, printerAccess, printerLogin } from '../../../src/floor/printer-access';
+import { cachedFileUrl, parseMachineMap, printerAccess, printerBroker, printerLogin, printerMqttPort } from '../../../src/floor/printer-access';
 
 const env = { BAMBU_HOSTS: '*:machines,p1s-02:192.168.1.41', BAMBU_FTPS_PORTS: 'p1s-01:9901', BAMBU_ACCESS_CODES: '*:code-a' };
 
@@ -27,5 +27,24 @@ describe('printerAccess', () => {
 
   it('names a cached file as a print request does', () => {
     expect(cachedFileUrl('A-1042-1.gcode.3mf')).toBe('file:///sdcard/cache/A-1042-1.gcode.3mf');
+  });
+});
+
+describe('printerBroker', () => {
+  it('logs in to the printer\'s own broker over TLS as bblp, on 8883 unless the site names a port', () => {
+    expect(printerBroker('p1s-02', env)).toEqual({ url: 'mqtts://192.168.1.41:8883', protocolVersion: 4, username: 'bblp', password: 'code-a', verifyServer: 'none' });
+    expect(printerMqttPort('p1s-01', { BAMBU_MQTT_PORTS: 'p1s-01:8801' })).toBe(8801);
+  });
+
+  it('checks the printer\'s certificate against Bambu\'s CA, by chain alone, when the site has it', () => {
+    expect(printerBroker('p1s-02', { ...env, BAMBU_CA_FILE: '/certs/bambu-ca.pem' })).toMatchObject({ verifyServer: 'chain', caFile: '/certs/bambu-ca.pem' });
+  });
+
+  it('speaks plain MQTT to the mock printers', () => {
+    expect(printerBroker('p1s-01', { ...env, BAMBU_MQTT_PORTS: '*:8801', BAMBU_MQTT_TLS: 'false' })).toEqual({ url: 'mqtt://machines:8801', protocolVersion: 4, username: 'bblp', password: 'code-a' });
+  });
+
+  it('throws on a bad port, naming the setting', () => {
+    expect(() => printerMqttPort('p1s-01', { BAMBU_MQTT_PORTS: '*:0' })).toThrow('BAMBU_MQTT_PORTS has no valid port for printer p1s-01: "0"');
   });
 });

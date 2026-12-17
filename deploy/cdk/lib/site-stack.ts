@@ -26,6 +26,9 @@ const MOCK_FLOOR = {
   /** Each mock printer serves its SD card on its own port of the machine; the access code is the mock's, not a real printer's. */
   PRINTER_HOSTS: '*:127.0.0.1',
   PRINTER_FTPS_PORTS: 'p1s-01:9901,p1s-02:9902,p1s-03:9903,p1s-04:9904,p1s-05:9905,p1s-06:9906,p1s-07:9907,p1s-08:9908',
+  /** Each mock printer hosts its own MQTT broker, as a P1S does, on its own port and without TLS. */
+  PRINTER_MQTT_PORTS: 'p1s-01:8801,p1s-02:8802,p1s-03:8803,p1s-04:8804,p1s-05:8805,p1s-06:8806,p1s-07:8807,p1s-08:8808',
+  PRINTER_MQTT_TLS: 'false',
   PRINTER_CODES: '*:mock-printer',
   /** The stations read job files from the share in site-services on the same machine; the login is the mock\'s. */
   SHARE_HOSTS: '*:127.0.0.1',
@@ -111,7 +114,7 @@ export class SiteStack extends cdk.Stack {
         NATS_URL: config.natsUrl,
         NATS_WS_TARGET: config.natsWsUrl,
         SITE_ID: config.siteId,
-        DBOS__VMID: config.siteId,
+        NODE_ID: config.nodeId,
         DBOS__APPVERSION: config.dbosAppVersion,
         CLOUD_URL: config.cloudUrl,
         WORK_DIR: WORK_CONTAINER_PATH,
@@ -127,7 +130,10 @@ export class SiteStack extends cdk.Stack {
         LT_BROKER_STATUS_GAP_MS: '60000',
         ...(config.oauthIssuer ? { LT_OAUTH_ISSUER: config.oauthIssuer } : {}),
         ...(config.mockFloor
-          ? { SITE_FLOOR: MOCK_FLOOR.FLOOR, LINES: MOCK_FLOOR.LINES, BAMBU_HOSTS: MOCK_FLOOR.PRINTER_HOSTS, BAMBU_FTPS_PORTS: MOCK_FLOOR.PRINTER_FTPS_PORTS, BAMBU_ACCESS_CODES: MOCK_FLOOR.PRINTER_CODES }
+          ? {
+            SITE_FLOOR: MOCK_FLOOR.FLOOR, LINES: MOCK_FLOOR.LINES, BAMBU_HOSTS: MOCK_FLOOR.PRINTER_HOSTS, BAMBU_FTPS_PORTS: MOCK_FLOOR.PRINTER_FTPS_PORTS,
+            BAMBU_MQTT_PORTS: MOCK_FLOOR.PRINTER_MQTT_PORTS, BAMBU_MQTT_TLS: MOCK_FLOOR.PRINTER_MQTT_TLS, BAMBU_ACCESS_CODES: MOCK_FLOOR.PRINTER_CODES,
+          }
           : {}),
       },
       secrets: {
@@ -161,6 +167,7 @@ export class SiteStack extends cdk.Stack {
           PRINT_SECONDS: String(config.mockPrintSeconds),
           STATION_SECONDS: MOCK_FLOOR.STATION_SECONDS,
           BAMBU_FTPS_PORTS: MOCK_FLOOR.PRINTER_FTPS_PORTS,
+          BAMBU_MQTT_PORTS: MOCK_FLOOR.PRINTER_MQTT_PORTS,
           BAMBU_ACCESS_CODES: MOCK_FLOOR.PRINTER_CODES,
           SHARE_HOSTS: MOCK_FLOOR.SHARE_HOSTS,
           SHARE_USER: MOCK_FLOOR.SHARE_USER,

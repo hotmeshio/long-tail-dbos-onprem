@@ -1,6 +1,6 @@
 import { DBOS } from '@dbos-inc/dbos-sdk';
 import { Machines, midnightTheme, start } from '@hotmeshio/long-tail';
-import { configureLongTail } from '@hotmeshio/long-tail-dbos';
+import { configureLongTail, startExecutorTakeover, type TakeoverEvent } from '@hotmeshio/long-tail-dbos';
 import { dbosProvider } from '@hotmeshio/long-tail-dbos/provider';
 
 import { fleetRegistry } from './activities/machines/fleet';
@@ -15,6 +15,7 @@ import { SITE_DOMAIN } from './config/domain';
 import { siteFleets } from './fleets';
 import { plateHandlers } from './handlers/plates';
 import { HttpCloudClient, configureCloud } from './lib/cloud-client';
+import { migrateDbos } from './lib/dbos-migrate';
 import { log } from './lib/logger';
 import { zebraTransport } from './lib/zebra-transport';
 import { SITE_LOOKUPS } from './knowledge';
@@ -30,6 +31,16 @@ import { holdTwinRestarts, provisionMachineWorkflow, salesOrderPipelineWorkflow 
 try { require('dotenv/config'); } catch { /* env comes from the platform */ }
 
 const SHUTDOWN_GRACE_MS = 8000;
+
+/** What each takeover event logs as. */
+const TAKEOVER_LOG = {
+  'took-over': LOG_EVENTS.DBOS_TOOK_OVER,
+  'duplicate-executor': LOG_EVENTS.DBOS_DUPLICATE_EXECUTOR,
+  'heartbeat-failed': LOG_EVENTS.DBOS_HEARTBEAT_FAILED,
+  'sweep-failed': LOG_EVENTS.DBOS_TAKEOVER_FAILED,
+  'resumed-lost': LOG_EVENTS.DBOS_RESUMED_LOST,
+  'lost-runs-failed': LOG_EVENTS.DBOS_LOST_RUNS_FAILED,
+} as const satisfies Record<TakeoverEvent['kind'], string>;
 const TRIAL_CLIENT = 'trial-programs';
 
 async function main(): Promise<void> {
@@ -42,7 +53,7 @@ async function main(): Promise<void> {
   const fleets = siteFleets({ siteId: config.siteId, root, timezone: config.line.timezone }, fleetGovernors(config));
 
   // 2. DBOS system tables, then the provider Long Tail resolves waits through
-  await DBOS.migrate(systemDatabaseUrl);
+  await migrateDbos(systemDatabaseUrl, database);
   const provider = await dbosProvider({ systemDatabaseUrl });
 
   // 3. Long Tail: dashboard, queues, brokers, and one gateway per fleet
@@ -78,7 +89,14 @@ async function main(): Promise<void> {
   });
   configureCloud(cloud);
 
-  // 5. DBOS: recover the orders in flight, then run new ones
+  // 5. DBOS: claim this node's executor (refused while another live process holds it), recover its runs,
+  // run new ones, and take over the runs of any node that has stopped
+  const takeover = await startExecutorTakeover({
+    systemDatabaseUrl,
+    executorId: config.dbos.executorId,
+    applicationVersion: config.dbos.appVersion,
+    onEvent: ({ kind, ...detail }) => log(TAKEOVER_LOG[kind], detail),
+  });
   DBOS.setConfig({
     name: config.dbos.name,
     systemDatabaseUrl,
@@ -108,7 +126,7 @@ async function main(): Promise<void> {
   // 8. Trials publish their programs to the mock floor's machines
   if (config.conveyor) {
     const link = new Machines.MqttMachineLink(config.conveyor.mqtt);
-    configureTrials({ siteId: config.siteId, publish: mqttPublish(config.siteId, link, TRIAL_CLIENT) });
+    configureTrials({ siteId: config.siteId, publish: mqttPublish(config, link, TRIAL_CLIENT) });
   }
 
   // 9. Intake: the broker claims cloud sales orders and starts a run for each
@@ -127,7 +145,9 @@ async function main(): Promise<void> {
   // 10. Stop taking work, then close in reverse order
   const closers: Array<[string, () => Promise<unknown> | unknown]> = [
     ['assets', () => assets.close()],
+    // DBOS stops running this node's workflows before its heartbeat goes, so no live node resumes one still running here.
     ['dbos', () => DBOS.shutdown()],
+    ['takeover', () => takeover.stop()],
     ['long-tail', () => lt.shutdown()],
     ['provider', () => provider.close()],
   ];

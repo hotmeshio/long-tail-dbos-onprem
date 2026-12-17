@@ -37,15 +37,17 @@ Each fleet speaks its own wire under the same root:
 | [`gantry-moves.json`](machine-streams/gantry-moves.json) | The gantry reports ready, swaps a printed plate for a blank one, then plates a bare bed |
 | [`station-visit.json`](machine-streams/station-visit.json) | A station scans a carrier in, reads its files from the share, works it and passes it on, with a receipt for each event |
 
+The printer streams end while the connector is still running. On a live site, a connector that stops publishes `0` on each printer's `.../bridge` as it goes, so the printers read down until a connector runs again. A connector that loses the lead to another node leaves `.../bridge` as it was, and the next leader carries on.
+
 The files come from the mock machines themselves. `tests/unit/docs/machine-streams.test.ts` runs each mock against an in-memory broker and compares what it published with the file, so `npm test` keeps the files and the mocks in step. After a change to a mock, `npx vitest run tests/unit/docs -u` writes the new streams.
 
 ## A printer prints
 
-A printer is a Bambu P1S in LAN Only mode with Developer Mode on. It hosts its own MQTT broker (`device/<serial>/request` and `device/<serial>/report`, port 8883, user `bblp`, its access code) and serves its SD card over implicit FTPS (port 990, the same login). A connector beside the printer carries its two topics to the site's broker under `line/v1/site-1/printer/<serial>/` and adds `.../bridge` (1 or 0) for whether the printer is reachable. The connector is a small MQTT client of both brokers; the mock printer speaks on the site's topics itself, and the reference ships no connector. The messages are the ones Bambu's own software sends; the printers' codec ([`src/fleets/printer/bambu/`](../src/fleets/printer/bambu/)) is ported from [long-tail-mqtt-printer](https://github.com/hotmeshio/long-tail-mqtt-printer), whose sample reports come from a real P1S.
+A printer is a Bambu P1S in LAN Only mode with Developer Mode on. It hosts its own MQTT broker (`device/<serial>/request` and `device/<serial>/report`, port 8883, user `bblp`, its access code) and serves its SD card over implicit FTPS (port 990, the same login). NATS, the site's broker, does not dial out, so the site ships a connector ([`connector.ts`](../src/fleets/printer/bambu/connector.ts)). The printer fleet's codec declares each printer as a bridged device, and the fleet's gateway leader carries the printer's two topics to the site's broker under `line/v1/site-1/printer/<serial>/` and keeps `.../bridge` (1 or 0) for whether the printer answers. It logs in with `BAMBU_HOSTS`, `BAMBU_MQTT_PORTS` (8883 by default) and `BAMBU_ACCESS_CODES`; with `BAMBU_CA_FILE` it checks the printer's certificate against Bambu's CA. When the leader moves to another node, the printers' sessions move with it. Each mock printer hosts its own broker the same way, so every trial crosses the connector. The messages are the ones Bambu's own software sends; the printers' codec ([`src/fleets/printer/bambu/`](../src/fleets/printer/bambu/)) is ported from [long-tail-mqtt-printer](https://github.com/hotmeshio/long-tail-mqtt-printer), whose sample reports come from a real P1S.
 
 | # | Step | On the wire | The twin |
 |---|---|---|---|
-| 1 | The printer is reachable | `bridge` `1` (retained) | |
+| 1 | The connector reaches the printer's broker | `bridge` `1` (retained); `request` `pushing.pushall`, answered by a full `push_status` | |
 | 2 | The gateway takes the fleet | `request` `pushing.pushall`; `report` a full `push_status` (`msg: 0`) | `idling`, once a plate is set |
 | 3 | The file goes onto the SD card | FTPS: `USER bblp`, `PASS`, `TYPE I`, `PBSZ 0`, `PROT P`, `PASV`, `STOR cache/<unit>-<attempt>.gcode.3mf`, `226` | `stageOnPrinter`, after the printing broker binds a unit |
 | 4 | The print job is sent | `request` `print.project_file`: `sequence_id` is the print job's escalation id with `:dispatch`, `url` is `file:///sdcard/cache/<name>`, `subtask_name` is `<jobId>~<unitId>` | The print job (a handoff row) is parked; the twin watches the printer for that job |
@@ -274,7 +276,7 @@ A `commands.ts` file is the whole list for its family. Each entry names the `op`
 A fourth printer with the serial number `PRN-004`:
 
 1. **Provision it.** On the dashboard, open the printer fleet's page and choose **Provision a machine**, which opens Invoke on Provision Machine with the fleet filled in: fleet `printer`, machine id `p1s-04`, serial number `PRN-004`, line `line-01`, position `4`, and its cell, model, filament and nozzle. The printers' gateway takes the machine on, listening under `line/v1/site-1/printer/PRN-004/`, and the printer's twin starts.
-2. **Reach it.** For a real printer, run a connector that carries its broker's topics to the site's (`device/<serial>/` to `line/v1/site-1/printer/PRN-004/`, with `.../bridge` for reachability) and give the site its FTPS host and access code in `BAMBU_HOSTS` and `BAMBU_ACCESS_CODES`. For a mock one, add its FTPS port to `BAMBU_FTPS_PORTS` and start it:
+2. **Reach it.** For a real printer, give the site its host and access code in `BAMBU_HOSTS` and `BAMBU_ACCESS_CODES`; the connector logs in to its broker once the fleet takes the machine. For a mock one, add its ports to `BAMBU_FTPS_PORTS` and `BAMBU_MQTT_PORTS` and start it:
 
    ```bash
    docker compose run -d --no-deps machines npx tsx mock/main.ts --machine p1s-04 --address PRN-004

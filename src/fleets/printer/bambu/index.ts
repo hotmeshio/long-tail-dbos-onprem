@@ -8,10 +8,11 @@
  *   protocol.ts   the printer's own vocabulary
  *   catalog.ts    what its error codes mean to a person
  *   state.ts      the one merged report kept per printer
+ *   connector.ts  each printer's broker, bridged onto the site's
  *
- * The printer hosts its own broker (`device/<serial>/request|report`). A
+ * The printer hosts its own broker (`device/<serial>/request|report`). The
  * connector carries both to the site broker under `{root}/{site}/{fleet}/{address}/`,
- * and adds `.../bridge` (1 or 0): whether the printer is reachable.
+ * and keeps `.../bridge` (1 or 0): whether the printer is reachable.
  */
 
 import { Machines, type FleetDef } from '@hotmeshio/long-tail';
@@ -37,9 +38,11 @@ export interface BambuCodecOptions {
   fleet: FleetDef;
   /** The commands the fleet offers beside the print job. */
   commands: FleetCommands;
+  /** The printers whose brokers the fleet's leader bridges onto the site. */
+  bridged?: readonly Machines.BridgedDevice[];
 }
 
-export function bambuCodec({ root, fleet, commands }: BambuCodecOptions): FleetCodec {
+export function bambuCodec({ root, fleet, commands, bridged }: BambuCodecOptions): FleetCodec {
   const rootLevels = root.split('/').length;
   const stations = new Map(fleet.machines.map((m) => [m.address ?? m.machineId, m.machineId]));
   const printers = new PrinterStates();
@@ -69,6 +72,7 @@ export function bambuCodec({ root, fleet, commands }: BambuCodecOptions): FleetC
     // A gantry need empties the printer, so a finished print hands its unit to no machine handoff.
     finishedHandsOff: false,
     vocabulary: { progress: [...PROGRESS_DETAIL] },
+    ...(bridged?.length ? { bridged } : {}),
     controlOps: commands.controls.map(({ op }) => op as Machines.Op),
     rowOps: commands.own.map((command) => ({ op: command.op, args: argsSchema(command) })),
     decode(topic, payload) {
