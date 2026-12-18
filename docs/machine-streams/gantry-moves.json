@@ -80,6 +80,7 @@
         "process_parameters": {
           "action": "UNLOAD",
           "target_machine_id": "PRN-001",
+          "printer_position": 1,
           "plate_type": "textured-pei"
         },
         "artifacts": []
@@ -525,6 +526,7 @@
         "process_parameters": {
           "action": "LOAD",
           "target_machine_id": "PRN-002",
+          "printer_position": 2,
           "plate_type": "textured-pei"
         },
         "artifacts": []

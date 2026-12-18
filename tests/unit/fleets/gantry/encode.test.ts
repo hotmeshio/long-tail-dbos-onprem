@@ -19,7 +19,7 @@ const dispatch = (action: string, extra: Record<string, unknown> = {}) => ({
     recipe: { id: 'move-plate', version: '1' },
     units: [{ unitId: 'A-1042-1', carrierId: 'PL-7' }],
     expiresAt: '2026-12-09T15:05:00.000Z',
-    parameters: { action, targetMachineId: 'PRN-002', plateType: 'textured-pei' },
+    parameters: { action, targetMachineId: 'PRN-002', printerPosition: 2, plateType: 'textured-pei' },
     ...extra,
   },
 });
@@ -33,7 +33,7 @@ describe('moveFields', () => {
       recipe: {
         recipe_id: 'move-plate',
         recipe_version: '1',
-        process_parameters: { action: GANTRY_MOVE.UNLOAD, target_machine_id: 'PRN-002', plate_type: 'textured-pei' },
+        process_parameters: { action: GANTRY_MOVE.UNLOAD, target_machine_id: 'PRN-002', printer_position: 2, plate_type: 'textured-pei' },
         artifacts: [],
       },
       units: [{ product_id: 'A-1042-1', work_order_id: 'A-1042-1', carrier_id: 'PL-7', nest_id: 'gripper' }],

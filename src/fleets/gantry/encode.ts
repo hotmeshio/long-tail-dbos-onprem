@@ -16,7 +16,7 @@ export interface MoveFields {
     recipe_id: string;
     recipe_version: string;
     /** The action, the printer it is for, and the one plate type this gantry handles. */
-    process_parameters: { action: string; target_machine_id: string; plate_type: string | null };
+    process_parameters: { action: string; target_machine_id: string; printer_position: number | null; plate_type: string | null };
     artifacts: never[];
   };
   /** One unit: the printed plate to pick (its expected id), or for a load the job itself with no plate. */
@@ -57,7 +57,11 @@ export function moveFields(command: SpecCommand): MoveFields | null {
     recipe: {
       recipe_id: String(args.recipe?.id ?? GANTRY_RECIPE),
       recipe_version: String(args.recipe?.version ?? '1'),
-      process_parameters: { action, target_machine_id: target, plate_type: typeof parameters.plateType === 'string' ? parameters.plateType : null },
+      process_parameters: {
+        action, target_machine_id: target,
+        printer_position: typeof parameters.printerPosition === 'number' ? parameters.printerPosition : null,
+        plate_type: typeof parameters.plateType === 'string' ? parameters.plateType : null,
+      },
       artifacts: [],
     },
     units: [{ product_id: productId, work_order_id: String(args.orderRef ?? productId), carrier_id: load ? null : unit?.carrierId ?? null, nest_id: GANTRY_NEST }],

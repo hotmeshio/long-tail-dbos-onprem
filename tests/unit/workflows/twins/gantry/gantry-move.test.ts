@@ -69,6 +69,11 @@ describe('readMove', () => {
     expect(readMove({ $accumulated: [stage, arrived('PL-NEW')] }, GANTRY_MOVE.UNLOAD, KEY).picked).toBe('PL-TRAY');
   });
 
+  it('reads the seated plate from the EMPTY_TRAY_PLACED event when the end does not name it', () => {
+    const placedTray = item('stage', { stage: GANTRY_EVENT.EMPTY_TRAY_PLACED, detail: { carrierId: 'PL-BLANK' } });
+    expect(readMove({ $accumulated: [placedTray, arrived(null)] }, GANTRY_MOVE.UNLOAD, KEY)).toMatchObject({ ok: true, placed: 'PL-BLANK' });
+  });
+
   it('fails an arrived unload or load that names no seated plate', () => {
     expect(readMove({ $accumulated: [arrived(null)] }, GANTRY_MOVE.UNLOAD, KEY)).toMatchObject({ ok: false, code: GANTRY_FAIL.MOVE_FAILED, placed: null });
     expect(readMove({ $accumulated: [arrived(null)] }, GANTRY_MOVE.LOAD, KEY).ok).toBe(false);

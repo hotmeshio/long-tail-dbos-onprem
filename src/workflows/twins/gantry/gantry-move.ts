@@ -71,7 +71,7 @@ export function moveHandoff(key: string, gantry: GantryIdent, stop: GantryStopJo
       recipeId: GANTRY_RECIPE,
       recipeVersion: '1',
       process: PROCESS.MOVE,
-      parameters: { action: move, targetMachineId: stop.serialNumber, plateType: gantry.plateType },
+      parameters: { action: move, targetMachineId: stop.serialNumber, printerPosition: stop.position, plateType: gantry.plateType },
     },
     signal_key: Machines.signalKeys.handoff(key, 0, 1),
     accumulate: {},
@@ -120,7 +120,9 @@ export function readMove(wake: WatchWake | null | false, move: GantryMove, jobId
   const arrived = items.find((item) => item.kind === 'arrived');
   const withdrawn = items.find((item) => item.kind === 'withdrawn');
   const picked = pickedPlate(items, jobId);
-  const placed = (arrived?.detail?.placedCarrierId as string | undefined) ?? null;
+  // The seated plate from the end, else from the gantry's EMPTY_TRAY_PLACED event
+  const tray = items.find((item) => item.kind === 'stage' && item.stage === GANTRY_EVENT.EMPTY_TRAY_PLACED)?.detail?.carrierId;
+  const placed = ((arrived?.detail?.placedCarrierId ?? tray) as string | undefined) ?? null;
   if (!arrived) return { ok: false, code: (withdrawn?.reason as string | undefined) || GANTRY_FAIL.MOVE_FAILED, picked, placed: null };
   const seated = Boolean(placed);
   return { ok: seated, code: seated ? null : GANTRY_FAIL.MOVE_FAILED, picked, placed };
