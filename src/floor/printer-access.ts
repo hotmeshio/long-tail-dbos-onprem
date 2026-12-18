@@ -13,6 +13,9 @@
  * with, so `*:8800+` gives p1s-07 port 8807. The mock floor uses it, since its
  * printers share one host.
  *
+ * BAMBU_FTPS=off copies no files: each print names a file already in the
+ * printer's cache, as a simulator that serves no FTPS expects.
+ *
  * The printer's broker speaks TLS. Its certificate is issued to its serial by
  * Bambu's CA: with BAMBU_CA_FILE the site checks it against that CA, otherwise
  * it accepts the printer's certificate, as it does for FTPS.
@@ -71,6 +74,13 @@ export function printerAccess(machineId: string, env: Env = process.env): Printe
   const host = pick(parseMachineMap('BAMBU_HOSTS', env.BAMBU_HOSTS), machineId);
   if (!host) throw new Error(`BAMBU_HOSTS names no host for printer ${machineId}`);
   return { host, ...printerLogin(machineId, env) };
+}
+
+/** Whether the site copies print files to its printers over FTPS (BAMBU_FTPS, on unless `off`). */
+export function printerFtps(env: Env = process.env): boolean {
+  const raw = env.BAMBU_FTPS || 'on';
+  if (raw !== 'on' && raw !== 'off') throw new Error(`BAMBU_FTPS must be on or off, got "${raw}"`);
+  return raw === 'on';
 }
 
 /** The URL a print request names for a file in the printer's cache. */

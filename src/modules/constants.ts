@@ -251,7 +251,7 @@ export const SCAN_SCHEME = {
 } as const;
 
 /** The floors a site can bring up at start. */
-export const FLOOR = { TUTORIAL: 'tutorial' } as const;
+export const FLOOR = { TUTORIAL: 'tutorial', FILE: 'file' } as const;
 export type FloorName = (typeof FLOOR)[keyof typeof FLOOR];
 /** Printers on each line of the tutorial floor unless PRINTERS_PER_LINE says otherwise, and the most it takes. */
 export const PRINTERS_PER_LINE_DEFAULT = 4;

@@ -24,6 +24,7 @@ beforeEach(() => {
   process.env.BAMBU_HOSTS = '*:machines';
   process.env.BAMBU_ACCESS_CODES = '*:code';
   process.env.BAMBU_FTPS_PORTS = 'p1s-01:9901';
+  delete process.env.BAMBU_FTPS;
   mkdirSync(join(work, 'esc-1'), { recursive: true });
   writeFileSync(join(work, 'esc-1', 'round-48.gcode.3mf'), BYTES);
 });
@@ -47,6 +48,14 @@ describe('stageOnPrinter', () => {
     expect(await stageOnPrinter('p1s-01', URL, sha256Of(BYTES), 'A-1042-1.gcode.3mf')).toEqual({ ok: false, reason: 'printer FTPS at machines:9901 timed out' });
     expect(waits).toEqual([2_000, 4_000]);
     expect(ftps.uploadFile).toHaveBeenCalledTimes(3);
+  });
+
+  it('copies nothing with BAMBU_FTPS off, and names the file in the printer\'s cache', async () => {
+    process.env.BAMBU_FTPS = 'off';
+    expect(await stageOnPrinter('p1s-01', URL, sha256Of(BYTES), 'A-1042-1.gcode.3mf')).toEqual({ ok: true, url: 'file:///sdcard/cache/A-1042-1.gcode.3mf', name: 'A-1042-1.gcode.3mf' });
+    expect(await clearFromPrinter('p1s-01', 'A-1042-1.gcode.3mf')).toBe(true);
+    expect(ftps.uploadFile).not.toHaveBeenCalled();
+    expect(ftps.deleteFile).not.toHaveBeenCalled();
   });
 });
 

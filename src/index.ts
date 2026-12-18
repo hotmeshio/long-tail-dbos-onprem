@@ -123,10 +123,11 @@ async function main(): Promise<void> {
     const declared = { siteId: config.siteId, fleets: Object.values(FLEET), roles: declaredRoles, people: people.map((person) => person.externalId) };
     log(LOG_EVENTS.ACCOUNTS_RETIRED, { ...await retireStaleAccounts(declared, accountRegistry) });
     log(LOG_EVENTS.ROLES_RETIRED, { ...await retireStaleRoles(declaredRoles, roleRegistry) });
-    const machines = await provisionFloor(floorMachines(config.floor), provisionMachineWorkflow);
+    const floor = floorMachines(config.floor, config.floorFile);
+    const machines = await provisionFloor(floor, provisionMachineWorkflow);
     log(LOG_EVENTS.FLOOR_PROVISIONED, { floor: config.floor, machines });
-    // The mock floor has no glue prep station, so the site registers each gluing station's liner itself
-    log(LOG_EVENTS.FLOOR_LINERS_REGISTERED, { liners: await registerFloorLiners(floorMachines(config.floor).map(defineMachine), registerLiner) });
+    // The floor has no glue prep station, so the site registers each gluing station's liner itself
+    log(LOG_EVENTS.FLOOR_LINERS_REGISTERED, { liners: await registerFloorLiners(floor.map(defineMachine), registerLiner) });
   }
 
   // 8. Trials publish their programs to the mock floor's machines

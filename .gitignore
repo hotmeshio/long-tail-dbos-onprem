@@ -9,4 +9,5 @@ CLAUDE.md
 .mcp.json
 cdk.out
 work
+floors/*.json
 deploy/cdk/cdk.context.json

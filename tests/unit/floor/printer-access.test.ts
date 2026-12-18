@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { cachedFileUrl, parseMachineMap, printerAccess, printerBroker, printerLogin, printerMqttPort } from '../../../src/floor/printer-access';
+import { cachedFileUrl, parseMachineMap, printerAccess, printerBroker, printerFtps, printerLogin, printerMqttPort } from '../../../src/floor/printer-access';
 
 const env = { BAMBU_HOSTS: '*:machines,p1s-02:192.168.1.41', BAMBU_FTPS_PORTS: 'p1s-01:9901', BAMBU_ACCESS_CODES: '*:code-a' };
 
@@ -53,5 +53,12 @@ describe('printerBroker', () => {
 
   it('throws on a bad port, naming the setting', () => {
     expect(() => printerMqttPort('p1s-01', { BAMBU_MQTT_PORTS: '*:0' })).toThrow('BAMBU_MQTT_PORTS has no valid port for printer p1s-01: "0"');
+  });
+});
+
+describe('printerFtps', () => {
+  it('copies files unless BAMBU_FTPS is off, and refuses any other value', () => {
+    expect([printerFtps({}), printerFtps({ BAMBU_FTPS: 'on' }), printerFtps({ BAMBU_FTPS: 'off' })]).toEqual([true, true, false]);
+    expect(() => printerFtps({ BAMBU_FTPS: 'no' })).toThrow('BAMBU_FTPS must be on or off, got "no"');
   });
 });

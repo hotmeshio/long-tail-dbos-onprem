@@ -34,6 +34,8 @@ services:
       SITE_ID: ${SITE_ID:-site-1}
       NODE_ID: ${NODE_ID:-node-1}
       SITE_FLOOR: ${SITE_FLOOR:-tutorial}
+      SITE_FLOOR_FILE: ${SITE_FLOOR_FILE:-}
+      BAMBU_FTPS: ${BAMBU_FTPS:-on}
       PRINTERS_PER_LINE: ${PRINTERS_PER_LINE:-4}
       LINES: ${LINES:-line-01}
       LABEL_PRINTER: ${LABEL_PRINTER:-}
@@ -75,6 +77,7 @@ services:
     volumes:
       - ./src:/app/src
       - ./scripts:/app/scripts
+      - ./floors:/app/floors:ro
       - workdir:/work
     depends_on:
       postgres: { condition: service_healthy }

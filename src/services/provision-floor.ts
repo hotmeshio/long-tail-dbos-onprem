@@ -1,17 +1,16 @@
+import { readFloorFile } from '../floor/floor-file';
 import type { MachineRequest } from '../floor/machine-request';
 import { tutorialMachines } from '../floor/tutorial-floor';
 import { FLOOR, type FloorName } from '../modules/constants';
 
-const FLOORS: Record<FloorName, MachineRequest[]> = { [FLOOR.TUTORIAL]: tutorialMachines };
-
 /** Runs the provisioning of one machine and names it. */
 export type ProvisionRun = (machine: MachineRequest) => Promise<{ machineId: string }>;
 
-/** The machines of a named floor. */
-export function floorMachines(floor: FloorName): MachineRequest[] {
-  const machines = FLOORS[floor];
-  if (!machines) throw new Error(`no floor is named "${floor}"`);
-  return machines;
+/** The machines of a named floor: the tutorial's, or those a file declares. */
+export function floorMachines(floor: FloorName, file?: string): MachineRequest[] {
+  if (floor === FLOOR.TUTORIAL) return tutorialMachines;
+  if (floor === FLOOR.FILE && file) return readFloorFile(file);
+  throw new Error(floor === FLOOR.FILE ? 'SITE_FLOOR=file needs SITE_FLOOR_FILE' : `no floor is named "${floor}"`);
 }
 
 /** Provision each machine, one at a time, and name them in order. A machine whose twin is running keeps it. */

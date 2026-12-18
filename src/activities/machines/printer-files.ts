@@ -1,4 +1,4 @@
-import { printerAccess } from '../../floor/printer-access';
+import { cachedFileUrl, printerAccess, printerFtps } from '../../floor/printer-access';
 import { deleteFile, uploadFile } from '../../lib/printer-ftps';
 import { log } from '../../lib/logger';
 import { hashFile, assetPath } from '../../lib/work-dir';
@@ -30,7 +30,11 @@ export async function stageOnPrinter(machineId: string, assetUrl: string, sha256
   const actual = await hashFile(path);
   if (actual.sha256 !== sha256) return { ok: false, reason: 'checksum-mismatch' };
 
-  // 2. FTPS to the printer's cache, a few times over
+  // 2. FTPS to the printer's cache, a few times over, unless the site copies no files
+  if (!printerFtps()) {
+    log(LOG_EVENTS.PRINTER_FILE_STAGED, { machineId, name, bytes: actual.size, attempt: 0, ftps: false });
+    return { ok: true, url: cachedFileUrl(name), name };
+  }
   const access = printerAccess(machineId);
   let reason = '';
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
@@ -49,6 +53,7 @@ export async function stageOnPrinter(machineId: string, assetUrl: string, sha256
 
 /** Take a print file off the printer's card. A failure is logged; the next print uses a new name. */
 export async function clearFromPrinter(machineId: string, name: string): Promise<boolean> {
+  if (!printerFtps()) return true;
   try {
     await deleteFile(printerAccess(machineId), name);
     log(LOG_EVENTS.PRINTER_FILE_CLEARED, { machineId, name });

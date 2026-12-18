@@ -105,9 +105,9 @@ export interface ConveyorConfig {
   minAgeSeconds: number;
 }
 
-/** A site playing the mock floor delivers plates to its stations; a real site's plates ride a real conveyor. */
+/** A site playing the mock floor delivers plates to its stations; a real site's plates, or a simulator's, ride a real conveyor. */
 function envConveyor(env: Env, floor: FloorName | undefined): ConveyorConfig | undefined {
-  if (!floor) return undefined;
+  if (floor !== FLOOR.TUTORIAL) return undefined;
   const minAgeSeconds = envInt(env, 'CONVEYOR_MIN_AGE_SECONDS', 30);
   if (minAgeSeconds < 0) throw new Error(`CONVEYOR_MIN_AGE_SECONDS must be 0 or more, got "${minAgeSeconds}"`);
   return { mqtt: loadMachineMqtt(env), minAgeSeconds };
@@ -136,6 +136,8 @@ export interface AppConfig {
   lines: string[];
   /** The floor whose machines the site provisions at start. Unset, machines are provisioned on request. */
   floor?: FloorName;
+  /** The file that declares the floor's machines, with SITE_FLOOR=file. */
+  floorFile?: string;
   /** The mock floor's conveyor, set with the floor. */
   conveyor?: ConveyorConfig;
   /** What a print asks of a printer, and how long a print may take. */
@@ -212,6 +214,7 @@ export function loadConfig(env: Env = process.env): AppConfig {
     },
     lines: siteLines(env),
     floor: envFloor(env),
+    ...(envFloor(env) === FLOOR.FILE ? { floorFile: envRequired(env, 'SITE_FLOOR_FILE') } : {}),
     conveyor: envConveyor(env, envFloor(env)),
     print: {
       model: envStr(env, 'PRINT_MODEL', 'P1S'),
