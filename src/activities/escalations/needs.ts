@@ -52,6 +52,16 @@ export async function resolveNeedAs(fleetAccount: string, needId: string, payloa
   return result.status < 400;
 }
 
+/**
+ * Hold a need the fleet already holds for longer, adding facets to it, in one
+ * guarded statement. False when the need has ended or another account holds it.
+ */
+export async function holdNeedAs(fleetAccount: string, needId: string, minutes: number, metadata: Record<string, unknown>): Promise<boolean> {
+  const lt = await fleetClient(fleetAccount);
+  const result: Result = await lt.escalations.claim({ id: needId, durationMinutes: minutes, metadata });
+  return result.status < 400;
+}
+
 /** Keep one message on a need, as the fleet that holds it. False when the need takes no notes or has ended. */
 export async function noteNeedAs(fleetAccount: string, needId: string, itemKey: string, payload: Record<string, unknown>): Promise<boolean> {
   const lt = await fleetClient(fleetAccount);
@@ -76,9 +86,15 @@ export async function releaseNeedAs(fleetAccount: string, needId: string): Promi
 
 /** Find the pending need on a role that carries a facet value. */
 export async function findNeed(role: string, facets: Record<string, string>): Promise<string | null> {
+  return (await findNeedRow(role, facets))?.id ?? null;
+}
+
+/** The pending need on a role that carries a facet value, with its facets. */
+export async function findNeedRow(role: string, facets: Record<string, string>): Promise<{ id: string; metadata: Record<string, any> } | null> {
   const lt = clientFor(await workflowBotId());
   const found = ok<unknown>('search needs', await lt.escalations.searchByFacets({ role, status: ESCALATION_STATUS.PENDING, facets, limit: 1 }));
-  return rowsOf(found)[0]?.id ?? null;
+  const row = rowsOf(found)[0];
+  return row ? { id: row.id, metadata: row.metadata ?? {} } : null;
 }
 
 /** Cancel the pending need a unit has on one of the roles, which sends the unit to automated reviewing. False when it has none. */

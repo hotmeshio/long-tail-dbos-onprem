@@ -17,7 +17,7 @@ vi.mock('@hotmeshio/long-tail-dbos', () => ({ conditional: vi.fn() }));
 vi.mock('../../../../../src/lib/durable', () => ({ proxySteps: vi.fn((activities: unknown) => activities), STEP_ONCE: {} }));
 vi.mock('../../../../../src/activities/knowledge', () => ({ pinLookups: vi.fn(async (ids: string[]) => Object.fromEntries(ids.map((id) => [id, { version: 1, data: {} }]))) }));
 vi.mock('../../../../../src/workflows/twins/twin-restart', () => ({ registerTwin: vi.fn((fn: unknown) => fn) }));
-vi.mock('../../../../../src/activities/escalations/needs', () => ({ resolveNeedAs: vi.fn(async () => true) }));
+vi.mock('../../../../../src/activities/escalations/needs', () => ({ resolveNeedAs: vi.fn(async () => true), holdNeedAs: vi.fn(async () => true) }));
 vi.mock('../../../../../src/activities/machines/handoff', () => ({ openHandoff: vi.fn(async () => ({ id: 'h-1' })), withdrawHandoff: vi.fn(async () => true) }));
 vi.mock('../../../../../src/activities/gantry', () => ({ settleNest: vi.fn(async () => ({ restore: null, replace: [], exited: [], strangers: [] })) }));
 vi.mock('../../../../../src/activities/machines/fleet', () => ({
@@ -38,6 +38,7 @@ beforeEach(() => {
   waits.mockReset();
   vi.mocked(gantry.settleNest).mockClear();
   vi.mocked(needs.resolveNeedAs).mockClear();
+  vi.mocked(needs.holdNeedAs).mockClear();
 });
 
 describe('the gantry twin syncs with what the gantry holds', () => {
@@ -80,10 +81,11 @@ describe('the gantry twin syncs with what the gantry holds', () => {
 describe('an action the watch lost track of', () => {
   const lost = (answers: Record<string, unknown>) => scriptWaits(waits, { [`${ID}-0-sync`]: false, [`${ID}-1-waiting`]: STOP, [`${ID}-2-working-watch`]: false, ...answers });
 
-  it('is done when its plate is in the nest: the need resolves with the plate taken, the bed bare, and the gantry waits', async () => {
+  it('is unloaded when its plate is in the nest: the harvest is held for the plate taken, the seated plate unknown, and the gantry waits', async () => {
     lost({ [`${ID}-2-working-watch-sync`]: inNest(ACTION), [`${ID}-3-${GANTRY_STATE.WAITING}`]: null });
     await gantryTwin(input);
-    expect(needs.resolveNeedAs).toHaveBeenCalledWith(expect.any(String), 'n-1', { outcome: 'done', carrierId: null, pickedCarrierId: 'PL-1', gantry: 'gantry-01' });
+    expect(needs.holdNeedAs).toHaveBeenCalledWith(expect.any(String), 'n-1', 24 * 60, expect.objectContaining({ pickedCarrierId: 'PL-1', placedCarrierId: null }));
+    expect(needs.resolveNeedAs).not.toHaveBeenCalled();
   });
 
   it('is watched once more while the gantry still has it queued', async () => {
@@ -93,7 +95,7 @@ describe('an action the watch lost track of', () => {
       [`${ID}-3-${GANTRY_STATE.WAITING}`]: null,
     });
     await gantryTwin(input);
-    expect(needs.resolveNeedAs).toHaveBeenCalledWith(expect.any(String), 'n-1', { outcome: 'done', carrierId: 'PL-NEW', pickedCarrierId: 'PL-1', gantry: 'gantry-01' });
+    expect(needs.holdNeedAs).toHaveBeenCalledWith(expect.any(String), 'n-1', 24 * 60, expect.objectContaining({ pickedCarrierId: 'PL-1', placedCarrierId: 'PL-NEW' }));
   });
 
   it('is lost when the gantry never took it: the printer asks again and the gantry stays sound', async () => {

@@ -19,7 +19,7 @@ vi.mock('@hotmeshio/long-tail-dbos', () => ({ conditional: vi.fn() }));
 vi.mock('../../../../../src/lib/durable', () => ({ proxySteps: vi.fn((activities: unknown) => activities), STEP_ONCE: {} }));
 vi.mock('../../../../../src/activities/knowledge', () => ({ pinLookups: vi.fn(async (ids: string[]) => Object.fromEntries(ids.map((id) => [id, { version: 1, data: {} }]))) }));
 vi.mock('../../../../../src/workflows/twins/twin-restart', () => ({ registerTwin: vi.fn((fn: unknown) => fn) }));
-vi.mock('../../../../../src/activities/escalations/needs', () => ({ resolveNeedAs: vi.fn(async () => true) }));
+vi.mock('../../../../../src/activities/escalations/needs', () => ({ resolveNeedAs: vi.fn(async () => true), holdNeedAs: vi.fn(async () => true) }));
 vi.mock('../../../../../src/activities/machines/handoff', () => ({ openHandoff: vi.fn(async () => ({ id: 'h-1' })), withdrawHandoff: vi.fn(async () => true) }));
 vi.mock('../../../../../src/activities/gantry', () => ({ settleNest: vi.fn(async () => ({ restore: null, replace: [], exited: [], strangers: [] })) }));
 vi.mock('../../../../../src/activities/machines/fleet', () => ({
@@ -40,6 +40,7 @@ beforeEach(() => {
   vi.mocked(handoff.openHandoff).mockClear();
   vi.mocked(handoff.withdrawHandoff).mockClear();
   vi.mocked(needs.resolveNeedAs).mockClear();
+  vi.mocked(needs.holdNeedAs).mockClear().mockResolvedValue(true);
 });
 
 describe('the gantry form', () => {
@@ -104,11 +105,22 @@ describe('the gantry works one action', () => {
     ],
   });
 
-  it('a placed swap resolves the printer need with the plate seated and the plate it took away, then waits again', async () => {
+  it('a placed swap keeps the harvest open while its plate is in the nest, holding it with the plates read, and the gantry waits again', async () => {
+    scriptWaits(waits, { [`${ID}-1-waiting`]: UNLOAD_STOP, [`${ID}-2-working-watch`]: arrived('PL-1', 'PL-NEW'), [`${ID}-3-waiting`]: null });
+    await gantryTwin(input);
+    expect(needs.holdNeedAs).toHaveBeenCalledWith('line-controller-site-1-gantry', 'n-1', 24 * 60, {
+      inNest: true, actionId: gantryActionId(`${ID}-2-working`), pickedCarrierId: 'PL-1', placedCarrierId: 'PL-NEW', gantry: 'gantry-01',
+    });
+    expect(needs.resolveNeedAs).not.toHaveBeenCalled();
+    expect(handoff.withdrawHandoff).not.toHaveBeenCalled();
+    expect(waits).toHaveBeenCalledWith(`${ID}-3-waiting`, expect.anything());
+  });
+
+  it('resolves the harvest at once when the gantry can no longer hold it', async () => {
+    vi.mocked(needs.holdNeedAs).mockResolvedValue(false);
     scriptWaits(waits, { [`${ID}-1-waiting`]: UNLOAD_STOP, [`${ID}-2-working-watch`]: arrived('PL-1', 'PL-NEW'), [`${ID}-3-waiting`]: null });
     await gantryTwin(input);
     expect(needs.resolveNeedAs).toHaveBeenCalledWith('line-controller-site-1-gantry', 'n-1', { outcome: 'done', carrierId: 'PL-NEW', pickedCarrierId: 'PL-1', gantry: 'gantry-01' });
-    expect(handoff.withdrawHandoff).not.toHaveBeenCalled();
   });
 
   it('a withdrawn action fails the need with the gantry reason and sends the gantry to servicing', async () => {

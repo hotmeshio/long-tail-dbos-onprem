@@ -10,7 +10,7 @@ import * as handoffActivities from '../../../activities/machines/handoff';
 import * as fleetActivities from '../../../activities/machines/fleet';
 import { GANTRY_LOOKUPS, lookupId, refsOf, type LookupRef } from '../../../knowledge';
 import { proxySteps } from '../../../lib/durable';
-import { ALARM_LEVEL, FLEET, GANTRY_FAIL, GANTRY_STATE, OFFLINE_CODE, OUTCOME, ROLE, ROW_TYPE, WORKFLOW, gantryActionCode, twinWorkflowId, type GantryMove } from '../../../modules/constants';
+import { ALARM_LEVEL, FLEET, GANTRY_FAIL, GANTRY_MOVE, GANTRY_NEST_HOLD_MINUTES, GANTRY_STATE, OFFLINE_CODE, OUTCOME, ROLE, ROW_TYPE, WORKFLOW, gantryActionCode, twinWorkflowId, type GantryMove } from '../../../modules/constants';
 import { nextGantryState, type GantryState, type GantryStopJob, type GantryTwinState, type GantryWake } from './gantry-states';
 import { registerTwin } from '../twin-restart';
 import { signBack } from '../sign-back';
@@ -20,7 +20,7 @@ import { alarmReason } from '../../../fleets/gantry/catalog';
 import { MESSAGE } from '../../../fleets/spec/protocol';
 import { gantryActionId, moveDescription, moveHandoff, moveOf, moveWatch, pickedOf, readMove, readStanding, type MoveOutcome } from './gantry-move';
 
-const { resolveNeedAs } = proxySteps(needActivities);
+const { holdNeedAs, resolveNeedAs } = proxySteps(needActivities);
 const { openHandoff, withdrawHandoff } = proxySteps(handoffActivities);
 const { readMachine } = proxySteps(fleetActivities);
 const { pinLookups } = proxySteps(knowledgeActivities);
@@ -156,6 +156,11 @@ async function watchMove(key: string, watchKey: string, input: GantryTwinInput, 
   });
 }
 
+/** What the harvest need carries while its plate waits in the nest: the plates the gantry read, for the exit that resolves it. */
+const nestFacets = (input: GantryTwinInput, outcome: MoveOutcome, actionId: string) => ({
+  inNest: true, actionId, pickedCarrierId: outcome.picked, placedCarrierId: outcome.placed, gantry: input.serialNumber,
+});
+
 /** How an action ended, and the level of the alarm that ended it, if one did. */
 interface MoveEnd { outcome: MoveOutcome; alarmLevel: string | null }
 
@@ -193,10 +198,13 @@ function needResolution(input: GantryTwinInput, outcome: MoveOutcome, atPrinter:
 }
 
 /**
- * One action at the printer, then its need resolves as the gantry. The action
- * is a handoff the gateway sends as `schedule_gantry`; the twin watches the
+ * One action at the printer, then its need, as the gantry. The action is a
+ * handoff the gateway sends as `schedule_gantry`; the twin watches the
  * gantry's reports for it, one action at a time. A harvest unloads the printed
- * plate and seats a blank one in one visit, and a bare bed gets a load.
+ * plate into the nest and seats a blank one in one visit, and a bare bed gets
+ * a load. The gantry is free once the action closes, but a harvest is not done
+ * until its plate leaves the nest: the gantry holds the printer's need, with
+ * the plates it read, and the plate's `product_exit` resolves it.
  */
 async function awaitMoves(key: string, input: GantryTwinInput, twin: GantryTwinState): Promise<GantryWake> {
   const stop = twin.stop;
@@ -214,8 +222,12 @@ async function awaitMoves(key: string, input: GantryTwinInput, twin: GantryTwinS
   // 3. An action that did not finish is withdrawn, whether or not the gantry ended it
   if (!outcome.ok) await withdrawHandoff(handoff.id);
 
-  // 4. The printer's need, resolved as the gantry
-  await resolveNeedAs(Machines.controllerName(input.siteId, input.fleetId), stop.needId, needResolution(input, outcome, carryOn));
+  // 4. A plate in the nest keeps its harvest open until it leaves; any other end resolves the printer's need now
+  const account = Machines.controllerName(input.siteId, input.fleetId);
+  const nested = outcome.ok && moveOf(stop) === GANTRY_MOVE.UNLOAD && outcome.picked
+    ? await holdNeedAs(account, stop.needId, GANTRY_NEST_HOLD_MINUTES, nestFacets(input, outcome, gantryActionId(key)))
+    : false;
+  if (!nested) await resolveNeedAs(account, stop.needId, needResolution(input, outcome, carryOn));
   // 5. A critical alarm stopped the gantry; a lesser one failed only this action, and the gantry carries on
   return { kind: 'moved', ok: outcome.ok, code: outcome.code, ...(carryOn ? { carryOn } : {}) };
 }

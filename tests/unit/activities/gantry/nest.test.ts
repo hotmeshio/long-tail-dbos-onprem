@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const knowledge = vi.hoisted(() => ({ getEntry: vi.fn(), storeEntry: vi.fn(), setField: vi.fn(), removeField: vi.fn(), listEntries: vi.fn() }));
+const knowledge = vi.hoisted(() => ({ getEntry: vi.fn(), storeEntry: vi.fn(), setField: vi.fn(), removeField: vi.fn(), }));
 vi.mock('@hotmeshio/long-tail', () => ({ KnowledgeApi: knowledge }));
 
-import { keepInNest, nestCarriers, nestOf, releaseFromNest, replaceNest, type NestEntry } from '../../../../src/activities/gantry/nest';
+import { keepInNest, nestOf, releaseFromNest, replaceNest, type NestEntry } from '../../../../src/activities/gantry/nest';
 import { GANTRY_NESTS } from '../../../../src/modules/constants';
 
 const entry = (n: number, at: string): NestEntry => ({
@@ -43,11 +43,4 @@ describe("the site's record of a gantry's nest", () => {
     expect(knowledge.storeEntry).toHaveBeenCalledWith({ domain: GANTRY_NESTS, key: 'gantry-01', data: slotsOf(entry(3, '2026-12-18T15:03:00Z')), replace: true });
   });
 
-  it('lists every plate in every nest, page by page', async () => {
-    knowledge.listEntries
-      .mockResolvedValueOnce({ status: 200, data: { entries: [{ data: slotsOf(entry(1, 'a')) }], total: 201 } })
-      .mockResolvedValueOnce({ status: 200, data: { entries: [{ data: slotsOf(entry(2, 'b')) }, { data: {} }], total: 201 } });
-    expect([...await nestCarriers()]).toEqual(['PL-1', 'PL-2']);
-    expect(knowledge.listEntries).toHaveBeenLastCalledWith({ domain: GANTRY_NESTS, limit: 200, offset: 200 });
-  });
 });

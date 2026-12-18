@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const nest = vi.hoisted(() => ({ keepInNest: vi.fn(), nestOf: vi.fn(), releaseFromNest: vi.fn(), replaceNest: vi.fn() }));
 const escalations = vi.hoisted(() => ({ create: vi.fn() }));
+const needs = vi.hoisted(() => ({ findNeedRow: vi.fn(), resolveNeedAs: vi.fn() }));
 vi.mock('../../../../src/activities/gantry/nest', () => nest);
+vi.mock('../../../../src/activities/escalations/needs', () => needs);
 vi.mock('../../../../src/config/workflow-bot', () => ({ workflowBotId: async () => 'bot' }));
 vi.mock('@hotmeshio/long-tail', async (actual) => ({ ...(await actual<typeof import('@hotmeshio/long-tail')>()), createClient: () => ({ escalations }) }));
 
-import { exitFromNest, nestFromUnload, settleNest, settleReported } from '../../../../src/activities/gantry/settle';
+import { exitFromNest, finishHarvest, nestFromUnload, settleNest, settleReported } from '../../../../src/activities/gantry/settle';
 import { MESSAGE, NEST_CONTENT } from '../../../../src/fleets/spec/protocol';
 import { ROLE } from '../../../../src/modules/constants';
 
@@ -15,7 +17,9 @@ const KEPT = { carrierId: 'PL-1', actionId: 'a-1', processJobId: 'twin-p1s-01-3-
 const message = (event: Record<string, unknown>) => ({ siteId: 'site-1', lineId: 'gantry', machineId: 'gantry-01', ref: 'r-1', event });
 
 beforeEach(() => {
-  for (const fn of [...Object.values(nest), escalations.create]) fn.mockReset();
+  for (const fn of [...Object.values(nest), ...Object.values(needs), escalations.create]) fn.mockReset();
+  needs.findNeedRow.mockResolvedValue(null);
+  needs.resolveNeedAs.mockResolvedValue(true);
   nest.nestOf.mockResolvedValue([KEPT]);
   nest.keepInNest.mockImplementation(async (_m: string, entry: unknown) => entry);
   escalations.create.mockResolvedValue({ status: 200, data: { id: 'row-1' } });
@@ -42,6 +46,13 @@ describe('settleNest', () => {
     await expect(settleNest(AT, { state_known: false })).rejects.toThrow("restore gantry-01's nest: forbidden");
   });
 
+  it('closes the harvest of a plate the gantry no longer holds: it left while no one listened', async () => {
+    needs.findNeedRow.mockResolvedValue({ id: 'n-1', metadata: { placedCarrierId: 'PL-NEW', gantry: 'gantry-01' } });
+    const settled = await settleNest(AT, { state_known: true, nest: [] });
+    expect(settled.exited).toEqual(['PL-1']);
+    expect(needs.resolveNeedAs).toHaveBeenCalledWith('line-controller-site-1-gantry', 'n-1', expect.objectContaining({ outcome: 'done', pickedCarrierId: 'PL-1' }));
+  });
+
   it('reads a state the gantry sent unasked from its message', async () => {
     await settleReported(message({ state_known: true, nest: [] }));
     expect(nest.replaceNest).toHaveBeenCalledWith('gantry-01', []);
@@ -58,10 +69,25 @@ describe('the nest from the gantry messages', () => {
     expect(await nestFromUnload(message({ carrier_id: null }))).toBeNull();
   });
 
-  it('lets the plate an exit names go, and ignores an exit with no plate', async () => {
+  it('lets the plate an exit names go and finishes its harvest, and ignores an exit with no plate', async () => {
     nest.releaseFromNest.mockResolvedValue({ released: true });
-    expect(await exitFromNest(message({ carrier_id: 'PL-1' }))).toEqual({ released: true });
+    needs.findNeedRow.mockResolvedValue({ id: 'n-1', metadata: { placedCarrierId: 'PL-NEW', gantry: 'gantry-01' } });
+    expect(await exitFromNest(message({ carrier_id: 'PL-1' }))).toEqual({ released: true, harvested: true });
     expect(nest.releaseFromNest).toHaveBeenCalledWith('gantry-01', 'PL-1');
-    expect(await exitFromNest(message({}))).toEqual({ released: false });
+    expect(await exitFromNest(message({}))).toEqual({ released: false, harvested: false });
+  });
+});
+
+describe('finishHarvest', () => {
+  it("resolves the harvest held for the plate as the gantry, with the plate it seated, so the printer wakes", async () => {
+    needs.findNeedRow.mockResolvedValue({ id: 'n-1', metadata: { placedCarrierId: 'PL-NEW', gantry: 'gantry-01' } });
+    expect(await finishHarvest(AT, 'PL-1')).toBe(true);
+    expect(needs.findNeedRow).toHaveBeenCalledWith('harvesting', { pickedCarrierId: 'PL-1' });
+    expect(needs.resolveNeedAs).toHaveBeenCalledWith('line-controller-site-1-gantry', 'n-1', { outcome: 'done', carrierId: 'PL-NEW', pickedCarrierId: 'PL-1', gantry: 'gantry-01' });
+  });
+
+  it('does nothing when no harvest waits on the plate, as when its exit comes again', async () => {
+    expect(await finishHarvest(AT, 'PL-9')).toBe(false);
+    expect(needs.resolveNeedAs).not.toHaveBeenCalled();
   });
 });

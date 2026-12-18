@@ -15,8 +15,8 @@ export async function gantryUnload(input: Input): Promise<{ kept: boolean }> {
   return { kept: Boolean(await nestFromUnload(messageOf(input))) };
 }
 
-/** The gantry set a plate on the outfeed: it leaves the site's record of the nest. */
-export async function gantryExit(input: Input): Promise<{ released: boolean }> {
+/** The gantry set a plate on the outfeed: it leaves the site's record of the nest, and its harvest is done. */
+export async function gantryExit(input: Input): Promise<{ released: boolean; harvested: boolean }> {
   return exitFromNest(messageOf(input));
 }
 

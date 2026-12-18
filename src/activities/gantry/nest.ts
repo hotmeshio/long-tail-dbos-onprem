@@ -15,8 +15,6 @@ export interface NestEntry {
 
 interface NestRecord { slots?: Record<string, Omit<NestEntry, 'carrierId'>> }
 
-const PAGE = 200;
-
 function check(result: { status: number; error?: unknown }, what: string): void {
   if (result.status >= 400) throw new Error(`${what}: ${result.error ?? result.status}`);
 }
@@ -54,16 +52,4 @@ export async function replaceNest(machineId: string, entries: NestEntry[]): Prom
   const slots = Object.fromEntries(entries.map(({ carrierId, ...slot }) => [carrierId, slot]));
   check(await KnowledgeApi.storeEntry({ domain: GANTRY_NESTS, key: machineId, data: { slots }, replace: true }), `replace ${machineId}'s nest`);
   return entries;
-}
-
-/** Every plate still in any gantry's nest. */
-export async function nestCarriers(): Promise<Set<string>> {
-  const carriers = new Set<string>();
-  for (let offset = 0; ; offset += PAGE) {
-    const read = await KnowledgeApi.listEntries({ domain: GANTRY_NESTS, limit: PAGE, offset });
-    check(read, 'read the gantry nests');
-    const { entries = [], total = 0 } = (read.data ?? {}) as { entries?: Array<{ data?: NestRecord }>; total?: number };
-    for (const entry of entries) for (const slot of entriesOf(entry.data)) carriers.add(slot.carrierId);
-    if (offset + PAGE >= total) return carriers;
-  }
 }

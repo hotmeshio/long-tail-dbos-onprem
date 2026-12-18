@@ -1,6 +1,5 @@
 import type { BrokerContext, BrokerPass } from '@hotmeshio/long-tail';
 
-import { nestCarriers } from '../../activities/gantry/nest';
 import { conveyorTopic } from '../../floor/conveyor';
 import { ESCALATION_STATUS, ROLE, ROW_TYPE } from '../../modules/constants';
 import { runningTrials } from '../crew/trials';
@@ -22,22 +21,17 @@ export interface ConveyorSettings {
   minAgeSeconds: number;
   publish: ConveyorPublish;
   now?: () => number;
-  /** The plates still in a gantry's nest: none of them is on the conveyor yet. */
-  inNests?: () => Promise<Set<string>>;
 }
 
 /**
  * Deliver each plate to its station. Reads each station's unclaimed needs, oldest
  * first, and tells the station a plate has reached its entry once its need is
- * `minAgeSeconds` old, or its trial's ride when it carries a trial's unit. A
- * plate still in the gantry's nest has not reached the conveyor, so it waits
- * for its `product_exit`.
+ * `minAgeSeconds` old, or its trial's ride when it carries a trial's unit.
  * The station scans the plate and the site claims the need, so a need still
  * unclaimed on a later pass is sent again.
  */
 export function moveConveyor(settings: ConveyorSettings) {
   const now = settings.now ?? Date.now;
-  const inNests = settings.inNests ?? nestCarriers;
   return async ({ lt, signal }: BrokerContext): Promise<BrokerPass> => {
     const reads = await Promise.all(CONVEYOR_ROLES.map((role) => lt.escalations.searchByFacets({
       role,
@@ -47,8 +41,7 @@ export function moveConveyor(settings: ConveyorSettings) {
       orderBy: [{ field: 'created_at', direction: 'asc' }],
       limit: PAGE,
     })));
-    const nested = await inNests();
-    const rows = reads.flatMap(rowsOf).filter((row) => !nested.has(String(row.metadata?.carrierId ?? '')));
+    const rows = reads.flatMap(rowsOf);
     const trials = await runningTrials(lt);
     const rideOf = (row: BrokerRow) => {
       const pace = trials.bySalesOrder.get(String(row.metadata?.salesOrderId ?? ''))?.pace;
@@ -61,6 +54,6 @@ export function moveConveyor(settings: ConveyorSettings) {
       await settings.publish(conveyorTopic(settings.siteId, process), JSON.stringify(arrival));
       sent += 1;
     }
-    return { counts: { riding: rows.length - arriving.length, arrived: sent, nested: nested.size } };
+    return { counts: { riding: rows.length - arriving.length, arrived: sent } };
   };
 }

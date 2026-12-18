@@ -5,7 +5,8 @@ import { jobOf } from '../../fleets/printer/bambu/protocol';
 import { MESSAGE } from '../../fleets/spec/protocol';
 import type { StationMessage } from '../../floor/plate-request';
 import { log } from '../../lib/logger';
-import { LOG_EVENTS, ROLE } from '../../modules/constants';
+import { findNeedRow, resolveNeedAs } from '../escalations/needs';
+import { LOG_EVENTS, OUTCOME, ROLE } from '../../modules/constants';
 import { keepInNest, nestOf, releaseFromNest, replaceNest, type NestEntry } from './nest';
 import { reconcileNest, type GantryStateView, type Reconciled } from './reconcile';
 
@@ -35,6 +36,8 @@ export async function settleNest(gantry: GantryAt, state: GantryStateView): Prom
   const settled = reconcileNest(await nestOf(gantry.machineId), state);
   if (settled.restore) await askRestore(gantry, settled.restore);
   if (settled.replace) await replaceNest(gantry.machineId, settled.replace);
+  // A plate that left while no one listened has left: its harvest is done
+  for (const carrierId of settled.exited) await finishHarvest(gantry, carrierId);
   for (const carrierId of settled.strangers) log(LOG_EVENTS.GANTRY_NEST_STRANGER, { machineId: gantry.machineId, carrierId });
   log(LOG_EVENTS.GANTRY_NEST_SYNCED, {
     machineId: gantry.machineId, restored: settled.restore?.length ?? null, held: settled.replace?.length ?? null, exited: settled.exited.length,
@@ -57,13 +60,31 @@ export async function nestFromUnload(message: StationMessage): Promise<NestEntry
   });
 }
 
-/** A plate the gantry set on the outfeed leaves the site's record of its nest. */
-export async function exitFromNest(message: StationMessage): Promise<{ released: boolean }> {
-  const carrierId = typeof message.event.carrier_id === 'string' ? message.event.carrier_id : '';
-  if (!carrierId) return { released: false };
-  return releaseFromNest(message.machineId, carrierId);
+/**
+ * The harvest whose plate has left the nest is done: the gantry resolves the
+ * printer's need it held with the plates it read, so the printer wakes, the
+ * unit's printing ends, and its next station's need is parked. False when no
+ * harvest waits on the plate, as when its exit comes again.
+ */
+export async function finishHarvest(gantry: GantryAt, carrierId: string): Promise<boolean> {
+  const need = await findNeedRow(ROLE.HARVESTING, { pickedCarrierId: carrierId });
+  if (!need) return false;
+  const { placedCarrierId, gantry: serial } = need.metadata;
+  return resolveNeedAs(Machines.controllerName(gantry.siteId, gantry.fleetId), need.id, {
+    outcome: OUTCOME.DONE, carrierId: placedCarrierId ?? null, pickedCarrierId: carrierId, gantry: serial ?? gantry.machineId,
+  });
 }
 
+/** A plate the gantry set on the outfeed leaves the site's record of its nest, and its harvest is done. */
+export async function exitFromNest(message: StationMessage): Promise<{ released: boolean; harvested: boolean }> {
+  const carrierId = typeof message.event.carrier_id === 'string' ? message.event.carrier_id : '';
+  if (!carrierId) return { released: false, harvested: false };
+  const { released } = await releaseFromNest(message.machineId, carrierId);
+  const harvested = await finishHarvest(gantryOf(message), carrierId);
+  return { released, harvested };
+}
+
+const gantryOf = (message: StationMessage): GantryAt => ({ siteId: message.siteId ?? '', fleetId: message.lineId, machineId: message.machineId });
+
 /** A state the gantry sent unasked, from its message. */
-export const settleReported = (message: StationMessage): Promise<Reconciled> =>
-  settleNest({ siteId: message.siteId ?? '', fleetId: message.lineId, machineId: message.machineId }, message.event as GantryStateView);
+export const settleReported = (message: StationMessage): Promise<Reconciled> => settleNest(gantryOf(message), message.event as GantryStateView);

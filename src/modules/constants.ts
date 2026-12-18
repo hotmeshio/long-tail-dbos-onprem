@@ -435,6 +435,8 @@ export const PRINT_CLAIM_MINUTES = 10_080;
 export const STATION_CLAIM_MINUTES = 10_080;
 /** How long the gantry keeps the stop it is sent to. */
 export const GANTRY_HOLD_MINUTES = 30;
+/** How long the gantry holds a harvest whose plate is in its nest: until the plate's product_exit, which resolves it. */
+export const GANTRY_NEST_HOLD_MINUTES = 24 * 60;
 /** How long a printer or the gantry may stay offline before a person is asked to look at it. */
 export const MACHINE_OFFLINE_GRACE = '1h';
 /** Why a machine that stayed offline went to servicing. */
