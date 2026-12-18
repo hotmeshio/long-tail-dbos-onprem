@@ -2,7 +2,7 @@ import { Machines, type FleetDef, type MachineIdent } from '@hotmeshio/long-tail
 
 import { stableMessageId } from './envelope';
 import { COMMUNICATION, DIRECTION, MESSAGE, RECEIPTED, SPEC_CHANNEL } from './protocol';
-import { parseSpecTopic } from './topics';
+import { linesOf, parseSpecTopic } from './topics';
 
 const { CHANNEL, JOB_EVENT, LEVEL, buildEnvelope, inspectMessage, machineTopic } = Machines;
 type Inspection = Machines.Inspection;
@@ -22,6 +22,7 @@ export type EventReader = (ident: MachineIdent, msg: SpecMessage, line: LineWrit
 /** Reads one fleet's spec messages into line-protocol inspections; `events` reads each event that is not an alarm. */
 export function specReader(root: string, fleet: FleetDef, events: EventReader) {
   const machines = new Map(fleet.machines.map((m) => [m.address ?? m.machineId, m.machineId]));
+  const lines = linesOf(fleet);
   /** The attempt of each event awaiting its receipt, so the receipt copies it. */
   const attempts = new Map<string, number>();
 
@@ -73,9 +74,10 @@ export function specReader(root: string, fleet: FleetDef, events: EventReader) {
 
   function decode(topic: string, payload: string, retained?: boolean): Inspection[] {
     const at = parseSpecTopic(root, topic);
-    if (!at || at.direction !== DIRECTION.TO_SITE || at.siteId !== fleet.siteId || at.lineId !== fleet.fleetId) return [];
+    if (!at || at.direction !== DIRECTION.TO_SITE || at.siteId !== fleet.siteId) return [];
     const machineId = machines.get(at.address);
-    if (!machineId) return [];
+    // A machine speaks only on its own production line
+    if (!machineId || at.lineId !== lines.get(at.address)) return [];
     let msg: SpecMessage;
     try {
       msg = JSON.parse(payload);

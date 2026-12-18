@@ -30,12 +30,12 @@ function steady(value: unknown): unknown {
   return value;
 }
 
-/** Record every message of one fleet, in order, with run-to-run values replaced. */
-export function recordStream(broker: Broker, topicRoot: string, siteId: string, fleetId: string) {
+/** Record every message under one topic line (a fleet for the printers, a production line for the spec), in order, with run-to-run values replaced. */
+export function recordStream(broker: Broker, topicRoot: string, siteId: string, lineId: string) {
   const messages: StreamMessage[] = [];
   const toMachine = [`/${Machines.CHANNEL.CMD}`, '/request', '/commands'];
   broker.connect(OBSERVER);
-  broker.subscribe(OBSERVER, Machines.lineFilter(topicRoot, siteId, fleetId), (msg: { topic: string; payload: string; retained?: boolean }) => {
+  broker.subscribe(OBSERVER, Machines.lineFilter(topicRoot, siteId, lineId), (msg: { topic: string; payload: string; retained?: boolean }) => {
     messages.push({
       direction: toMachine.some((end) => msg.topic.endsWith(end)) ? 'to machine' : 'from machine',
       topic: msg.topic,

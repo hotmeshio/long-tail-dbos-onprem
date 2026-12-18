@@ -5,7 +5,7 @@ import { FLEET_ORDER, GANTRY_COMMANDS, PRINTER_COMMANDS, STATION_COMMANDS, siteF
 import { FLEET, ROLE, WORKFLOW } from '../../../src/modules/constants';
 import { rowOpNames } from '../../helpers/row-ops';
 
-const SITE = { siteId: 'site-1', root: 'line/v1', timezone: 'America/Chicago' };
+const SITE = { siteId: 'site-1', roots: { spec: 'hike/v1', printer: 'line/v1' }, timezone: 'America/Chicago' };
 const opsOf = (commands: { own: readonly { op: string }[] }) => commands.own.map(({ op }) => op);
 const governor: LTBrokerConfig = { name: 'printing', run: async () => undefined };
 const fleets = siteFleets(SITE, { [FLEET.PRINTER]: [governor] });

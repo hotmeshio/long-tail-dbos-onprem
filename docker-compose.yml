@@ -59,6 +59,9 @@ services:
       MACHINE_MQTT_PROTOCOL: "4"
       MACHINE_MQTT_USERNAME: "{clientId}"
       MACHINE_MQTT_PASSWORD: dev_api_secret
+      # The line spec's root; the printers the bridge carries keep the site's own.
+      MACHINE_TOPIC_ROOT: ${MACHINE_TOPIC_ROOT:-hike/v1}
+      PRINTER_TOPIC_ROOT: ${PRINTER_TOPIC_ROOT:-line/v1}
       MACHINE_RECEIPT_DELAY_MS: ${MACHINE_RECEIPT_DELAY_MS:-0}
       LT_BROKER_STATUS_GAP_MS: ${LT_BROKER_STATUS_GAP_MS:-60000}
       LT_BASE_URL: http://localhost:3000
@@ -96,6 +99,8 @@ services:
       MACHINE_MQTT_PROTOCOL: "4"
       MACHINE_MQTT_USERNAME: "{clientId}"
       MACHINE_MQTT_PASSWORD: dev_api_secret
+      MACHINE_TOPIC_ROOT: ${MACHINE_TOPIC_ROOT:-hike/v1}
+      LINES: ${LINES:-line-01}
       PRINT_SECONDS: ${PRINT_SECONDS:-120}
       GANTRY_SECONDS: ${GANTRY_SECONDS:-2}
       STATION_SECONDS: ${STATION_SECONDS:-3}

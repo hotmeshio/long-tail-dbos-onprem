@@ -2,7 +2,7 @@ import { Machines, type FleetDef, type MachineDef } from '@hotmeshio/long-tail';
 
 import { tutorialFloor } from '../src/floor/tutorial-floor';
 import { log } from '../src/lib/logger';
-import { loadMachineMqtt, type MachineMqttConfig } from '../src/modules/config';
+import { loadMachineMqtt, topicRoots, type MachineMqttConfig } from '../src/modules/config';
 import { LOG_EVENTS, PROCESS } from '../src/modules/constants';
 import { Floor } from './floor';
 import { printerLogin, printerMqttPort } from '../src/floor/printer-access';
@@ -16,7 +16,7 @@ type Played = MockPrinter | MockGantry | MockStation;
 
 try { require('dotenv/config'); } catch { /* env comes from the platform */ }
 
-const DEFAULTS = { SITE_ID: 'site-1', TOPIC_ROOT: 'line/v1', TIMEZONE: 'America/Chicago' } as const;
+const DEFAULTS = { SITE_ID: 'site-1', TIMEZONE: 'America/Chicago' } as const;
 const SECONDS_ENV: Record<string, string> = { [PROCESS.PRINT]: 'PRINT_SECONDS', [PROCESS.MOVE]: 'GANTRY_SECONDS' };
 const STATION_SECONDS = 'STATION_SECONDS';
 
@@ -85,7 +85,7 @@ function machinesOf(fleet: FleetDef, mqtt: MachineMqttConfig, floor: Floor, prog
   return fleet.machines.map((def) => {
     const id = def.machineId;
     const settings: MachineSettings = {
-      topicRoot: process.env.MACHINE_TOPIC_ROOT || DEFAULTS.TOPIC_ROOT,
+      topicRoot: topicRoots().spec,
       cycleMs: seconds(SECONDS_ENV[def.process] ?? STATION_SECONDS, def) * 1000,
       heartbeats: true,
     };

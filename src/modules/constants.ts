@@ -424,6 +424,9 @@ export type OrderStep = typeof ORDER_STEP[keyof typeof ORDER_STEP];
 export const RESERVATION_MINUTES = 5;
 /** The line a machine serves when its request names none, and the nozzle a printer carries. */
 export const LINE_DEFAULT = 'line-01';
+
+/** The topic root when MACHINE_TOPIC_ROOT or PRINTER_TOPIC_ROOT is unset. */
+export const TOPIC_ROOT_DEFAULT = 'line/v1';
 export const NOZZLE_DEFAULT = '0.4';
 /** How long a printer keeps the order it prints: one week. */
 export const PRINT_CLAIM_MINUTES = 10_080;

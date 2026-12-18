@@ -23,7 +23,7 @@ import { migrateDbos } from './lib/dbos-migrate';
 import { log } from './lib/logger';
 import { zebraTransport } from './lib/zebra-transport';
 import { SITE_LOOKUPS } from './knowledge';
-import { dbosSystemDatabaseUrl, loadConfig } from './modules/config';
+import { dbosSystemDatabaseUrl, loadConfig, topicRoots } from './modules/config';
 import { FLEET, LOG_EVENTS, PLATFORM_ROLES } from './modules/constants';
 import { BAG_LABEL } from './modules/manual-line';
 import { startAssetServer } from './services/asset-server';
@@ -51,11 +51,10 @@ const TRIAL_CLIENT = 'trial-programs';
 async function main(): Promise<void> {
   // 1. Settings. The fleets are declared as machines are provisioned.
   const config = loadConfig();
-  const root = process.env.MACHINE_TOPIC_ROOT || Machines.DEFAULT_TOPIC_ROOT;
   const systemDatabaseUrl = dbosSystemDatabaseUrl(config);
   const { admin, database, jwtSecret, nats } = config;
   const brokers = siteBrokers(config);
-  const fleets = siteFleets({ siteId: config.siteId, root, timezone: config.line.timezone }, fleetGovernors(config));
+  const fleets = siteFleets({ siteId: config.siteId, roots: topicRoots(), timezone: config.line.timezone }, fleetGovernors(config));
 
   // 2. DBOS system tables, then the provider Long Tail resolves waits through
   await migrateDbos(systemDatabaseUrl, database);

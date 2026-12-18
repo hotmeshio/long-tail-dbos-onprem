@@ -13,10 +13,10 @@ describe('stationCodec', () => {
     expect(codec.channels).toEqual({ events: ['events', 'telemetry'], telemetry: [], commands: ['commands'] });
   });
 
-  it('lays each channel out under the station\'s UUID, in the direction it travels', () => {
+  it('lays each channel out under the station\'s UUID and its production line, in the direction it travels', () => {
     const scope = { siteId: 'site-1', lineId: 'trimmer', address: EDGE_UUID };
-    expect(codec.topicFor?.(scope, 'events')).toBe(`line/v1/site-1/trimmer/eqp-host/${EDGE_UUID}/events`);
-    expect(codec.topicFor?.(scope, 'commands')).toBe(`line/v1/site-1/trimmer/host-eqp/${EDGE_UUID}/commands`);
+    expect(codec.topicFor?.(scope, 'events')).toBe(`line/v1/site-1/line-01/eqp-host/${EDGE_UUID}/events`);
+    expect(codec.topicFor?.(scope, 'commands')).toBe(`line/v1/site-1/line-01/host-eqp/${EDGE_UUID}/commands`);
   });
 
   it('offers the job as its one command, and names each alarm occurrence once', () => {

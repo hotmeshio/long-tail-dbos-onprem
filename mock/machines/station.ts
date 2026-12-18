@@ -11,7 +11,7 @@ import { DEFECT_CATALOG_VERSION, SCAN_TRIES, glueLinerOf, profileOf, type Statio
 import type { JobBody } from '../../src/fleets/station/job';
 import { conveyorTopic, type ConveyorArrival } from '../../src/floor/conveyor';
 import { log } from '../../src/lib/logger';
-import { LOG_EVENTS } from '../../src/modules/constants';
+import { LINE_DEFAULT, LOG_EVENTS } from '../../src/modules/constants';
 import { AREA, STATION_FAULT } from '../../src/trials';
 import type { Floor } from '../floor';
 import { GlueBay } from './glue-bay';
@@ -87,7 +87,7 @@ export class MockStation {
     this.places = Array.from({ length: capacity }, () => Promise.resolve());
     this.load = Array.from({ length: capacity }, () => 0);
     this.scope = {
-      siteId: fleet.siteId, lineId: fleet.fleetId, machineId: def.address ?? def.machineId,
+      siteId: fleet.siteId, lineId: def.line ?? LINE_DEFAULT, machineId: def.address ?? def.machineId,
       timezone: settings.timezone, stationId: def.machineId, recipeId: null,
     };
     this.profile = profileOf(def.process);

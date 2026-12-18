@@ -6,9 +6,9 @@ import { MESSAGE, stableMessageId } from '../../../../src/fleets/spec';
 import { GANTRY_MOVE } from '../../../../src/modules/constants';
 import { GANTRY_UUID } from '../../../../src/floor/tutorial-floor';
 import { keysOf, specKeysOf } from '../../../fixtures/spec-keys';
-import { floorFleet } from '../../../helpers/station-harness';
+import { floorFleet, wireIdentOf } from '../../../helpers/station-harness';
 
-const ident = Machines.identOf(floorFleet('gantry'), 'gantry-01');
+const ident = wireIdentOf(floorFleet('gantry'), 'gantry-01');
 const ACTION_ID = '5b0c2a91-6f3e-5d11-8a2b-0c9d8e7f6a51';
 const PRINT = 'twin-p1s-02-3-printing~A-1042-1';
 const ask = (op: string, args: Record<string, unknown> = {}) => ({ cmdId: 'cmd-ask', op, args: { ...args, expiresAt: '2026-12-18T15:02:00.000Z' }, issuedAt: '2026-12-18T15:00:00.000Z' });
@@ -25,7 +25,7 @@ describe('encodeMove: the state request and restore', () => {
     const sent = new SentMoves();
     const [wire] = encodeMove('line/v1', 'UTC', ident, ask(MESSAGE.REQUEST_GANTRY_STATE), sent);
     const message = JSON.parse(wire.payload);
-    expect(wire.topic).toBe(`line/v1/site-1/gantry/host-eqp/${GANTRY_UUID}/commands`);
+    expect(wire.topic).toBe(`line/v1/site-1/line-01/host-eqp/${GANTRY_UUID}/commands`);
     expect(keysOf(message)).toEqual(specKeysOf(MESSAGE.REQUEST_GANTRY_STATE));
     expect(message.message_id).toBe(stableMessageId('cmd-ask', MESSAGE.REQUEST_GANTRY_STATE));
     expect(sent.cmdOf(message.message_id)).toBe('cmd-ask');

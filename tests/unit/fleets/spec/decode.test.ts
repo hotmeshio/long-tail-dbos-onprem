@@ -40,7 +40,7 @@ describe('spec decode', () => {
     const scan = JSON.stringify(fromEdge(MESSAGE.PRODUCT_ENTRY_SCAN));
     expect(codec.decode(EVENTS_TOPIC.replace('eqp-host', 'host-eqp'), scan)).toEqual([]);
     expect(codec.decode(EVENTS_TOPIC.replace(/[0-9a-f-]{36}/, 'nobody'), scan)).toEqual([]);
-    expect(codec.decode(EVENTS_TOPIC.replace('/trimmer/', '/coverer/'), scan)).toEqual([]);
+    expect(codec.decode(EVENTS_TOPIC.replace('/line-01/', '/line-02/'), scan)).toEqual([]);
     expect(codec.decode(EVENTS_TOPIC, '{not json')).toEqual([]);
   });
 

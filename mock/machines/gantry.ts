@@ -9,7 +9,7 @@ import {
 import { ACTION_TYPE, nestPlates } from '../../src/fleets/gantry/encode';
 import { jobOf } from '../../src/fleets/printer/bambu/protocol';
 import { log } from '../../src/lib/logger';
-import { LOG_EVENTS } from '../../src/modules/constants';
+import { LINE_DEFAULT, LOG_EVENTS } from '../../src/modules/constants';
 import { AREA, GANTRY_FAULT } from '../../src/trials';
 import type { Floor } from '../floor';
 import type { Programs } from '../program';
@@ -66,7 +66,7 @@ export class MockGantry {
   private idleTimer?: NodeJS.Timeout;
 
   constructor(private readonly def: MachineDef, fleet: FleetDef, private readonly link: MachineLink, private readonly settings: GantrySettings, floor: Floor) {
-    this.scope = { siteId: fleet.siteId, lineId: fleet.fleetId, machineId: def.address ?? def.machineId, timezone: settings.timezone, stationId: def.machineId, recipeId: null };
+    this.scope = { siteId: fleet.siteId, lineId: def.line ?? LINE_DEFAULT, machineId: def.address ?? def.machineId, timezone: settings.timezone, stationId: def.machineId, recipeId: null };
     this.nest = new Nest({ ...NEST_DEFAULTS, ...definedNest(settings) }, settings.mintPlate ?? mintPlate);
     this.queue = new GantryQueue(() => this.armIdleRelease(), (err) => log(LOG_EVENTS.GANTRY_MOVE_FAILED, { reason: err instanceof Error ? err.message : String(err) }));
     const clock: WorkClock = { stepMs: (unitId) => this.stepMs(unitId) };

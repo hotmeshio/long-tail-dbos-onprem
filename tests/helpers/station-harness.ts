@@ -5,13 +5,13 @@ import { Machines, type FleetDef } from '@hotmeshio/long-tail';
 import { Floor } from '../../mock/floor';
 import { MockStation, type StationSettings } from '../../mock/machines/station';
 import { encodeCommand } from '../../src/fleets/spec/encode';
-import { ACK_RESULT, MESSAGE, PROCESSING_MODE, SPEC_CHANNEL, parseSpecTopic } from '../../src/fleets/spec';
+import { ACK_RESULT, MESSAGE, PROCESSING_MODE, SPEC_CHANNEL, linesOf, parseSpecTopic, wireIdent } from '../../src/fleets/spec';
 import type { Artifact, JobBody } from '../../src/fleets/station/job';
 import { conveyorTopic } from '../../src/floor/conveyor';
 import { tutorialFloor } from '../../src/floor/tutorial-floor';
 import { STATION_FLEET, type FleetId } from '../../src/modules/constants';
 
-export const STATION_TOPIC_ROOT = 'line/v1';
+export const STATION_TOPIC_ROOT = 'hike/v1';
 export const SITE_ID = 'site-1';
 export const TIMEZONE = 'America/Chicago';
 const OBSERVER = 'test-observer';
@@ -23,6 +23,9 @@ export function floorFleet(fleetId: FleetId): FleetDef {
   const machines = tutorialFloor.filter((each) => each.fleetId === fleetId).map((each) => ({ ...each.machine }));
   return { siteId: SITE_ID, fleetId, machines };
 }
+
+/** A machine as the site's codec names it on the wire, under its production line. */
+export const wireIdentOf = (fleet: FleetDef, machineId: string) => wireIdent(linesOf(fleet), Machines.identOf(fleet, machineId));
 
 /** A file on the share and the artifact that names it. */
 export function shareFile(name: string, content: string, orderId = 'A-1042'): { artifact: Artifact; content: Buffer } {
@@ -87,7 +90,7 @@ export function makeStationHarness(
   });
   function acceptLoad(stationId: string, load: Record<string, any>): void {
     const args = { responding_to_uuid: load.message_id, carrier_id: load.carrier_id, location_id: load.location_id, result: ACK_RESULT.ACCEPTED, valid_until: '2099-01-01T00:00:00.000Z' };
-    const [wire] = encodeCommand(STATION_TOPIC_ROOT, TIMEZONE, Machines.identOf(fleetOf(stationId), stationId), { cmdId: randomUUID(), op: MESSAGE.INPUT_MATERIAL_RECEIVED_ACK, args });
+    const [wire] = encodeCommand(STATION_TOPIC_ROOT, TIMEZONE, wireIdentOf(fleetOf(stationId), stationId), { cmdId: randomUUID(), op: MESSAGE.INPUT_MATERIAL_RECEIVED_ACK, args });
     broker.publish(wire.topic, wire.payload);
   }
   const events = (stationId: string, name?: string) => heard
@@ -102,7 +105,7 @@ export function makeStationHarness(
   };
   /** Send a job to a station as the site's codec writes it; returns its message. */
   const sendJob = (stationId: string, job: JobBody, cmdId: string = randomUUID(), retry = false): Record<string, any> => {
-    const ident = Machines.identOf(fleetOf(stationId), stationId);
+    const ident = wireIdentOf(fleetOf(stationId), stationId);
     const [wire] = encodeCommand(STATION_TOPIC_ROOT, TIMEZONE, ident, { cmdId, op: MESSAGE.PROCESS_JOB_CREATE, args: { ...job }, retry });
     broker.publish(wire.topic, wire.payload);
     return JSON.parse(wire.payload);

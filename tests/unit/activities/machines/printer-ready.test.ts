@@ -7,6 +7,7 @@ vi.mock('../../../../src/lib/logger', () => ({ log }));
 vi.mock('../../../../src/modules/config', () => ({
   loadConfig: () => ({ siteId: 'site-1', nodeId: 'node-1', line: { timezone: 'America/Chicago' } }),
   loadMachineMqtt: () => ({ url: 'mqtt://nats:1883' }),
+  topicRoots: () => ({ spec: 'hike/v1', printer: 'line/v1' }),
 }));
 
 import { READY_PUBLISHER, announcePrinterReady, readyMessage } from '../../../../src/activities/machines/printer-ready';
@@ -23,12 +24,12 @@ beforeEach(() => {
 
 describe('readyMessage', () => {
   it('is the printer\'s ready_for_work as Long Tail logs it: the printer\'s UUID, its location, no plate, in the spec shape', () => {
-    const { topic, payload } = readyMessage('site-1', 'PRN-003', 'line-01-P03', 'America/Chicago', new Date('2026-12-17T20:00:00.000Z'));
+    const { topic, payload } = readyMessage('site-1', 'line-01', 'PRN-003', 'line-01-P03', 'America/Chicago', new Date('2026-12-17T20:00:00.000Z'));
     const message = JSON.parse(payload);
-    expect(topic).toBe(`line/v1/site-1/printer/eqp-host/${printerUuid('PRN-003')}/events`);
+    expect(topic).toBe(`hike/v1/site-1/line-01/eqp-host/${printerUuid('PRN-003')}/events`);
     expect(keysOf(message)).toEqual(specKeysOf(MESSAGE.READY_FOR_WORK));
     expect(message).toMatchObject({
-      message_name: MESSAGE.READY_FOR_WORK, machine_id: printerUuid('PRN-003'), station_id: 'line-01-P03', publisher_id: READY_PUBLISHER,
+      message_name: MESSAGE.READY_FOR_WORK, line_id: 'line-01', machine_id: printerUuid('PRN-003'), station_id: 'line-01-P03', publisher_id: READY_PUBLISHER,
       carrier_id: null, responding_to_uuid: null, retry: 0,
     });
   });

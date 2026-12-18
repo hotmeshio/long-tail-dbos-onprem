@@ -8,9 +8,9 @@ import { SentMoves, encodeMove } from '../../src/fleets/gantry/encode';
 import { subtaskName } from '../../src/fleets/printer/bambu/protocol';
 import { printerLocation, printerUuid } from '../../src/floor/printer-identity';
 import { MESSAGE, SPEC_CHANNEL, parseSpecTopic } from '../../src/fleets/spec';
-import { FLEET, GANTRY_MOVE, PROCESS, type GantryMove } from '../../src/modules/constants';
+import { FLEET, GANTRY_MOVE, LINE_DEFAULT, PROCESS, type GantryMove } from '../../src/modules/constants';
 import { spyOnLog } from './log-spy';
-import { SITE_ID, STATION_TOPIC_ROOT, TIMEZONE, floorFleet } from './station-harness';
+import { SITE_ID, STATION_TOPIC_ROOT, TIMEZONE, floorFleet, wireIdentOf } from './station-harness';
 
 export const GANTRY_TOPIC_ROOT = STATION_TOPIC_ROOT;
 const OBSERVER = 'test-observer';
@@ -44,14 +44,14 @@ export async function makeGantryHarness(settings: Partial<GantrySettings> = {}) 
   }, floor);
   const heard: Array<{ channel: string; body: Record<string, any>; retained: boolean }> = [];
   broker.connect(OBSERVER);
-  broker.subscribe(OBSERVER, `${GANTRY_TOPIC_ROOT}/${SITE_ID}/${fleet.fleetId}/#`, (msg) => {
+  broker.subscribe(OBSERVER, `${GANTRY_TOPIC_ROOT}/${SITE_ID}/#`, (msg) => {
     const at = parseSpecTopic(GANTRY_TOPIC_ROOT, msg.topic);
     if (!at || !msg.payload) return;
     heard.push({ channel: at.channel, body: JSON.parse(msg.payload), retained: Boolean(msg.retained) });
   });
   await gantry.start();
 
-  const ident = Machines.identOf(fleet, def.machineId);
+  const ident = wireIdentOf(fleet, def.machineId);
   const sent = new SentMoves();
   /** Send one action as the site's codec writes it; returns its message. */
   const sendMove = (request: MoveRequest = {}, cmdId: string = randomUUID(), attempt = 1): Record<string, any> => {
@@ -95,7 +95,7 @@ export async function makeGantryHarness(settings: Partial<GantrySettings> = {}) 
     states: () => events(MESSAGE.GANTRY_STATE),
     telemetry: () => heard.filter((msg) => msg.channel === SPEC_CHANNEL.TELEMETRY).map((msg) => msg.body),
     acks: () => events(MESSAGE.SCHEDULE_GANTRY_ACK),
-    clientId: `${fleet.siteId}-${fleet.fleetId}-${def.address ?? def.machineId}`,
+    clientId: `${fleet.siteId}-${def.line ?? LINE_DEFAULT}-${def.address ?? def.machineId}`,
   };
 }
 

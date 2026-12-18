@@ -10,8 +10,8 @@ import { GANTRY_UUID } from '../../../../src/floor/tutorial-floor';
 import { floorFleet } from '../../../helpers/station-harness';
 
 const { JOB_EVENT, REPLY_STATUS } = Machines;
-const TOPIC = `line/v1/site-1/gantry/eqp-host/${GANTRY_UUID}/events`;
-const SCOPE: StationScope = { siteId: 'site-1', lineId: 'gantry', machineId: GANTRY_UUID, timezone: 'America/Chicago', stationId: GANTRY_UUID };
+const TOPIC = `line/v1/site-1/line-01/eqp-host/${GANTRY_UUID}/events`;
+const SCOPE: StationScope = { siteId: 'site-1', lineId: 'line-01', machineId: GANTRY_UUID, timezone: 'America/Chicago', stationId: GANTRY_UUID };
 const ACTION = '5b0c2a91-6f3e-5d11-8a2b-0c9d8e7f6a51';
 const PRINT = 'twin-p1s-02-3-printing~A-1042-1';
 

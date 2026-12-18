@@ -6,10 +6,10 @@ import { MESSAGE, stableMessageId } from '../../../../src/fleets/spec';
 import { GANTRY_MOVE } from '../../../../src/modules/constants';
 import { GANTRY_UUID } from '../../../../src/floor/tutorial-floor';
 import { keysOf, specKeysOf } from '../../../fixtures/spec-keys';
-import { floorFleet } from '../../../helpers/station-harness';
+import { floorFleet, wireIdentOf } from '../../../helpers/station-harness';
 
 const fleet = floorFleet('gantry');
-const ident = Machines.identOf(fleet, 'gantry-01');
+const ident = wireIdentOf(fleet, 'gantry-01');
 const ACTION_ID = '5b0c2a91-6f3e-5d11-8a2b-0c9d8e7f6a51';
 const PRINTER_ID = '0d1e2f3a-4b5c-5d6e-8f70-8192a3b4c5d6';
 const dispatch = (action: string, extra: Record<string, unknown> = {}, parameters: Record<string, unknown> = {}) => ({
@@ -55,7 +55,7 @@ describe('encodeMove', () => {
     const sent = new SentMoves();
     const [wire] = encodeMove('line/v1', 'America/Chicago', ident, dispatch(GANTRY_MOVE.UNLOAD), sent);
     const message = JSON.parse(wire.payload);
-    expect(wire.topic).toBe(`line/v1/site-1/gantry/host-eqp/${GANTRY_UUID}/commands`);
+    expect(wire.topic).toBe(`line/v1/site-1/line-01/host-eqp/${GANTRY_UUID}/commands`);
     expect(keysOf(message)).toEqual(specKeysOf(MESSAGE.SCHEDULE_GANTRY));
     expect(message).toMatchObject({
       message_name: MESSAGE.SCHEDULE_GANTRY, schema_version: '1.2', action_id: ACTION_ID, retry: 0, ts: '2026-12-09T15:00:00.000Z',

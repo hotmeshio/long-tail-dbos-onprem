@@ -17,11 +17,11 @@ import { argsSchema } from '../command-codec';
 import { specReader, type EventReader } from './decode';
 import { encodeCommand, encodeReceipts, type SpecCommand, type WireMessage } from './encode';
 import { SPEC_CHANNEL } from './protocol';
-import { specTopic } from './topics';
+import { linesOf, specTopic, wireIdent } from './topics';
 
 export * from './protocol';
 export { localTs, siteMessage, stableMessageId, stationMessage, type SpecScope, type Stamp, type StationScope } from './envelope';
-export { directionOf, parseSpecTopic, specTopic } from './topics';
+export { directionOf, linesOf, parseSpecTopic, specTopic, wireIdent } from './topics';
 export { actionIdOf, commandMessage, encodeCommand, encodeReceipts, jobMessage, requestMessage, type SpecCommand, type WireMessage } from './encode';
 export type { EventReader, LineOptions, LineWriter, SpecMessage } from './decode';
 
@@ -38,17 +38,20 @@ export interface SpecCodecOptions {
 
 export function specCodec({ root, fleet, timezone, commands, events, encode }: SpecCodecOptions): Machines.FleetCodec {
   const reader = specReader(root, fleet, events);
+  const lines = linesOf(fleet);
+  const onWire = (ident: MachineIdent) => wireIdent(lines, ident);
   return {
     root,
     channels: { events: [SPEC_CHANNEL.EVENTS, SPEC_CHANNEL.TELEMETRY], telemetry: [], commands: [SPEC_CHANNEL.COMMANDS] },
-    topicFor: (scope, channel) => specTopic(root, scope, channel),
+    // One machine's topic carries its line; every other topic takes any line
+    topicFor: (scope, channel) => specTopic(root, { ...scope, lineId: scope.address ? lines.get(scope.address) : undefined }, channel),
     unitsPerDispatch: 1,
     // An alarm_uuid names one occurrence.
     alarmIds: Machines.ALARM_IDS.OCCURRENCE,
     controlOps: commands.controls.map(({ op }) => op as Machines.Op),
     rowOps: commands.own.map((command) => ({ op: command.op, args: argsSchema(command), reply: command.reply ?? false })),
     decode: (topic, payload, retained) => reader.decode(topic, payload, retained),
-    encode: (ident, command) => (encode ? encode(ident, command) : encodeCommand(root, timezone, ident, command)),
-    receipt: (ident, messageIds) => encodeReceipts(root, timezone, ident, messageIds, new Date(), reader.retryOf),
+    encode: (ident, command) => (encode ? encode(onWire(ident), command) : encodeCommand(root, timezone, onWire(ident), command)),
+    receipt: (ident, messageIds) => encodeReceipts(root, timezone, onWire(ident), messageIds, new Date(), reader.retryOf),
   };
 }

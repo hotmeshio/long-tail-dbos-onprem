@@ -5,13 +5,13 @@ import { Floor } from '../../../mock/floor';
 import { MockGantry } from '../../../mock/machines/gantry';
 import { SentMoves, encodeMove } from '../../../src/fleets/gantry/encode';
 import { printerLocation, printerUuid } from '../../../src/floor/printer-identity';
-import { FLEET, GANTRY_MOVE, PROCESS } from '../../../src/modules/constants';
+import { FLEET, GANTRY_MOVE, LINE_DEFAULT, PROCESS } from '../../../src/modules/constants';
 import { spyOnLog } from '../../helpers/log-spy';
 import { TOPIC_ROOT, makePrinterHarness, projectFile } from '../../helpers/printer-harness';
 import { encodeReceipts } from '../../../src/fleets/spec/encode';
 import { MESSAGE, RECEIPTED, parseSpecTopic } from '../../../src/fleets/spec';
 import { EDGE_UUID } from '../../helpers/spec-messages';
-import { floorFleet, makeStationHarness, shareFile, STATION_TOPIC_ROOT, TIMEZONE, type StationHarness } from '../../helpers/station-harness';
+import { floorFleet, makeStationHarness, shareFile, STATION_TOPIC_ROOT, TIMEZONE, wireIdentOf, type StationHarness } from '../../helpers/station-harness';
 import { recordStream } from '../../helpers/stream-recorder';
 import { programsOf, striking } from '../../helpers/trial-program';
 import { AREA, PRINTER_FAULT } from '../../../src/trials';
@@ -51,7 +51,7 @@ function receiptEvents(rig: StationHarness): void {
     const at = parseSpecTopic(STATION_TOPIC_ROOT, msg.topic);
     if (!at || !RECEIPTED.includes(event.message_name)) return;
     const station = rig.fleets.flatMap((fleet) => fleet.machines).find((m) => m.address === at.address)!.machineId;
-    const ident = Machines.identOf(rig.fleetOf(station), station);
+    const ident = wireIdentOf(rig.fleetOf(station), station);
     for (const wire of encodeReceipts(STATION_TOPIC_ROOT, TIMEZONE, ident, [event.message_id])) rig.broker.publish(wire.topic, wire.payload);
   });
 }
@@ -100,10 +100,10 @@ describe('the machine streams in docs/machine-streams', () => {
     const gantry = new MockGantry(fleet.machines[0], fleet, new Machines.MemoryMachineLink(broker), {
       topicRoot: STATION_TOPIC_ROOT, timezone: TIMEZONE, cycleMs: 3, heartbeats: false, releaseIdleMs: 30, mintPlate: () => `PL-00${++plate}`,
     }, floor);
-    const stream = recordStream(broker, STATION_TOPIC_ROOT, fleet.siteId, fleet.fleetId);
-    const ident = Machines.identOf(fleet, fleet.machines[0].machineId);
+    const stream = recordStream(broker, STATION_TOPIC_ROOT, fleet.siteId, LINE_DEFAULT);
+    const ident = wireIdentOf(fleet, fleet.machines[0].machineId);
     broker.connect('site');
-    broker.subscribe('site', `${STATION_TOPIC_ROOT}/+/${fleet.fleetId}/eqp-host/+/events`, (msg) => {
+    broker.subscribe('site', `${STATION_TOPIC_ROOT}/+/+/eqp-host/+/events`, (msg) => {
       const event = JSON.parse(msg.payload);
       if (!RECEIPTED.includes(event.message_name)) return;
       for (const wire of encodeReceipts(STATION_TOPIC_ROOT, TIMEZONE, ident, [event.message_id])) broker.publish(wire.topic, wire.payload);
@@ -143,7 +143,7 @@ describe('the machine streams in docs/machine-streams', () => {
     const outline = shareFile('outline.json', '{"frame":"round-48"}');
     const rig = makeStationHarness({}, {}, { [outline.artifact.file_path]: outline.content });
     const trimmer = rig.fleetOf('trim-01');
-    const stream = recordStream(rig.broker, STATION_TOPIC_ROOT, trimmer.siteId, trimmer.fleetId);
+    const stream = recordStream(rig.broker, STATION_TOPIC_ROOT, trimmer.siteId, LINE_DEFAULT);
     receiptEvents(rig);
     await rig.start();
     rig.arrive(PROCESS.TRIMMING, 'PL-004821');

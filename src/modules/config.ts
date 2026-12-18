@@ -1,4 +1,4 @@
-import { CLOUD_ROLE, FLOOR, LINE_DEFAULT, PRINTERS_PER_LINE_DEFAULT, PRINTERS_PER_LINE_MAX, type FloorName } from './constants';
+import { CLOUD_ROLE, FLOOR, LINE_DEFAULT, PRINTERS_PER_LINE_DEFAULT, PRINTERS_PER_LINE_MAX, TOPIC_ROOT_DEFAULT, type FloorName } from './constants';
 
 type Env = NodeJS.ProcessEnv;
 
@@ -36,6 +36,17 @@ export function printersPerLine(env: Env = process.env): number {
 /** The lines the site runs (LINES, line-01 when unset): a sales order is made only on one of them. */
 export function siteLines(env: Env = process.env): string[] {
   return envStr(env, 'LINES', LINE_DEFAULT).split(',').map((line) => line.trim()).filter(Boolean);
+}
+
+/**
+ * The topic roots: the line spec's (MACHINE_TOPIC_ROOT, `hike/v1` on a real
+ * site) and the one the device bridge carries the printers under
+ * (PRINTER_TOPIC_ROOT), which is the site's own layout, not a vendor wire.
+ */
+export interface TopicRoots { spec: string; printer: string }
+
+export function topicRoots(env: Env = process.env): TopicRoots {
+  return { spec: envStr(env, 'MACHINE_TOPIC_ROOT', TOPIC_ROOT_DEFAULT), printer: envStr(env, 'PRINTER_TOPIC_ROOT', TOPIC_ROOT_DEFAULT) };
 }
 
 function envFloor(env: Env): FloorName | undefined {

@@ -4,10 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { MESSAGE } from '../../../../src/fleets/spec';
 import { actionIdOf, encodeCommand, encodeReceipts } from '../../../../src/fleets/spec/encode';
 import { keysOf, specKeysOf } from '../../../fixtures/spec-keys';
-import { floorFleet, processJobFor } from '../../../helpers/station-harness';
+import { floorFleet, processJobFor, wireIdentOf } from '../../../helpers/station-harness';
 import { COMMANDS_TOPIC, EDGE_UUID } from '../../../helpers/spec-messages';
 
-const ident = Machines.identOf(floorFleet('trimmer'), 'trim-01');
+const ident = wireIdentOf(floorFleet('trimmer'), 'trim-01');
 const job = processJobFor('PL-7');
 
 describe('encodeCommand', () => {
