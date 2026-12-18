@@ -8,9 +8,9 @@ describe('PRINTERS_PER_LINE', () => {
     expect(printersPerLine({ PRINTERS_PER_LINE: '50' })).toBe(50);
   });
 
-  it('refuses a count that is not a whole number from 1 to 99', () => {
+  it('refuses a count that is not a whole number from 1 to 100', () => {
     expect(() => printersPerLine({ PRINTERS_PER_LINE: '0' })).toThrow('PRINTERS_PER_LINE must be greater than 0');
-    expect(() => printersPerLine({ PRINTERS_PER_LINE: '100' })).toThrow('PRINTERS_PER_LINE must be at most 99');
+    expect(() => printersPerLine({ PRINTERS_PER_LINE: '101' })).toThrow('PRINTERS_PER_LINE must be at most 100');
     expect(() => printersPerLine({ PRINTERS_PER_LINE: 'many' })).toThrow('PRINTERS_PER_LINE must be an integer');
   });
 });

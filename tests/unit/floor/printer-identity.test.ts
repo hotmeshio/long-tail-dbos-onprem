@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { PRINTER_SIDE, cubbyOf, printerLocation, printerUuid } from '../../../src/floor/printer-identity';
+import { PRINTER_SIDE, cubbyOf, positionOf, printerLocation, printerUuid } from '../../../src/floor/printer-identity';
 
 const { LEFT, RIGHT } = PRINTER_SIDE;
 
@@ -16,6 +16,10 @@ describe('cubbyOf', () => {
 
   it('puts the hundredth printer at row 1, column 16, on the right', () => {
     expect(cubbyOf(100)).toEqual({ row: 1, column: 16, side: RIGHT });
+  });
+
+  it('gives each rack place back its position', () => {
+    for (const position of [1, 2, 7, 52, 100]) expect(positionOf(cubbyOf(position))).toBe(position);
   });
 });
 

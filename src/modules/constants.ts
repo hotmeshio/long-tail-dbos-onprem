@@ -255,7 +255,7 @@ export const FLOOR = { TUTORIAL: 'tutorial', FILE: 'file' } as const;
 export type FloorName = (typeof FLOOR)[keyof typeof FLOOR];
 /** Printers on each line of the tutorial floor unless PRINTERS_PER_LINE says otherwise, and the most it takes. */
 export const PRINTERS_PER_LINE_DEFAULT = 4;
-export const PRINTERS_PER_LINE_MAX = 99;
+export const PRINTERS_PER_LINE_MAX = 100;
 
 export const WAIT_TIMEOUT = { OPERATOR: '7d', PACKAGE: '7d', COLLATE: '14d' } as const;
 

@@ -22,6 +22,9 @@ export function cubbyOf(position: number): Cubby {
   return { row: Math.floor(k / RACK.SIDES) % RACK.ROWS, column: Math.floor(k / (RACK.SIDES * RACK.ROWS)), side: k % RACK.SIDES };
 }
 
+/** The position of the printer in a rack place: the inverse of `cubbyOf`. */
+export const positionOf = ({ row, column, side }: Cubby): number => column * RACK.SIDES * RACK.ROWS + row * RACK.SIDES + side + 1;
+
 /** Where a printer is installed (`printer_location`): its line and position, `line-01-P03`. */
 export const printerLocation = (line: string | null | undefined, position: number): string =>
   `${line || LINE_DEFAULT}-P${String(position).padStart(2, '0')}`;
