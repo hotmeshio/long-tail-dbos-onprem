@@ -8,10 +8,10 @@ import { ROLE, ROLE_SCOPE, ROLE_TYPE } from '../../../src/modules/constants';
 
 const PASSWORD = 'pw-for-test';
 const REVIEWING = [ROLE.AUTOMATED_REVIEWING, ROLE.MANUAL_REVIEWING];
-const MANUAL_STATIONS = [ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING];
+const MANUAL_STATIONS = [ROLE.GLUING, ROLE.HAND_TRIMMING, ROLE.QUALITY_INSPECTING];
 const MANUAL_HARVEST = [ROLE.BATCH_HARVESTING, ROLE.PRINT_HARVESTING];
 const REVIEWER_QUEUES = [
-  ...REVIEWING, ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.PLATING, ROLE.HARVESTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ...MANUAL_HARVEST, ...MANUAL_STATIONS,
+  ...REVIEWING, ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.PLATING, ROLE.HARVESTING, ROLE.COVERING, ROLE.TRIMMING, ...MANUAL_HARVEST, ...MANUAL_STATIONS,
 ];
 
 describe('seedPeople', () => {
@@ -80,13 +80,13 @@ describe('seedPeople', () => {
   });
 
   it('seats a person already on the site on the queues they have yet to work', async () => {
-    const readOnly = { role: ROLE.EDGING, write_scope: ROLE_SCOPE.NONE };
+    const readOnly = { role: ROLE.TRIMMING, write_scope: ROLE_SCOPE.NONE };
     existing('olive-operator', ['line-operator', ROLE.AUTOMATED_REVIEWING, { role: ROLE.PRINTING, write_scope: ROLE_SCOPE.ALL }, readOnly]);
     const { created, seated } = await seedPeople(PASSWORD);
     expect(seated).toEqual(['olive-operator']);
     expect(created).not.toContain('olive-operator');
     expect(users.addUserRole.mock.calls.map(([input]) => input)).toEqual(
-      [ROLE.MANUAL_REVIEWING, ROLE.PRIORITIZING, ROLE.PLATING, ROLE.HARVESTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ...MANUAL_HARVEST, ...MANUAL_STATIONS]
+      [ROLE.MANUAL_REVIEWING, ROLE.PRIORITIZING, ROLE.PLATING, ROLE.HARVESTING, ROLE.COVERING, ROLE.TRIMMING, ...MANUAL_HARVEST, ...MANUAL_STATIONS]
         .map((role) => ({ id: 'held-id', role, type: ROLE_TYPE.MEMBER })),
     );
   });
@@ -113,7 +113,7 @@ describe('seedPeople', () => {
   it('seats a person on each manual station, and one harvester for the manual line', () => {
     const holders = (role: string) => people.filter((person) => person.roles.includes(role)).map((person) => person.externalId);
     expect(holders(ROLE.GLUING)).toEqual(['olive-operator', 'gus-gluer']);
-    expect(holders(ROLE.TRIMMING)).toEqual(['olive-operator', 'tia-trimmer']);
+    expect(holders(ROLE.HAND_TRIMMING)).toEqual(['olive-operator', 'tia-trimmer']);
     expect(holders(ROLE.QUALITY_INSPECTING)).toEqual(['olive-operator', 'quinn-inspector']);
     expect(holders(ROLE.MANUAL_REVIEWING)).toEqual(['olive-operator', 'lee-shift-lead']);
     for (const role of MANUAL_HARVEST) expect(holders(role)).toEqual(['olive-operator', 'hana-harvester']);

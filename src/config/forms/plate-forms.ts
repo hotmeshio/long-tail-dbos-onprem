@@ -3,7 +3,7 @@ import { PLATE_OUTCOME, PLATE_OUTCOMES } from '../../floor/plate-request';
 const station = {
   type: 'string',
   title: 'Station',
-  description: 'The machine id of the station the plate is at, such as edge-01',
+  description: 'The machine id of the station the plate is at, such as trim-01',
   pattern: '^[a-z0-9]+(-[a-z0-9]+)*$',
   'x-lt-pattern-error': 'Lowercase letters, digits and dashes',
 } as const;

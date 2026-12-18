@@ -27,7 +27,7 @@ describe('packUnits', () => {
   it('rejects a unit with the reason its trial programs and the step that reason suggests', async () => {
     const { ctx, escalations } = crewContext([trialRow(striking(AREA.PACKAGING, 'fit')), packaging('p-1', 'T-1-A-1')]);
     expect(await packUnits({ now: () => NOW })(ctx)).toEqual({ counts: { trials: 1, packed: 0, rejected: 1 } });
-    expect(escalations.resolve).toHaveBeenCalledWith({ id: 'p-1', resolverPayload: { outcome: OUTCOME.REJECTED, reason: 'fit', returnTo: 'mounting', note: 'trial crew' } });
+    expect(escalations.resolve).toHaveBeenCalledWith({ id: 'p-1', resolverPayload: { outcome: OUTCOME.REJECTED, reason: 'fit', returnTo: 'covering', note: 'trial crew' } });
   });
 
   it("packs a unit's second visit to final inspection", async () => {

@@ -14,7 +14,7 @@ const codecOf = (fleetId: string) => (fleet(fleetId).codec as (f: unknown) => an
 
 describe('siteFleets', () => {
   it('declares one cell per kind of machine, staged in the order a unit meets them', () => {
-    expect(FLEET_ORDER).toEqual([FLEET.PRINTER, FLEET.GANTRY, FLEET.MOUNTER, FLEET.EDGER, FLEET.INSPECTOR]);
+    expect(FLEET_ORDER).toEqual([FLEET.PRINTER, FLEET.GANTRY, FLEET.COVERER, FLEET.TRIMMER]);
     expect(fleets.map((each) => [each.fleetId, each.stage])).toEqual(FLEET_ORDER.map((fleetId, i) => [fleetId, i + 1]));
   });
 
@@ -25,12 +25,12 @@ describe('siteFleets', () => {
   it('names the tags each fleet\'s rows carry from the registry, and what no two machines may share', () => {
     expect(fleet(FLEET.PRINTER)).toMatchObject({ facets: ['line', 'cell', 'position', 'model', 'filament', 'nozzle'], unique: [['line', 'position']] });
     expect(fleet(FLEET.GANTRY)).toMatchObject({ facets: ['line', 'cell', 'plateType'], unique: [['line']] });
-    expect(fleet(FLEET.EDGER)).toMatchObject({ facets: ['line', 'cell'] });
-    expect(fleet(FLEET.EDGER)).not.toHaveProperty('unique');
+    expect(fleet(FLEET.TRIMMER)).toMatchObject({ facets: ['line', 'cell'] });
+    expect(fleet(FLEET.TRIMMER)).not.toHaveProperty('unique');
   });
 
   it('names the queues each cell takes work from, and binds governors to their fleet', () => {
-    expect(fleet(FLEET.EDGER).roles).toEqual({ receivers: [ROLE.EDGING] });
+    expect(fleet(FLEET.TRIMMER).roles).toEqual({ receivers: [ROLE.TRIMMING] });
     expect(fleet(FLEET.GANTRY).roles).toEqual({ receivers: [ROLE.HARVESTING, ROLE.PLATING] });
     expect(fleet(FLEET.PRINTER).governors).toEqual([governor]);
     expect(fleet(FLEET.GANTRY)).not.toHaveProperty('governors');
@@ -39,7 +39,7 @@ describe('siteFleets', () => {
   it('gives each fleet the commands its family declares, and only the printers control ops', () => {
     expect(rowOpNames(codecOf(FLEET.PRINTER))).toEqual(opsOf(PRINTER_COMMANDS));
     expect(rowOpNames(codecOf(FLEET.GANTRY))).toEqual(opsOf(GANTRY_COMMANDS));
-    for (const station of [FLEET.MOUNTER, FLEET.EDGER, FLEET.INSPECTOR]) {
+    for (const station of [FLEET.COVERER, FLEET.TRIMMER]) {
       expect(rowOpNames(codecOf(station))).toEqual(opsOf(STATION_COMMANDS));
       expect(codecOf(station).controlOps).toEqual([]);
     }

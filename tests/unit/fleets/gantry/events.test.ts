@@ -7,11 +7,12 @@ import { gantryEvents } from '../../../../src/fleets/gantry/events';
 import { ACK_RESULT, MESSAGE, PLACE_RESULT, SCAN_STATUS, specCodec, stationMessage, type StationScope } from '../../../../src/fleets/spec';
 import { GANTRY_COMMANDS } from '../../../../src/fleets/gantry/commands';
 import { GANTRY_ALARM, GANTRY_STAGE, HANDLER, WORKFLOW } from '../../../../src/modules/constants';
+import { GANTRY_UUID } from '../../../../src/floor/tutorial-floor';
 import { floorFleet } from '../../../helpers/station-harness';
 
 const { JOB_EVENT, JOB_RESULT, REPLY_STATUS } = Machines;
-const TOPIC = 'line/v1/site-1/gantry/eqp-host/gantry-01/events';
-const SCOPE: StationScope = { siteId: 'site-1', lineId: 'gantry', machineId: 'gantry-01', timezone: 'America/Chicago', stationId: 'gantry-01' };
+const TOPIC = `line/v1/site-1/gantry/eqp-host/${GANTRY_UUID}/events`;
+const SCOPE: StationScope = { siteId: 'site-1', lineId: 'gantry', machineId: GANTRY_UUID, timezone: 'America/Chicago', stationId: GANTRY_UUID };
 const ACTION = '5b0c2a91-6f3e-5d11-8a2b-0c9d8e7f6a51';
 const PRINTER = { printer_id: '0d1e2f3a-4b5c-5d6e-8f70-8192a3b4c5d6', printer_location: 'line-01-P02' };
 

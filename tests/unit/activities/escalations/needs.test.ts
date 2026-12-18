@@ -11,7 +11,7 @@ import { cancelNeedOf, findNeed, loseNeedsOf, needHasNote, noteNeedAs, releaseNe
 import { ESCALATION_STATUS, OUTCOME, ROLE } from '../../../../src/modules/constants';
 
 const WORKFLOW_BOT = 'workflow-bot-id';
-const QUEUES = [ROLE.PRINTING, ROLE.EDGING];
+const QUEUES = [ROLE.PRINTING, ROLE.TRIMMING];
 const found = (...ids: string[]) => ({ status: 200, data: { escalations: ids.map((id) => ({ id })) } });
 
 describe('needs', () => {
@@ -57,14 +57,14 @@ describe('needs', () => {
   it('throws when the needs cannot be searched', async () => {
     escalations.searchByFacets.mockResolvedValue({ status: 500, error: 'down' });
     await expect(cancelNeedOf('A-1042-1', QUEUES)).rejects.toThrow('search needs: down');
-    await expect(findNeed(ROLE.EDGING, { orderId: 'A-1042' })).rejects.toThrow('search needs: down');
+    await expect(findNeed(ROLE.TRIMMING, { orderId: 'A-1042' })).rejects.toThrow('search needs: down');
   });
 
   it('finds the pending need on a role by its facets', async () => {
     escalations.searchByFacets.mockResolvedValue(found('need-2'));
-    expect(await findNeed(ROLE.EDGING, { orderId: 'A-1042' })).toBe('need-2');
+    expect(await findNeed(ROLE.TRIMMING, { orderId: 'A-1042' })).toBe('need-2');
     escalations.searchByFacets.mockResolvedValue(found());
-    expect(await findNeed(ROLE.EDGING, { orderId: 'A-1042' })).toBeNull();
+    expect(await findNeed(ROLE.TRIMMING, { orderId: 'A-1042' })).toBeNull();
   });
 
   it('resolves a need as the machine that served it', async () => {
@@ -91,42 +91,42 @@ describe('needs', () => {
   });
   it('keeps a message on a need as the fleet that holds it, stamped with the time', async () => {
     escalations.accumulate.mockResolvedValue({ status: 200, data: {} });
-    expect(await noteNeedAs('bot-prn-001', 'need-1', 'edge-01:process_start', { carrier_id: 'PL-1' })).toBe(true);
+    expect(await noteNeedAs('bot-prn-001', 'need-1', 'trim-01:process_start', { carrier_id: 'PL-1' })).toBe(true);
     expect(escalations.accumulate).toHaveBeenCalledWith({
-      id: 'need-1', itemKey: 'edge-01:process_start', payload: { carrier_id: 'PL-1', at: expect.any(String) },
+      id: 'need-1', itemKey: 'trim-01:process_start', payload: { carrier_id: 'PL-1', at: expect.any(String) },
     });
   });
 
   it('says false when a need takes no notes or has ended', async () => {
     escalations.accumulate.mockResolvedValue({ status: 409, error: 'Escalation not available for accumulation' });
-    expect(await noteNeedAs('bot-prn-001', 'need-1', 'edge-01:product_exit', {})).toBe(false);
+    expect(await noteNeedAs('bot-prn-001', 'need-1', 'trim-01:product_exit', {})).toBe(false);
   });
   it('looks a fleet\'s account up once', async () => {
-    bots.listBots.mockResolvedValue({ status: 200, data: { bots: [{ id: 'edger-bot-id', external_id: 'bot-edger' }] } });
+    bots.listBots.mockResolvedValue({ status: 200, data: { bots: [{ id: 'trimmer-bot-id', external_id: 'bot-trimmer' }] } });
     escalations.release.mockResolvedValue({ status: 200 });
-    await releaseNeedAs('bot-edger', 'need-1');
-    await releaseNeedAs('bot-edger', 'need-2');
+    await releaseNeedAs('bot-trimmer', 'need-1');
+    await releaseNeedAs('bot-trimmer', 'need-2');
     expect(bots.listBots).toHaveBeenCalledTimes(1);
-    expect(createClient).toHaveBeenCalledWith({ auth: { userId: 'edger-bot-id' } });
+    expect(createClient).toHaveBeenCalledWith({ auth: { userId: 'trimmer-bot-id' } });
   });
 
   it('looks again for a fleet account it has not found, acting as the workflow bot meanwhile', async () => {
     bots.listBots.mockResolvedValue({ status: 200, data: { bots: [] } });
     escalations.release.mockResolvedValue({ status: 200 });
-    await releaseNeedAs('bot-mounter', 'need-1');
-    bots.listBots.mockResolvedValue({ status: 200, data: { bots: [{ id: 'mounter-bot-id', external_id: 'bot-mounter' }] } });
-    await releaseNeedAs('bot-mounter', 'need-1');
+    await releaseNeedAs('bot-coverer', 'need-1');
+    bots.listBots.mockResolvedValue({ status: 200, data: { bots: [{ id: 'coverer-bot-id', external_id: 'bot-coverer' }] } });
+    await releaseNeedAs('bot-coverer', 'need-1');
     expect(bots.listBots).toHaveBeenCalledTimes(2);
     expect(bot.workflowBotId).toHaveBeenCalledTimes(1);
-    expect(createClient).toHaveBeenCalledWith({ auth: { userId: 'mounter-bot-id' } });
+    expect(createClient).toHaveBeenCalledWith({ auth: { userId: 'coverer-bot-id' } });
   });
 
   it('tells whether a need keeps a message under a key', async () => {
-    escalations.getItems.mockResolvedValue({ status: 200, data: { items: [{ itemKey: 'edge-01:process_end' }] } });
-    expect(await needHasNote('need-1', 'edge-01:process_end')).toBe(true);
-    expect(await needHasNote('need-1', 'edge-01:product_exit')).toBe(false);
+    escalations.getItems.mockResolvedValue({ status: 200, data: { items: [{ itemKey: 'trim-01:process_end' }] } });
+    expect(await needHasNote('need-1', 'trim-01:process_end')).toBe(true);
+    expect(await needHasNote('need-1', 'trim-01:product_exit')).toBe(false);
     expect(escalations.getItems).toHaveBeenCalledWith({ id: 'need-1' });
     escalations.getItems.mockResolvedValue({ status: 404 });
-    expect(await needHasNote('need-1', 'edge-01:process_end')).toBe(false);
+    expect(await needHasNote('need-1', 'trim-01:process_end')).toBe(false);
   });
 });

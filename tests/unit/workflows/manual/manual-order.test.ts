@@ -32,7 +32,7 @@ describe('manualOrder', () => {
     printsAre(start, printed('S-1001-A-1', 1, 'PRN-005'), printed('S-1001-A-2', 1, 'PRN-006'));
     scriptWaits(waits(), {
       [`${SO}-2-harvesting`]: started, [`${SO}-2-harvesting-walk-1`]: walked,
-      [`${SO}-3-gluing`]: done, [`${SO}-4-trimming`]: done, [`${SO}-5-quality-inspecting`]: done,
+      [`${SO}-3-hand-gluing`]: done, [`${SO}-4-hand-trimming`]: done, [`${SO}-5-hand-inspecting`]: done,
     });
     const result = await manualOrder(input);
     expect(result).toEqual({ salesOrderId: SO, bagged: true, units: ['S-1001-A-1', 'S-1001-A-2'], step: MANUAL_STEP.DONE });
@@ -42,7 +42,7 @@ describe('manualOrder', () => {
     ]);
     expect(start.mock.calls[0][0]).toMatchObject({ unitId: 'S-1001-A-1', attempt: 1, serialNumber: 'PRN-005' });
     expect(waitKeys(waits())).toEqual([
-      `${SO}-2-harvesting`, `${SO}-2-harvesting-walk-1`, `${SO}-3-gluing`, `${SO}-4-trimming`, `${SO}-5-quality-inspecting`,
+      `${SO}-2-harvesting`, `${SO}-2-harvesting-walk-1`, `${SO}-3-hand-gluing`, `${SO}-4-hand-trimming`, `${SO}-5-hand-inspecting`,
     ]);
   });
 
@@ -52,7 +52,7 @@ describe('manualOrder', () => {
     scriptWaits(waits(), {
       [`${SO}-2-harvesting`]: started, [`${SO}-2-harvesting-walk-1`]: walked,
       [`${SO}-4-harvesting`]: started, [`${SO}-4-harvesting-walk-1`]: walked,
-      [`${SO}-5-gluing`]: done, [`${SO}-6-trimming`]: done, [`${SO}-7-quality-inspecting`]: done,
+      [`${SO}-5-hand-gluing`]: done, [`${SO}-6-hand-trimming`]: done, [`${SO}-7-hand-inspecting`]: done,
     });
     expect((await manualOrder(input)).bagged).toBe(true);
     expect(startWorkflow().mock.calls[2]).toEqual([framePrintWorkflow, { workflowID: 'esc-1-manual-S-1001-A-2-2' }]);
@@ -69,7 +69,7 @@ describe('manualOrder', () => {
     printsAre(start, printed('S-1001-A-1', 1, 'PRN-005'), printed('S-1001-A-2', 1, 'PRN-006'));
     scriptWaits(waits(), {
       [`${SO}-2-harvesting`]: null,
-      [`${SO}-3-manual-reviewing`]: { next: MANUAL_STEP.GLUING }, [`${SO}-4-gluing`]: done, [`${SO}-5-trimming`]: done, [`${SO}-6-quality-inspecting`]: done,
+      [`${SO}-3-manual-reviewing`]: { next: MANUAL_STEP.GLUING }, [`${SO}-4-hand-gluing`]: done, [`${SO}-5-hand-trimming`]: done, [`${SO}-6-hand-inspecting`]: done,
     });
     await manualOrder(input);
     expect(steps().withdrawFrames).toHaveBeenCalledWith({ salesOrderId: SO });

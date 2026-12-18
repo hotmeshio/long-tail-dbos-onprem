@@ -104,11 +104,11 @@ export const GANTRY_SERVICE_FORM = {
 export const STATION_SERVICE_FORM = {
   title: 'Sign the station back',
   'x-lt-help': '**{{metadata.machineId}}** stopped on **{{metadata.code}}**. The plate it held went to automated reviewing. Plates wait on the conveyor until the station is signed back. Its line and cell are filled in as they stand.',
-  'x-lt-order': ['serialNumber', 'note', ...SETTINGS_OF_FLEET[FLEET.MOUNTER]],
+  'x-lt-order': ['serialNumber', 'note', ...SETTINGS_OF_FLEET[FLEET.COVERER]],
   properties: {
     serialNumber: { type: 'string', title: 'Station', readOnly: true },
     note: { type: 'string', format: 'textarea', title: 'What was done' },
-    ...serviceSettingFields(FLEET.MOUNTER, SETTINGS_SECTION),
+    ...serviceSettingFields(FLEET.COVERER, SETTINGS_SECTION),
   },
 };
 
@@ -171,9 +171,8 @@ const machineRoles: LTRoleConfig[] = [
 const orderRoles: LTRoleConfig[] = [
   { role: ROLE.PRIORITIZING, title: 'Prioritizing', list_schema: PRIORITIZING_LIST, entity_facet: 'ownerId', entity_state_source: ENTITY.BY_ROLE, ...step(null, 30, 12) },
   { role: ROLE.PRINTING, title: 'Printing', ...NEED, ops_home_default: true, ...step(ROLE.PRIORITIZING, 45, 4, 3) },
-  { role: ROLE.MOUNTING, title: 'Mounting', ...NEED, ...step(ROLE.HARVESTING, 10, 30) },
-  { role: ROLE.EDGING, title: 'Edging', ...NEED, ...step(ROLE.MOUNTING, 10, 30) },
-  { role: ROLE.INSPECTING, title: 'Inspecting', ...NEED, ...step(ROLE.EDGING, 10, 30) },
+  { role: ROLE.COVERING, title: 'Covering', ...NEED, ...step(ROLE.HARVESTING, 10, 30) },
+  { role: ROLE.TRIMMING, title: 'Trimming', ...NEED, ...step(ROLE.COVERING, 10, 30) },
   {
     role: ROLE.AUTOMATED_REVIEWING,
     title: 'Reviewing',
@@ -188,8 +187,8 @@ const orderRoles: LTRoleConfig[] = [
         counts: [{ label: 'Decisions', url: `/escalations/available?role=${ROLE.AUTOMATED_REVIEWING}`, blurb: 'Units that stopped' }],
         rows: [
           [waiting('Waiting for printers', ROLE.PRIORITIZING), waiting('Waiting to print', ROLE.PRINTING)],
-          [waiting('Waiting at mounting', ROLE.MOUNTING), waiting('Waiting at edging', ROLE.EDGING)],
-          [waiting('Waiting at inspecting', ROLE.INSPECTING), waiting('Waiting at final inspection', ROLE.PACKAGING)],
+          [waiting('Waiting at covering', ROLE.COVERING), waiting('Waiting at trimming', ROLE.TRIMMING)],
+          [waiting('Waiting at final inspection', ROLE.PACKAGING)],
         ],
       },
     ],
@@ -216,7 +215,7 @@ const packRoles: LTRoleConfig[] = [
     list_schema: PACKAGING_LIST,
     enforce_schema: true,
     ...UNIT,
-    ...step(ROLE.INSPECTING, 30, 20),
+    ...step(ROLE.TRIMMING, 30, 20),
   },
   {
     role: ROLE.COLLATING,
@@ -258,7 +257,7 @@ export const HUMAN_ROLES: string[] = [
   ROLE.AUTOMATED_REVIEWING,
   ROLE.MANUAL_REVIEWING,
   ROLE.GLUING,
-  ROLE.TRIMMING,
+  ROLE.HAND_TRIMMING,
   ROLE.QUALITY_INSPECTING,
   ROLE.PACKAGING,
   ROLE.COLLATING,

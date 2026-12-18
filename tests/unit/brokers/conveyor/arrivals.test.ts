@@ -7,21 +7,21 @@ import { ROLE } from '../../../../src/modules/constants';
 const NOW = Date.parse('2026-12-10T12:00:30Z');
 const MIN_AGE_MS = 30_000;
 
-const need = (id: string, createdAt: string, metadata: Record<string, unknown> = { carrierId: `PL-${id}`, unitId: `A-1-${id}` }, role: string = ROLE.MOUNTING): BrokerRow =>
+const need = (id: string, createdAt: string, metadata: Record<string, unknown> = { carrierId: `PL-${id}`, unitId: `A-1-${id}` }, role: string = ROLE.COVERING): BrokerRow =>
   ({ id, role, created_at: createdAt, metadata });
 
 describe('arrivals', () => {
   it('delivers each need that has ridden at least the minimum age, with its plate and unit', () => {
-    const rows = [need('1', '2026-12-10T12:00:00Z'), need('2', '2026-12-10T11:59:00Z', undefined, ROLE.EDGING)];
+    const rows = [need('1', '2026-12-10T12:00:00Z'), need('2', '2026-12-10T11:59:00Z', undefined, ROLE.TRIMMING)];
     expect(arrivals(rows, NOW, MIN_AGE_MS)).toEqual([
-      { process: ROLE.MOUNTING, carrierId: 'PL-1', needId: '1', unitId: 'A-1-1' },
-      { process: ROLE.EDGING, carrierId: 'PL-2', needId: '2', unitId: 'A-1-2' },
+      { process: ROLE.COVERING, carrierId: 'PL-1', needId: '1', unitId: 'A-1-1' },
+      { process: ROLE.TRIMMING, carrierId: 'PL-2', needId: '2', unitId: 'A-1-2' },
     ]);
   });
 
   it("tells the station which print of the unit the plate carries", () => {
     const row = need('1', '2026-12-10T12:00:00Z', { carrierId: 'PL-1', unitId: 'A-1-1', attempt: 2 });
-    expect(arrivals([row], NOW, MIN_AGE_MS)).toEqual([{ process: ROLE.MOUNTING, carrierId: 'PL-1', needId: '1', unitId: 'A-1-1', attempt: 2 }]);
+    expect(arrivals([row], NOW, MIN_AGE_MS)).toEqual([{ process: ROLE.COVERING, carrierId: 'PL-1', needId: '1', unitId: 'A-1-1', attempt: 2 }]);
   });
 
   it('holds a need younger than the minimum age', () => {
@@ -40,7 +40,7 @@ describe('arrivals', () => {
 
   it('leaves the unit out when the need names none', () => {
     expect(arrivals([need('1', '2026-12-10T12:00:00Z', { carrierId: 'PL-1' })], NOW, MIN_AGE_MS)).toEqual([
-      { process: ROLE.MOUNTING, carrierId: 'PL-1', needId: '1' },
+      { process: ROLE.COVERING, carrierId: 'PL-1', needId: '1' },
     ]);
   });
 });

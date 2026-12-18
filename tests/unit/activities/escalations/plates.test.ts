@@ -20,22 +20,22 @@ import { FLEET, PROCESS, ROLE } from '../../../../src/modules/constants';
 import { stationJobs } from '../../../../src/activities/order/station-job';
 import { stagedItem } from '../../../helpers/order-fixtures';
 
-const STATION = { machineId: 'edge-01', process: PROCESS.EDGING, serialNumber: 'u-1', fleetAccount: 'acct', recipe: { id: 'REC-EDGE-STD', version: '1' }, rejectArea: false };
-const JOB = stationJobs('esc-1', stagedItem(), { host: 'site-1', name: 'manufacturing' })[PROCESS.EDGING];
-/** Search answers by queue: the station is in no servicing, and the carrier's need waits in mounting. */
+const STATION = { machineId: 'trim-01', process: PROCESS.TRIMMING, serialNumber: 'u-1', fleetAccount: 'acct', recipe: { id: 'REC-TRIM-STD', version: '1' }, rejectArea: false };
+const JOB = stationJobs('esc-1', stagedItem(), { host: 'site-1', name: 'manufacturing' })[PROCESS.TRIMMING];
+/** Search answers by queue: the station is in no servicing, and the carrier's need waits in covering. */
 const answerSearch = (rows: unknown[], station: unknown[] = []) => escalations.searchByFacets.mockImplementation(async (query: { role: string }) => (
-  { status: 200, data: query.role === ROLE.STATION_SERVICING ? station : query.role === ROLE.MOUNTING ? rows : [] }
+  { status: 200, data: query.role === ROLE.STATION_SERVICING ? station : query.role === ROLE.COVERING ? rows : [] }
 ));
 
-const scan = { rowId: 'row-1', siteId: 'site-1', lineId: FLEET.EDGER, machineId: 'edge-01', event: { message_name: MESSAGE.PRODUCT_ENTRY_SCAN, message_id: 'f00dcafe-0000-4000-8000-000000000001', carrier_id: 'PL-7' } };
+const scan = { rowId: 'row-1', siteId: 'site-1', lineId: FLEET.TRIMMER, machineId: 'trim-01', event: { message_name: MESSAGE.PRODUCT_ENTRY_SCAN, message_id: 'f00dcafe-0000-4000-8000-000000000001', carrier_id: 'PL-7' } };
 
 describe('processJob', () => {
   it('runs the station\'s recipe on the order\'s files and settings, under the need\'s job id', () => {
-    const job = processJob(STATION, 'PL-7', { id: 'need-1', metadata: { orderId: 'A-1042', processJobId: 'pj-A-1042-3-edging', job: JOB } });
+    const job = processJob(STATION, 'PL-7', { id: 'need-1', metadata: { orderId: 'A-1042', processJobId: 'pj-A-1042-3-trimming', job: JOB } });
     expect(job).toEqual({
-      process_job_id: 'pj-A-1042-3-edging',
+      process_job_id: 'pj-A-1042-3-trimming',
       process_type: 'trimming',
-      recipe: { recipe_id: 'REC-EDGE-STD', recipe_version: '1', artifacts: JOB.artifacts, process_parameters: JOB.recipeParameters },
+      recipe: { recipe_id: 'REC-TRIM-STD', recipe_version: '1', artifacts: JOB.artifacts, process_parameters: JOB.recipeParameters },
       processing_mode: PROCESSING_MODE.PROCESS,
       units: [{ product_id: 'A-1042', work_order_id: 'esc-1', carrier_id: 'PL-7', nest_id: 'nest-01', process_parameters: JOB.unitParameters }],
     });
@@ -58,7 +58,7 @@ describe('admitPlate', () => {
   beforeEach(() => {
     for (const fn of [...Object.values(escalations), ...Object.values(needs)]) fn.mockReset();
     escalations.accumulate.mockResolvedValue({ status: 200 });
-    machines.listMachines.mockResolvedValue({ machines: [{ machineId: 'edge-01', fleetId: 'edger', address: 'u-1', process: PROCESS.EDGING, definition: { recipes: { 'REC-EDGE-STD': ['1'] } } }] });
+    machines.listMachines.mockResolvedValue({ machines: [{ machineId: 'trim-01', fleetId: 'trimmer', address: 'u-1', process: PROCESS.TRIMMING, definition: { recipes: { 'REC-TRIM-STD': ['1'] } } }] });
     bot.workflowBotId.mockResolvedValue('workflow-bot-id');
     createClient.mockReturnValue({ escalations });
   });
@@ -87,6 +87,6 @@ describe('admitPlate', () => {
     expect(await admitPlate(scan)).toEqual({ accepted: false, held: true });
     expect(escalations.claimByMetadata).not.toHaveBeenCalled();
     expect(escalations.accumulate).not.toHaveBeenCalled();
-    expect(escalations.resolve).toHaveBeenCalledWith({ id: 'row-1', resolverPayload: { held: true, reason: 'edge-01 is in station servicing' } });
+    expect(escalations.resolve).toHaveBeenCalledWith({ id: 'row-1', resolverPayload: { held: true, reason: 'trim-01 is in station servicing' } });
   });
 });

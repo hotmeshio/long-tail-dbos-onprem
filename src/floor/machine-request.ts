@@ -41,7 +41,6 @@ export interface MachineRequest {
 }
 
 export const PRINTER_DEFAULTS = { model: 'P1S', filament: 'PLA', nozzle: NOZZLE_DEFAULT, lineId: LINE_DEFAULT } as const;
-export const STATION_PROCESSES: StationProcess[] = [PROCESS.MOUNTING, PROCESS.EDGING, PROCESS.INSPECTING];
 
 const BASE = { carrier: 'none' as const, changeoverSec: 0, materials: [], measurements: [], faults: {} };
 

@@ -13,8 +13,8 @@ const problem = (sendBackTo?: string, frames?: string[]) => ({ outcome: SET_OUTC
 
 describe('a manual set sent back', () => {
   it('goes back as one set to the earlier station a station names', () => {
-    expect(nextSetState(at(ROLE.QUALITY_INSPECTING), problem(ROLE.TRIMMING)).step).toBe(ROLE.TRIMMING);
-    expect(nextSetState(at(ROLE.TRIMMING), problem(ROLE.GLUING)).step).toBe(ROLE.GLUING);
+    expect(nextSetState(at(ROLE.QUALITY_INSPECTING), problem(ROLE.HAND_TRIMMING)).step).toBe(ROLE.HAND_TRIMMING);
+    expect(nextSetState(at(ROLE.HAND_TRIMMING), problem(ROLE.GLUING)).step).toBe(ROLE.GLUING);
   });
 
   it('prints the frames a station names again, and every frame when it names none', () => {
@@ -27,11 +27,11 @@ describe('a manual set sent back', () => {
   it('stops for a person when a station sends the set forward or nowhere', () => {
     const forward = nextSetState(at(ROLE.GLUING), problem(ROLE.QUALITY_INSPECTING));
     expect(forward).toMatchObject({ step: MANUAL_STEP.REVIEWING, stoppedAt: ROLE.GLUING, reason: 'rough-finish' });
-    expect(nextSetState(at(ROLE.TRIMMING), problem()).step).toBe(MANUAL_STEP.REVIEWING);
+    expect(nextSetState(at(ROLE.HAND_TRIMMING), problem()).step).toBe(MANUAL_STEP.REVIEWING);
   });
 
   it('stops for a person when a station answers with no outcome', () => {
-    expect(nextSetState(at(ROLE.GLUING), { note: 'hm' })).toMatchObject({ step: MANUAL_STEP.REVIEWING, reason: 'gluing was answered without an outcome' });
+    expect(nextSetState(at(ROLE.GLUING), { note: 'hm' })).toMatchObject({ step: MANUAL_STEP.REVIEWING, reason: 'hand-gluing was answered without an outcome' });
   });
 
   it('stops when a wait is cancelled or expires, suggesting a reprint of the frames on the printers', () => {
@@ -39,12 +39,12 @@ describe('a manual set sent back', () => {
     expect(nextSetState(harvesting, null)).toMatchObject({
       step: MANUAL_STEP.REVIEWING, reason: 'the harvesting wait was cancelled', suggested: MANUAL_STEP.PRINTING, suggestedFrames: ['S-1-A-1'],
     });
-    expect(nextSetState(at(ROLE.TRIMMING), false)).toMatchObject({ step: MANUAL_STEP.REVIEWING, reason: 'the trimming wait expired' });
+    expect(nextSetState(at(ROLE.HAND_TRIMMING), false)).toMatchObject({ step: MANUAL_STEP.REVIEWING, reason: 'the hand-trimming wait expired' });
   });
 });
 
 describe('manual reviewing', () => {
-  const stopped = nextSetState(at(ROLE.TRIMMING), false);
+  const stopped = nextSetState(at(ROLE.HAND_TRIMMING), false);
 
   it('sends the set to the station a person picks, and leaves the stop behind', () => {
     const moved = nextSetState(stopped, { next: ROLE.GLUING });

@@ -31,8 +31,8 @@ export type OnPause = typeof ON_PAUSE[keyof typeof ON_PAUSE];
 export const PACK_REASON = { COSMETIC: 'cosmetic', FIT: 'fit', PRESCRIPTION: 'prescription', DAMAGED: 'damaged' } as const;
 export type PackReason = typeof PACK_REASON[keyof typeof PACK_REASON];
 export const PACK_RETURN: Record<PackReason, OrderStep> = {
-  [PACK_REASON.COSMETIC]: ORDER_STEP.EDGING,
-  [PACK_REASON.FIT]: ORDER_STEP.MOUNTING,
+  [PACK_REASON.COSMETIC]: ORDER_STEP.TRIMMING,
+  [PACK_REASON.FIT]: ORDER_STEP.COVERING,
   [PACK_REASON.PRESCRIPTION]: ORDER_STEP.PRINTING,
   [PACK_REASON.DAMAGED]: ORDER_STEP.PRINTING,
 };

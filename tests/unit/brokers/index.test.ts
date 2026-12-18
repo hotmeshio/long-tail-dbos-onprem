@@ -39,13 +39,13 @@ describe('siteBrokers', () => {
     const brokers = siteBrokers({ ...SITE, conveyor: { mqtt: { url: 'mqtt://localhost:1883', protocolVersion: 4 }, minAgeSeconds: 30 } });
     const named = (name: string) => brokers.find((broker) => broker.name === name)!;
     expect(brokers.map((broker) => broker.name)).toEqual([BROKER.INTAKE, BROKER.CONVEYOR, BROKER.PACKING, BROKER.REVIEWING, BROKER.SERVICING, BROKER.MANUAL]);
-    expect(named(BROKER.CONVEYOR)).toMatchObject({ roles: [ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.TRIALS], every: '5s' });
+    expect(named(BROKER.CONVEYOR)).toMatchObject({ roles: [ROLE.COVERING, ROLE.TRIMMING, ROLE.TRIALS], every: '5s' });
     expect(named(BROKER.CONVEYOR).executeAs).toBeUndefined();
     expect(named(BROKER.PACKING)).toMatchObject({ roles: [ROLE.PACKAGING, ROLE.COLLATING, ROLE.TRIALS], every: '5s' });
     expect(named(BROKER.REVIEWING)).toMatchObject({ roles: [ROLE.AUTOMATED_REVIEWING, ROLE.TRIALS], every: '5s' });
     expect(named(BROKER.SERVICING)).toMatchObject({ roles: [ROLE.PRINT_SERVICING, ROLE.GANTRY_SERVICING, ROLE.STATION_SERVICING, ROLE.TRIALS], every: '5s' });
     expect(named(BROKER.MANUAL)).toMatchObject({
-      roles: [ROLE.BATCH_HARVESTING, ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING, ROLE.PRINT_HARVESTING, ROLE.TRIALS], every: '5s',
+      roles: [ROLE.BATCH_HARVESTING, ROLE.GLUING, ROLE.HAND_TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING, ROLE.PRINT_HARVESTING, ROLE.TRIALS], every: '5s',
     });
   });
 });

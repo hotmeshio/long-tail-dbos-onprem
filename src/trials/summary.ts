@@ -43,7 +43,7 @@ export interface TrialReport {
 }
 
 const UNIT_ROLES: readonly string[] = [
-  ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.HARVESTING, ROLE.PRINT_SERVICING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.AUTOMATED_REVIEWING, ROLE.PACKAGING,
+  ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.HARVESTING, ROLE.PRINT_SERVICING, ROLE.COVERING, ROLE.TRIMMING, ROLE.AUTOMATED_REVIEWING, ROLE.PACKAGING,
 ];
 
 function payloadOf(row: TrialRow): Record<string, unknown> {
@@ -67,7 +67,7 @@ const unitOf = (row: TrialRow, units: Set<string>): string | null => {
 const isRoutine = (row: TrialRow) => row.role === ROLE.HARVESTING && payloadOf(row).outcome === OUTCOME.DONE;
 
 /** The manual line's set queues: one row per set, found by its sales order. A harvest is a step once, by its start. */
-const SET_ROLES: readonly string[] = [ROLE.BATCH_HARVESTING, ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING];
+const SET_ROLES: readonly string[] = [ROLE.BATCH_HARVESTING, ROLE.GLUING, ROLE.HAND_TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING];
 const isSetRow = (row: TrialRow, salesOrderId: string) =>
   SET_ROLES.includes(row.role) && row.metadata?.salesOrderId === salesOrderId
   && (row.role !== ROLE.BATCH_HARVESTING || Number(row.metadata?.phase) === HARVEST_PHASE.START);

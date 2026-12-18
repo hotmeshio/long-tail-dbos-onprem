@@ -48,7 +48,7 @@ const unit: LTScanSchemeConfig = {
 };
 
 /** The manual line's queues a set waits in: scanning its bag claims the set's row and opens it. */
-export const SET_ROLES = [ROLE.BATCH_HARVESTING, ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING];
+export const SET_ROLES = [ROLE.BATCH_HARVESTING, ROLE.GLUING, ROLE.HAND_TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING];
 
 /**
  * A sales order's bag. On the automated line it puts the held unit in the bag.
@@ -127,7 +127,7 @@ const printer: LTScanSchemeConfig = {
   ],
 };
 
-const ORDER_ROLES = [ROLE.PRINTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.PACKAGING, ROLE.AUTOMATED_REVIEWING];
+const ORDER_ROLES = [ROLE.PRINTING, ROLE.COVERING, ROLE.TRIMMING, ROLE.PACKAGING, ROLE.AUTOMATED_REVIEWING];
 
 /** Scanning a plate shows the unit riding it, and lets a reviewer send that unit to automated reviewing. */
 const plate: LTScanSchemeConfig = {

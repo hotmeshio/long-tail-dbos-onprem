@@ -33,6 +33,11 @@ export function printersPerLine(env: Env = process.env): number {
   return count;
 }
 
+/** The lines the site runs (LINES, line-01 when unset): a sales order is made only on one of them. */
+export function siteLines(env: Env = process.env): string[] {
+  return envStr(env, 'LINES', LINE_DEFAULT).split(',').map((line) => line.trim()).filter(Boolean);
+}
+
 function envFloor(env: Env): FloorName | undefined {
   const raw = env.SITE_FLOOR;
   if (!raw) return undefined;
@@ -194,7 +199,7 @@ export function loadConfig(env: Env = process.env): AppConfig {
       timezone: envStr(env, 'SITE_TIMEZONE', 'America/Chicago'),
       share: { host: envStr(env, 'SHARE_HOST', 'site-1'), name: envStr(env, 'SHARE_NAME', 'manufacturing') },
     },
-    lines: envStr(env, 'LINES', LINE_DEFAULT).split(',').map((line) => line.trim()).filter(Boolean),
+    lines: siteLines(env),
     floor: envFloor(env),
     conveyor: envConveyor(env, envFloor(env)),
     print: {

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ACTION_TYPE, SentMoves, encodeMove, moveFields } from '../../../../src/fleets/gantry/encode';
 import { MESSAGE, stableMessageId } from '../../../../src/fleets/spec';
 import { GANTRY_MOVE } from '../../../../src/modules/constants';
+import { GANTRY_UUID } from '../../../../src/floor/tutorial-floor';
 import { keysOf, specKeysOf } from '../../../fixtures/spec-keys';
 import { floorFleet } from '../../../helpers/station-harness';
 
@@ -54,7 +55,7 @@ describe('encodeMove', () => {
     const sent = new SentMoves();
     const [wire] = encodeMove('line/v1', 'America/Chicago', ident, dispatch(GANTRY_MOVE.UNLOAD), sent);
     const message = JSON.parse(wire.payload);
-    expect(wire.topic).toBe('line/v1/site-1/gantry/host-eqp/gantry-01/commands');
+    expect(wire.topic).toBe(`line/v1/site-1/gantry/host-eqp/${GANTRY_UUID}/commands`);
     expect(keysOf(message)).toEqual(specKeysOf(MESSAGE.SCHEDULE_GANTRY));
     expect(message).toMatchObject({
       message_name: MESSAGE.SCHEDULE_GANTRY, schema_version: '1.2', action_id: ACTION_ID, retry: 0, ts: '2026-12-09T15:00:00.000Z',

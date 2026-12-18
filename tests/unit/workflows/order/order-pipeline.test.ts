@@ -35,9 +35,8 @@ const BAGGED = { $trigger: 'count', $accumulated: [{ itemKey: U }] };
 /** The waits of a unit that prints once and passes every station, keyed from `start`. */
 const happyPath = (start: number, serialNumber = 'PRN-001') => ({
   [`${U}-${start}-printing`]: { ...PRINTED, serialNumber },
-  [`${U}-${start + 1}-mounting`]: DONE,
-  [`${U}-${start + 2}-edging`]: DONE,
-  [`${U}-${start + 3}-inspecting`]: DONE,
+  [`${U}-${start + 1}-covering`]: DONE,
+  [`${U}-${start + 2}-trimming`]: DONE,
 });
 
 beforeEach(() => {
@@ -48,34 +47,33 @@ beforeEach(() => {
   planOrder.mockResolvedValue({
     site: 'site-1',
     print: PRINT,
-    stations: { mounting: JOB('mounting'), edging: JOB('edging'), inspecting: JOB('inspecting') },
+    stations: { covering: JOB('covering'), trimming: JOB('trimming') },
   } as unknown as Awaited<ReturnType<typeof planActivities.planOrder>>);
 });
 
 describe('orderPipeline', () => {
   it('plans the unit from its item and its sales order profile', async () => {
-    scriptWaits(waits, { ...happyPath(1), [`${U}-5-packaging`]: BAGGED });
+    scriptWaits(waits, { ...happyPath(1), [`${U}-4-packaging`]: BAGGED });
     await orderPipeline(input);
     expect(planOrder).toHaveBeenCalledWith({ escalationId: 'esc-1001', item: input.item, profile: PROFILE });
     expect(pinLookups).toHaveBeenCalledExactlyOnceWith(LINE_LOOKUPS.map(lookupId));
   });
 
   it('works the stations in the order of the route it pinned', async () => {
-    pinLookups.mockResolvedValue({ ...pinnedAt(1, REJECT_REASONS), [lookupId(ROUTE)]: { version: 1, data: routeOf([PROCESS.EDGING, PROCESS.MOUNTING, PROCESS.INSPECTING]) } });
+    pinLookups.mockResolvedValue({ ...pinnedAt(1, REJECT_REASONS), [lookupId(ROUTE)]: { version: 1, data: routeOf([PROCESS.TRIMMING, PROCESS.COVERING]) } });
     scriptWaits(waits, {
       [`${U}-1-printing`]: PRINTED,
-      [`${U}-2-edging`]: DONE,
-      [`${U}-3-mounting`]: DONE,
-      [`${U}-4-inspecting`]: DONE,
-      [`${U}-5-packaging`]: BAGGED,
+      [`${U}-2-trimming`]: DONE,
+      [`${U}-3-covering`]: DONE,
+      [`${U}-4-packaging`]: BAGGED,
     });
     expect((await orderPipeline(input)).bagged).toBe(true);
-    expect(waitKeys(waits)).toEqual([`${U}-1-printing`, `${U}-2-edging`, `${U}-3-mounting`, `${U}-4-inspecting`, `${U}-5-packaging`]);
-    expect(waitConfig(waits, `${U}-5-packaging`).lookups).toEqual([{ ...ROUTE_REF, version: 1 }, { ...REASONS_REF, version: 1 }]);
+    expect(waitKeys(waits)).toEqual([`${U}-1-printing`, `${U}-2-trimming`, `${U}-3-covering`, `${U}-4-packaging`]);
+    expect(waitConfig(waits, `${U}-4-packaging`).lookups).toEqual([{ ...ROUTE_REF, version: 1 }, { ...REASONS_REF, version: 1 }]);
   });
 
   it('prints first on the printer its sales order reserved, on its line', async () => {
-    scriptWaits(waits, { ...happyPath(1), [`${U}-5-packaging`]: BAGGED });
+    scriptWaits(waits, { ...happyPath(1), [`${U}-4-packaging`]: BAGGED });
     await orderPipeline(input);
     expect(waitConfig(waits, `${U}-1-printing`)).toMatchObject({
       role: ROLE.PRINTING,
@@ -90,21 +88,21 @@ describe('orderPipeline', () => {
   });
 
   it("carries the plate and the station's job on each station need", async () => {
-    scriptWaits(waits, { ...happyPath(1), [`${U}-5-packaging`]: BAGGED });
+    scriptWaits(waits, { ...happyPath(1), [`${U}-4-packaging`]: BAGGED });
     await orderPipeline(input);
-    expect(waitKeys(waits)).toEqual([`${U}-1-printing`, `${U}-2-mounting`, `${U}-3-edging`, `${U}-4-inspecting`, `${U}-5-packaging`]);
-    expect(waitConfig(waits, `${U}-2-mounting`)).toMatchObject({
-      role: ROLE.MOUNTING,
-      metadata: { ...FACETS, carrierId: 'PLT-7', processJobId: processJobId(`${U}-2-mounting`), job: JOB('mounting') },
+    expect(waitKeys(waits)).toEqual([`${U}-1-printing`, `${U}-2-covering`, `${U}-3-trimming`, `${U}-4-packaging`]);
+    expect(waitConfig(waits, `${U}-2-covering`)).toMatchObject({
+      role: ROLE.COVERING,
+      metadata: { ...FACETS, carrierId: 'PLT-7', processJobId: processJobId(`${U}-2-covering`), job: JOB('covering') },
       accumulate: {},
     });
-    expect(waitConfig(waits, `${U}-2-mounting`).lookups).toBeUndefined();
+    expect(waitConfig(waits, `${U}-2-covering`).lookups).toBeUndefined();
   });
 
   it('waits at final inspection for one bag scan, naming its bag', async () => {
-    scriptWaits(waits, { ...happyPath(1), [`${U}-5-packaging`]: BAGGED });
+    scriptWaits(waits, { ...happyPath(1), [`${U}-4-packaging`]: BAGGED });
     expect(await orderPipeline(input)).toEqual({ unitId: U, bagged: true, step: 'bagged' });
-    expect(waitConfig(waits, `${U}-5-packaging`)).toMatchObject({
+    expect(waitConfig(waits, `${U}-4-packaging`)).toMatchObject({
       role: ROLE.PACKAGING,
       type: ESCALATION_TYPE.ROLLUP,
       subtype: ESCALATION_SUBTYPE.PACKAGING,
@@ -122,7 +120,7 @@ describe('orderPipeline', () => {
       [`${U}-2-automated-reviewing`]: { next: 'printing' },
       [`${U}-3-prioritizing`]: { line: LINE, printers: ['PRN-002'] },
       ...happyPath(4, 'PRN-002'),
-      [`${U}-8-packaging`]: BAGGED,
+      [`${U}-7-packaging`]: BAGGED,
     });
     expect((await orderPipeline(input)).bagged).toBe(true);
     expect(waitConfig(waits, `${U}-2-automated-reviewing`)).toMatchObject({
@@ -145,7 +143,7 @@ describe('orderPipeline', () => {
       [`${U}-1-printing`]: { outcome: OUTCOME.UNRESERVED, code: 'PRN-001 was not free' },
       [`${U}-2-prioritizing`]: { line: LINE, printers: ['PRN-003'] },
       ...happyPath(3, 'PRN-003'),
-      [`${U}-7-packaging`]: BAGGED,
+      [`${U}-6-packaging`]: BAGGED,
     });
     await orderPipeline(input);
     expect(waitConfig(waits, `${U}-2-prioritizing`).metadata.reprint).toBe(false);
@@ -155,34 +153,33 @@ describe('orderPipeline', () => {
   it("asks a reviewer when final inspection rejects the unit, with the packer's step as the form's start", async () => {
     scriptWaits(waits, {
       ...happyPath(1),
-      [`${U}-5-packaging`]: { $trigger: 'resolve', $accumulated: [], outcome: OUTCOME.REJECTED, reason: 'fit', returnTo: 'edging' },
-      [`${U}-6-automated-reviewing`]: { next: 'edging' },
-      [`${U}-7-edging`]: DONE,
-      [`${U}-8-inspecting`]: DONE,
-      [`${U}-9-packaging`]: BAGGED,
+      [`${U}-4-packaging`]: { $trigger: 'resolve', $accumulated: [], outcome: OUTCOME.REJECTED, reason: 'fit', returnTo: 'trimming' },
+      [`${U}-5-automated-reviewing`]: { next: 'trimming' },
+      [`${U}-6-trimming`]: DONE,
+      [`${U}-7-packaging`]: BAGGED,
     });
     expect((await orderPipeline(input)).bagged).toBe(true);
-    expect(waitConfig(waits, `${U}-6-automated-reviewing`)).toMatchObject({
+    expect(waitConfig(waits, `${U}-5-automated-reviewing`)).toMatchObject({
       description: `${U} needs automated reviewing: fit`,
       metadata: { ...FACETS, stoppedAt: 'packaging', carrierId: 'PLT-7' },
-      envelope: { formDefaults: { next: 'edging' } },
+      envelope: { formDefaults: { next: 'trimming' } },
       lookups: [ROUTE_REF],
     });
-    expect(waitKeys(waits).slice(6)).toEqual([`${U}-7-edging`, `${U}-8-inspecting`, `${U}-9-packaging`]);
+    expect(waitKeys(waits).slice(5)).toEqual([`${U}-6-trimming`, `${U}-7-packaging`]);
   });
 
   it('prints again, through prioritizing, when the reviewer sends a rejected unit to printing', async () => {
     scriptWaits(waits, {
       ...happyPath(1),
-      [`${U}-5-packaging`]: { $trigger: 'resolve', $accumulated: [], outcome: OUTCOME.REJECTED, reason: 'cosmetic', returnTo: 'printing' },
-      [`${U}-6-automated-reviewing`]: { next: 'printing' },
-      [`${U}-7-prioritizing`]: { line: LINE, printers: ['PRN-002'] },
-      ...happyPath(8, 'PRN-002'),
-      [`${U}-12-packaging`]: BAGGED,
+      [`${U}-4-packaging`]: { $trigger: 'resolve', $accumulated: [], outcome: OUTCOME.REJECTED, reason: 'cosmetic', returnTo: 'printing' },
+      [`${U}-5-automated-reviewing`]: { next: 'printing' },
+      [`${U}-6-prioritizing`]: { line: LINE, printers: ['PRN-002'] },
+      ...happyPath(7, 'PRN-002'),
+      [`${U}-10-packaging`]: BAGGED,
     });
     expect((await orderPipeline(input)).bagged).toBe(true);
-    expect(waitConfig(waits, `${U}-7-prioritizing`).metadata).toMatchObject({ reprint: true, line: LINE });
-    expect(waitConfig(waits, `${U}-8-printing`).metadata).toMatchObject({ serialNumber: 'PRN-002', attempt: 2 });
+    expect(waitConfig(waits, `${U}-6-prioritizing`).metadata).toMatchObject({ reprint: true, line: LINE });
+    expect(waitConfig(waits, `${U}-7-printing`).metadata).toMatchObject({ serialNumber: 'PRN-002', attempt: 2 });
   });
 
   it('posts the review again when it ends with no choice', async () => {
@@ -192,7 +189,7 @@ describe('orderPipeline', () => {
       [`${U}-3-automated-reviewing`]: { next: 'printing' },
       [`${U}-4-prioritizing`]: { line: LINE, printers: ['PRN-001'] },
       ...happyPath(5),
-      [`${U}-9-packaging`]: BAGGED,
+      [`${U}-8-packaging`]: BAGGED,
     });
     expect((await orderPipeline(input)).bagged).toBe(true);
     expect(waitConfig(waits, `${U}-3-automated-reviewing`)).toMatchObject({ description: `${U} needs automated reviewing: spaghetti`, metadata: { stoppedAt: 'printing' } });
@@ -201,16 +198,16 @@ describe('orderPipeline', () => {
   it('asks a reviewer when packaging is answered without a bag scan or a rejection', async () => {
     scriptWaits(waits, {
       ...happyPath(1),
-      [`${U}-5-packaging`]: { $trigger: 'resolve', $accumulated: [] },
-      [`${U}-6-automated-reviewing`]: { next: 'packaging' },
-      [`${U}-7-packaging`]: BAGGED,
+      [`${U}-4-packaging`]: { $trigger: 'resolve', $accumulated: [] },
+      [`${U}-5-automated-reviewing`]: { next: 'packaging' },
+      [`${U}-6-packaging`]: BAGGED,
     });
     expect((await orderPipeline(input)).bagged).toBe(true);
-    expect(waitConfig(waits, `${U}-6-automated-reviewing`)).toMatchObject({
+    expect(waitConfig(waits, `${U}-5-automated-reviewing`)).toMatchObject({
       role: ROLE.AUTOMATED_REVIEWING,
       description: `${U} needs automated reviewing: packaging was answered without a bag scan`,
       metadata: { ...FACETS, stoppedAt: 'packaging' },
     });
-    expect(waitConfig(waits, `${U}-6-automated-reviewing`).envelope).toBeUndefined();
+    expect(waitConfig(waits, `${U}-5-automated-reviewing`).envelope).toBeUndefined();
   });
 });

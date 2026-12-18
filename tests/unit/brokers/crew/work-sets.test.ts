@@ -23,7 +23,7 @@ const answers = (resolve: { mock: { calls: Array<[{ id: string; resolverPayload?
 describe('workSets', () => {
   it("reads the manual line's queues and the trial queue", () => {
     expect(MANUAL_CREW_ROLES).toEqual([
-      ROLE.BATCH_HARVESTING, ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING, ROLE.PRINT_HARVESTING, ROLE.TRIALS,
+      ROLE.BATCH_HARVESTING, ROLE.GLUING, ROLE.HAND_TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING, ROLE.PRINT_HARVESTING, ROLE.TRIALS,
     ]);
   });
 
@@ -31,7 +31,7 @@ describe('workSets', () => {
     const { ctx, escalations } = crewContext([
       trialRow(trialProgram()),
       start('h-1'),
-      setRow('g-1', ROLE.GLUING), setRow('t-1', ROLE.TRIMMING), setRow('q-1', ROLE.QUALITY_INSPECTING),
+      setRow('g-1', ROLE.GLUING), setRow('t-1', ROLE.HAND_TRIMMING), setRow('q-1', ROLE.QUALITY_INSPECTING),
     ]);
     escalations.getLookups.mockResolvedValue(checklist);
     expect(await workSets({ now: () => NOW })(ctx)).toEqual({ counts: { trials: 1, worked: 4 } });
@@ -70,11 +70,11 @@ describe('workSets', () => {
   it('sends a stopped set back to the station it stopped at, or prints its frames again', async () => {
     const { ctx, escalations } = crewContext([
       trialRow(trialProgram()),
-      setRow('r-1', ROLE.MANUAL_REVIEWING, { stoppedAt: ROLE.TRIMMING }),
+      setRow('r-1', ROLE.MANUAL_REVIEWING, { stoppedAt: ROLE.HAND_TRIMMING }),
       setRow('r-2', ROLE.MANUAL_REVIEWING, { stoppedAt: MANUAL_STEP.HARVESTING }),
     ]);
     await workSets({ now: () => NOW })(ctx);
-    expect(answers(escalations.resolve)).toEqual({ 'r-1': { next: ROLE.TRIMMING, note: 'trial crew' }, 'r-2': { next: MANUAL_STEP.PRINTING, note: 'trial crew' } });
+    expect(answers(escalations.resolve)).toEqual({ 'r-1': { next: ROLE.HAND_TRIMMING, note: 'trial crew' }, 'r-2': { next: MANUAL_STEP.PRINTING, note: 'trial crew' } });
   });
 
   it("waits the crew's time, and leaves other sales orders and the gantry's harvests to people", async () => {

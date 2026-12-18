@@ -13,7 +13,7 @@ const printer = { machineId: 'p1s-03', process: 'print', description: 'x', cycle
 describe('machine settings', () => {
   it('reads a machine\'s settings for its fleet\'s keys', () => {
     expect(settingsOf(FLEET.PRINTER, printer as never)).toEqual({ line: 'line-01', position: 3, cell: 'print', filament: 'PLA', nozzle: '0.4' });
-    expect(settingsOf(FLEET.EDGER, { ...printer, attributes: { cell: 'finishing' } } as never)).toEqual({ line: 'line-01', cell: 'finishing' });
+    expect(settingsOf(FLEET.TRIMMER, { ...printer, attributes: { cell: 'finishing' } } as never)).toEqual({ line: 'line-01', cell: 'finishing' });
   });
 
   it('changes only what differs, the line on the machine and the rest as attributes', () => {
@@ -24,13 +24,13 @@ describe('machine settings', () => {
   });
 
   it('ignores an empty answer and a key the fleet does not keep', () => {
-    expect(settingsChange(FLEET.EDGER, { line: 'line-01' }, { line: '', filament: 'PETG' })).toEqual({});
+    expect(settingsChange(FLEET.TRIMMER, { line: 'line-01' }, { line: '', filament: 'PETG' })).toEqual({});
   });
 
   it('shows each setting on Provision Machine for the fleets that keep it', () => {
     const fields = machineSettingFields('input.fleetId', 'The machine');
     expect(fields.line['x-lt-showIf']).toBeUndefined();
-    expect(fields.position['x-lt-showIf']).toEqual(['input.fleetId!=gantry', 'input.fleetId!=mounter', 'input.fleetId!=edger', 'input.fleetId!=inspector']);
+    expect(fields.position['x-lt-showIf']).toEqual(['input.fleetId!=gantry', 'input.fleetId!=coverer', 'input.fleetId!=trimmer']);
     expect((fields.cell['x-lt-options'] as { value: string }[]).map((c) => c.value)).toEqual(CELLS.map((c) => c.value));
   });
 

@@ -13,7 +13,7 @@ export const MANUAL_DOMAIN = 'manual-line';
 const STEP_LABEL: Record<string, string> = {
   [MANUAL_STEP.PRINTING]: 'Print again',
   [ROLE.GLUING]: 'Gluing',
-  [ROLE.TRIMMING]: 'Trimming',
+  [ROLE.HAND_TRIMMING]: 'Trimming',
   [ROLE.QUALITY_INSPECTING]: 'Quality inspecting',
 };
 
@@ -44,7 +44,7 @@ const STEP_CHECKS: Record<ManualStation, Checklist['items']> = {
     { id: 'nose-pads', label: 'Nose pads seated' },
     { id: 'glue-clean', label: 'No glue on the frame face' },
   ],
-  [ROLE.TRIMMING]: [
+  [ROLE.HAND_TRIMMING]: [
     { id: 'edges', label: 'Edges smooth, no flash' },
     { id: 'surface', label: 'Surface clean, no support marks' },
     { id: 'hinge-fit', label: 'Hinges open and close freely' },
@@ -66,7 +66,7 @@ const SEND_BACK_REASONS: Record<ManualStation, Choices['items']> = {
     { value: 'wrong-parts', label: 'Wrong hinges or nose pads' },
     { value: 'other', label: 'Other' },
   ],
-  [ROLE.TRIMMING]: [
+  [ROLE.HAND_TRIMMING]: [
     { value: 'bond-failed', label: 'A bond let go' },
     { value: 'gouged', label: 'Gouged while trimming' },
     { value: 'hinge-binds', label: 'Hinge binds' },

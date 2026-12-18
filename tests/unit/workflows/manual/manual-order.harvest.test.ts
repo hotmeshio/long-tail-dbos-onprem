@@ -19,7 +19,7 @@ vi.mock('../../../../src/activities/knowledge', () => ({ pinLookups: vi.fn() }))
 
 const PRINTS = [{ unitId: 'S-1001-A-1', attempt: 1 }, { unitId: 'S-1001-A-2', attempt: 1 }];
 const FACETS = { salesOrderId: SO, bagKey: SO, line: LINE.MANUAL, unitCount: 2, bag: 'new', frameCount: 2, frames: ['S-1001-A-1', 'S-1001-A-2'], printers: ['PRN-005', 'PRN-006'] };
-const THEN_DONE = { [`${SO}-3-gluing`]: done, [`${SO}-4-trimming`]: done, [`${SO}-5-quality-inspecting`]: done };
+const THEN_DONE = { [`${SO}-3-hand-gluing`]: done, [`${SO}-4-hand-trimming`]: done, [`${SO}-5-hand-inspecting`]: done };
 
 beforeEach(() => {
   for (const mock of [waits(), startWorkflow(), start, ...Object.values(steps())]) mock.mockReset();

@@ -25,11 +25,11 @@ export const manualRoles: LTRoleConfig[] = [
     entity_facet: ENTITY.FACET, entity_state_source: ENTITY.BY_ROLE,
     properties: { on_cancel: 'The frame never reaches the bag: it prints again, and its printer goes to print servicing.' },
   },
-  { role: ROLE.GLUING, title: 'Gluing', form_schema: stationForm(ROLE.GLUING), list_schema: SET_LIST, enforce_schema: true, ...SET, ...TO_REVIEWING, ...step(ROLE.BATCH_HARVESTING, 20, 12) },
-  { role: ROLE.TRIMMING, title: 'Trimming', form_schema: stationForm(ROLE.TRIMMING), list_schema: SET_LIST, enforce_schema: true, ...SET, ...TO_REVIEWING, ...step(ROLE.GLUING, 20, 12) },
+  { role: ROLE.GLUING, title: 'Hand gluing', form_schema: stationForm(ROLE.GLUING), list_schema: SET_LIST, enforce_schema: true, ...SET, ...TO_REVIEWING, ...step(ROLE.BATCH_HARVESTING, 20, 12) },
+  { role: ROLE.HAND_TRIMMING, title: 'Hand trimming', form_schema: stationForm(ROLE.HAND_TRIMMING), list_schema: SET_LIST, enforce_schema: true, ...SET, ...TO_REVIEWING, ...step(ROLE.GLUING, 20, 12) },
   {
-    role: ROLE.QUALITY_INSPECTING, title: 'Quality inspecting', form_schema: stationForm(ROLE.QUALITY_INSPECTING), list_schema: SET_LIST, enforce_schema: true,
-    ...SET, ...TO_REVIEWING, ...step(ROLE.TRIMMING, 20, 12),
+    role: ROLE.QUALITY_INSPECTING, title: 'Hand inspecting', form_schema: stationForm(ROLE.QUALITY_INSPECTING), list_schema: SET_LIST, enforce_schema: true,
+    ...SET, ...TO_REVIEWING, ...step(ROLE.HAND_TRIMMING, 20, 12),
   },
   {
     role: ROLE.MANUAL_REVIEWING,
@@ -47,7 +47,7 @@ export const manualRoles: LTRoleConfig[] = [
         rows: [
           [waiting('Waiting for printers', ROLE.PRIORITIZING), waiting('Waiting to print', ROLE.PRINTING)],
           [waiting('Waiting at harvesting', ROLE.BATCH_HARVESTING), waiting('Waiting at gluing', ROLE.GLUING)],
-          [waiting('Waiting at trimming', ROLE.TRIMMING), waiting('Waiting at quality inspecting', ROLE.QUALITY_INSPECTING)],
+          [waiting('Waiting at trimming', ROLE.HAND_TRIMMING), waiting('Waiting at quality inspecting', ROLE.QUALITY_INSPECTING)],
         ],
       },
     ],

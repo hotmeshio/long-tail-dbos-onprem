@@ -96,7 +96,7 @@ describe('the machine streams in docs/machine-streams', () => {
     const fleet = floorFleet(FLEET.GANTRY);
     let plate = 4821;
     const floor = new Floor();
-    floor.join(PROCESS.MOUNTING, 'mount-01');
+    floor.join(PROCESS.COVERING, 'cover-01');
     const gantry = new MockGantry(fleet.machines[0], fleet, new Machines.MemoryMachineLink(broker), {
       topicRoot: STATION_TOPIC_ROOT, timezone: TIMEZONE, cycleMs: 3, heartbeats: false, releaseIdleMs: 30, mintPlate: () => `PL-00${++plate}`,
     }, floor);
@@ -142,13 +142,13 @@ describe('the machine streams in docs/machine-streams', () => {
   it('station: scans a carrier in, reads its files, works it, passes it on, and each event is receipted', async () => {
     const outline = shareFile('outline.json', '{"frame":"round-48"}');
     const rig = makeStationHarness({}, {}, { [outline.artifact.file_path]: outline.content });
-    const edger = rig.fleetOf('edge-01');
-    const stream = recordStream(rig.broker, STATION_TOPIC_ROOT, edger.siteId, edger.fleetId);
+    const trimmer = rig.fleetOf('trim-01');
+    const stream = recordStream(rig.broker, STATION_TOPIC_ROOT, trimmer.siteId, trimmer.fleetId);
     receiptEvents(rig);
     await rig.start();
-    rig.arrive(PROCESS.EDGING, 'PL-004821');
+    rig.arrive(PROCESS.TRIMMING, 'PL-004821');
     await rig.settle();
-    await rig.answer('edge-01', { recipe: { recipe_id: 'REC-EDGE-STD', recipe_version: '1', artifacts: [outline.artifact], process_parameters: { cut_tolerance_mm: 0.5, grind: true } } });
+    await rig.answer('trim-01', { recipe: { recipe_id: 'REC-TRIM-STD', recipe_version: '1', artifacts: [outline.artifact], process_parameters: { cut_tolerance_mm: 0.5, grind: true } } });
     await rig.stop();
     const edge = stream.messages.filter((message) => message.topic.includes(`/${EDGE_UUID}/`));
     await expect(`${JSON.stringify(edge, null, 2)}\n`).toMatchFileSnapshot(`${STREAMS}/station-visit.json`);

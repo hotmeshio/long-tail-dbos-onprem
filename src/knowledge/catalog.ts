@@ -24,7 +24,7 @@ export const ADDONS: Lookup<{ items: AddOn[] }> = {
     items: [
       { id: 'temple-engraving', label: 'Temple engraving', check: 'Engraving is crisp and spelled as ordered on the left temple', checkAt: [ROLE.QUALITY_INSPECTING] },
       { id: 'color-inlay', label: 'Two-color inlay', check: 'Inlay color is even and flush with the frame front', checkAt: [ROLE.QUALITY_INSPECTING] },
-      { id: 'textured-finish', label: 'Textured finish', check: 'Texture covers the frame front with no smooth patches', checkAt: [ROLE.TRIMMING, ROLE.QUALITY_INSPECTING] },
+      { id: 'textured-finish', label: 'Textured finish', check: 'Texture covers the frame front with no smooth patches', checkAt: [ROLE.HAND_TRIMMING, ROLE.QUALITY_INSPECTING] },
       { id: 'logo-emboss', label: 'Embossed logo', check: 'Logo is raised and centered on the right temple', checkAt: [ROLE.QUALITY_INSPECTING] },
     ],
   },

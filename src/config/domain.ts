@@ -16,7 +16,7 @@ export const SITE_DOMAIN: DomainDictionary = {
   overview: [
     `A factory site that prints eyeglass frames and finishes them on two lines that never share work: ${LINE.AUTOMATED} is automated and ${LINE.MANUAL} is manual.`,
     'A sales order claimed from the cloud goes to the automated line when its number is odd and to the manual line when it is even, and becomes one unit per frame.',
-    'On the automated line each unit is printed on a reserved printer, its plate is lifted off by the gantry, and it rides mounting, edging and inspecting to packaging, where it is scanned into its sales order\'s bag.',
+    'On the automated line each unit is printed on a reserved printer, its plate is lifted off by the gantry, and it rides covering then trimming to packaging, where it is scanned into its sales order\'s bag.',
     'On the manual line the frames print on their own beds; when all are printed one person walks the harvest, judging each frame and the printer it came off, and the good frames travel in one bag as one set through gluing, trimming and quality inspecting.',
     'Both lines report the same outcome to the cloud.',
     'Every machine has a twin: a workflow that parks one escalation per state the machine is in (its state row) and one per job it sends the machine (its job row).',
@@ -25,11 +25,11 @@ export const SITE_DOMAIN: DomainDictionary = {
   terms: [
     { term: 'printer', kind: 'entity', maps_to: { roles: [ROLE.PRINTER, ROLE.PRINT_SERVICING] }, idFacet: 'serialNumber', guidance: 'A frame printer, found by its serial number. Its state row is the pending row in role printer whose type is machine-watch; act on that row, never on its job rows.' },
     { term: 'gantry', kind: 'entity', maps_to: { roles: [ROLE.GANTRY, ROLE.GANTRY_SERVICING] }, idFacet: 'serialNumber', guidance: 'The plate gantry over a line\'s printer row; one per line. It lifts printed plates off and seats blank ones.' },
-    { term: 'station', aliases: ['mounter', 'edger', 'inspector'], kind: 'entity', maps_to: { roles: [ROLE.STATION, ROLE.STATION_SERVICING] }, idFacet: 'serialNumber', guidance: 'A finishing station: mounting, edging or inspecting.' },
-    { term: 'unit', aliases: ['frame'], kind: 'entity', maps_to: { roles: [ROLE.PRINTING, ROLE.PRINT_HARVESTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.PACKAGING] }, idFacet: 'unitId', guidance: 'One frame of a sales order, found by its unitId, such as A-3008-1.' },
+    { term: 'station', aliases: ['coverer', 'trimmer'], kind: 'entity', maps_to: { roles: [ROLE.STATION, ROLE.STATION_SERVICING] }, idFacet: 'serialNumber', guidance: 'A finishing station: covering or trimming.' },
+    { term: 'unit', aliases: ['frame'], kind: 'entity', maps_to: { roles: [ROLE.PRINTING, ROLE.PRINT_HARVESTING, ROLE.COVERING, ROLE.TRIMMING, ROLE.PACKAGING] }, idFacet: 'unitId', guidance: 'One frame of a sales order, found by its unitId, such as A-3008-1.' },
     { term: 'plate', aliases: ['carrier'], kind: 'entity', idFacet: 'carrierId', guidance: 'The build plate a unit rides on from the printer to packaging, found by its carrierId.' },
     { term: 'sales order', kind: 'entity', maps_to: { roles: [ROLE.COLLATING] }, idFacet: 'salesOrderId', guidance: 'An order of several units claimed from the cloud. Its bag collects its units; when the bag closes the site reports to the cloud.' },
-    { term: 'set', aliases: ['bag'], kind: 'entity', maps_to: { roles: [ROLE.BATCH_HARVESTING, ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING] }, idFacet: 'salesOrderId', guidance: 'On the manual line, every frame of one sales order in one bag. Each of its rows is for the whole set and is found by salesOrderId; scanning 14:0:<salesOrderId> claims and opens its row.' },
+    { term: 'set', aliases: ['bag'], kind: 'entity', maps_to: { roles: [ROLE.BATCH_HARVESTING, ROLE.GLUING, ROLE.HAND_TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING] }, idFacet: 'salesOrderId', guidance: 'On the manual line, every frame of one sales order in one bag. Each of its rows is for the whole set and is found by salesOrderId; scanning 14:0:<salesOrderId> claims and opens its row.' },
 
     { term: 'printer row', aliases: ['print queue'], kind: 'role', maps_to: { role: ROLE.PRINTER }, guidance: 'Every printer\'s state and job rows. A state row (machine-watch) carries the Step in form.' },
     { term: 'print servicing', kind: 'role', maps_to: { role: ROLE.PRINT_SERVICING }, guidance: 'Printers out of service. A person signs each one back with what is on its bed and its settings.' },
@@ -43,7 +43,7 @@ export const SITE_DOMAIN: DomainDictionary = {
     { term: 'automated reviewing', kind: 'role', maps_to: { role: ROLE.AUTOMATED_REVIEWING }, guidance: 'Units on the automated line stopped by a fault. A person decides where each goes next.' },
     { term: 'manual reviewing', kind: 'role', maps_to: { role: ROLE.MANUAL_REVIEWING }, guidance: 'Sets on the manual line that stopped: a wait cancelled or expired, or frames that could not print. A person sends the whole set to a station, or prints chosen frames again.' },
     { term: 'gluing', kind: 'role', maps_to: { role: ROLE.GLUING }, guidance: 'Manual line: a set whose hinges, bridge and nose pads need bonding. Done needs every check ticked; a problem sends the set back to printing.' },
-    { term: 'trimming', kind: 'role', maps_to: { role: ROLE.TRIMMING }, guidance: 'Manual line: a set whose edges and surfaces need finishing. A problem sends it back to printing or gluing.' },
+    { term: 'trimming', kind: 'role', maps_to: { role: ROLE.HAND_TRIMMING }, guidance: 'Manual line: a set whose edges and surfaces need finishing. A problem sends it back to printing or gluing.' },
     { term: 'quality inspecting', kind: 'role', maps_to: { role: ROLE.QUALITY_INSPECTING }, guidance: 'Manual line: the set\'s final inspection. Passing it finishes the sales order; a problem sends the set back to printing, gluing or trimming.' },
     { term: 'packaging', kind: 'role', maps_to: { role: ROLE.PACKAGING }, guidance: 'Units at final inspection, scanned into their sales order\'s bag or turned back.' },
 

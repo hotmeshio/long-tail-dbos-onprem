@@ -24,9 +24,8 @@ export type CellId = typeof CELLS[number]['value'];
 export const CELL_OF_FLEET: Record<FleetId, CellId> = {
   [FLEET.PRINTER]: 'print',
   [FLEET.GANTRY]: 'print',
-  [FLEET.MOUNTER]: 'finishing',
-  [FLEET.EDGER]: 'finishing',
-  [FLEET.INSPECTOR]: 'finishing',
+  [FLEET.COVERER]: 'finishing',
+  [FLEET.TRIMMER]: 'finishing',
 };
 
 export const FILAMENTS = ['PLA', 'PETG'] as const;
@@ -46,18 +45,16 @@ export interface MachineSettings {
 export const SETTINGS_OF_FLEET: Record<FleetId, (keyof MachineSettings)[]> = {
   [FLEET.PRINTER]: ['line', 'cell', 'position', 'filament', 'nozzle'],
   [FLEET.GANTRY]: ['line', 'cell', 'plateType'],
-  [FLEET.MOUNTER]: ['line', 'cell'],
-  [FLEET.EDGER]: ['line', 'cell'],
-  [FLEET.INSPECTOR]: ['line', 'cell'],
+  [FLEET.COVERER]: ['line', 'cell'],
+  [FLEET.TRIMMER]: ['line', 'cell'],
 };
 
 /** The tags each fleet's rows carry as facets, from the registry. */
 export const FACETS_OF_FLEET: Record<FleetId, string[]> = {
   [FLEET.PRINTER]: ['line', 'cell', 'position', 'model', 'filament', 'nozzle'],
   [FLEET.GANTRY]: ['line', 'cell', 'plateType'],
-  [FLEET.MOUNTER]: ['line', 'cell'],
-  [FLEET.EDGER]: ['line', 'cell'],
-  [FLEET.INSPECTOR]: ['line', 'cell'],
+  [FLEET.COVERER]: ['line', 'cell'],
+  [FLEET.TRIMMER]: ['line', 'cell'],
 };
 
 /** What no two machines in a fleet may share: a printer's place in its row, one gantry per line. */

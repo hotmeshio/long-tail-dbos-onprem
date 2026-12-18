@@ -111,5 +111,5 @@ export function nextOrderState(state: OrderState, resolution: NeedResolution | n
   return review(state, code);
 }
 
-/** A need reads as the unit needing its step: `T-8410-1 needs edging`. */
+/** A need reads as the unit needing its step: `T-8410-1 needs trimming`. */
 export const needDescription = (unitId: string, step: string) => `${unitId} needs ${step}`;

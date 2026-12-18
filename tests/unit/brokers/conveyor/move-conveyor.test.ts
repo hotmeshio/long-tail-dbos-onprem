@@ -26,7 +26,7 @@ describe('moveConveyor', () => {
   it('reads each station queue for its unclaimed needs, oldest first', async () => {
     const { run, ctx, escalations } = rig([]);
     await run(ctx);
-    expect(CONVEYOR_ROLES).toEqual([ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING]);
+    expect(CONVEYOR_ROLES).toEqual([ROLE.COVERING, ROLE.TRIMMING]);
     for (const role of CONVEYOR_ROLES) {
       expect(escalations.searchByFacets).toHaveBeenCalledWith({
         role,
@@ -40,32 +40,32 @@ describe('moveConveyor', () => {
   });
 
   it('tells each station a plate is at its entry once the need is old enough', async () => {
-    const { run, ctx, publish } = rig([need('1', ROLE.MOUNTING, '2026-12-10T12:00:00Z'), need('2', ROLE.EDGING, '2026-12-10T12:00:50Z')]);
+    const { run, ctx, publish } = rig([need('1', ROLE.COVERING, '2026-12-10T12:00:00Z'), need('2', ROLE.TRIMMING, '2026-12-10T12:00:50Z')]);
     expect(await run(ctx)).toEqual({ counts: { riding: 1, arrived: 1 } });
     expect(publish).toHaveBeenCalledTimes(1);
-    expect(publish).toHaveBeenCalledWith(conveyorTopic('site-1', ROLE.MOUNTING), JSON.stringify({ carrierId: 'PL-1', needId: '1', unitId: 'A-1-1' }));
+    expect(publish).toHaveBeenCalledWith(conveyorTopic('site-1', ROLE.COVERING), JSON.stringify({ carrierId: 'PL-1', needId: '1', unitId: 'A-1-1' }));
   });
 
   it("rides a trial's plate at its trial's pace, and other plates at the floor's", async () => {
     const trial = trialRow({ ...trialProgram(), pace: FAST_PACE });
     const rows = [
-      { ...need('1', ROLE.EDGING, '2026-12-10T12:00:56Z'), metadata: { carrierId: 'PL-1', unitId: 'T-1-A-1', salesOrderId: 'T-1' } },
-      { ...need('2', ROLE.EDGING, '2026-12-10T12:00:56Z'), metadata: { carrierId: 'PL-2', unitId: 'S-1-A-1', salesOrderId: 'S-1' } },
+      { ...need('1', ROLE.TRIMMING, '2026-12-10T12:00:56Z'), metadata: { carrierId: 'PL-1', unitId: 'T-1-A-1', salesOrderId: 'T-1' } },
+      { ...need('2', ROLE.TRIMMING, '2026-12-10T12:00:56Z'), metadata: { carrierId: 'PL-2', unitId: 'S-1-A-1', salesOrderId: 'S-1' } },
       trial,
     ];
     const { run, ctx, publish } = rig(rows);
     expect(await run(ctx)).toEqual({ counts: { riding: 1, arrived: 1 } });
-    expect(publish).toHaveBeenCalledWith(conveyorTopic('site-1', ROLE.EDGING), expect.stringContaining('PL-1'));
+    expect(publish).toHaveBeenCalledWith(conveyorTopic('site-1', ROLE.TRIMMING), expect.stringContaining('PL-1'));
   });
 
   it('takes its minimum age from its settings', async () => {
-    const { run, ctx, publish } = rig([need('2', ROLE.EDGING, '2026-12-10T12:00:50Z')], 5);
+    const { run, ctx, publish } = rig([need('2', ROLE.TRIMMING, '2026-12-10T12:00:50Z')], 5);
     expect(await run(ctx)).toEqual({ counts: { riding: 0, arrived: 1 } });
-    expect(publish).toHaveBeenCalledWith(conveyorTopic('site-1', ROLE.EDGING), expect.any(String));
+    expect(publish).toHaveBeenCalledWith(conveyorTopic('site-1', ROLE.TRIMMING), expect.any(String));
   });
 
   it('stops sending once the pass is aborted', async () => {
-    const { run, ctx, publish, controller } = rig([need('1', ROLE.MOUNTING, '2026-12-10T12:00:00Z')]);
+    const { run, ctx, publish, controller } = rig([need('1', ROLE.COVERING, '2026-12-10T12:00:00Z')]);
     controller.abort();
     expect(await run(ctx)).toEqual({ counts: { riding: 0, arrived: 0 } });
     expect(publish).not.toHaveBeenCalled();

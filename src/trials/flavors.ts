@@ -76,10 +76,10 @@ export const FLAVORS: readonly Flavor[] = [
   },
   {
     name: FLAVOR.STATION_RETURN,
-    label: 'Back from edging to mounting',
-    summary: 'Edging fails every plate on its first visit. The reviewer sends it back to mounting, and it rides mounting, edging and inspecting again.',
+    label: 'Back from trimming to covering',
+    summary: 'Trimming fails every plate on its first visit. The reviewer sends it back to covering, and it rides covering and trimming again.',
     areas: [AREA.STATION],
-    defaults: { stationRate: 100, stationKind: STATION_FAULT.QUALITY_FAIL, stationAt: 'edging', stationRoute: ROUTE.BACK_ONE },
+    defaults: { stationRate: 100, stationKind: STATION_FAULT.QUALITY_FAIL, stationAt: 'trimming', stationRoute: ROUTE.BACK_ONE },
   },
   {
     name: FLAVOR.PRINTERS,
@@ -98,7 +98,7 @@ export const FLAVORS: readonly Flavor[] = [
   {
     name: FLAVOR.NEST,
     label: 'Gantry nest',
-    summary: "Six prints finish together. The gantry swaps the first five onto its nest's blanks and leaves the sixth bed bare, so that printer asks for a load. The full nest is released onto the outfeed, the gantry refills and loads the bare printer, and each plate reaches mounting only after it leaves the nest.",
+    summary: "Six prints finish together. The gantry swaps the first five onto its nest's blanks and leaves the sixth bed bare, so that printer asks for a load. The full nest is released onto the outfeed, the gantry refills and loads the bare printer, and each plate reaches covering only after it leaves the nest.",
     areas: [],
     defaults: { units: 6 },
   },

@@ -8,7 +8,7 @@ const values = (field: { 'x-lt-options': Array<{ value: string }> }) => field['x
 const PROBLEM = `resolver.outcome=${SET_OUTCOME.PROBLEM}`;
 
 describe('stationForm', () => {
-  const form = stationForm(ROLE.TRIMMING);
+  const form = stationForm(ROLE.HAND_TRIMMING);
 
   it('decides work complete by default, or a problem', () => {
     expect(form.properties.outcome.default).toBe(SET_OUTCOME.DONE);
@@ -30,8 +30,8 @@ describe('stationForm', () => {
 
   it("asks a problem's reason from the pinned reasons, and where to send the set from the pinned route", () => {
     expect(form.properties.reason).toMatchObject({ 'x-lt-options': 'lookup.reasons.items', 'x-lt-showIf': PROBLEM });
-    expect(form.properties.sendBackTo).toMatchObject({ 'x-lt-options': 'lookup.route.sendBack.trimming', 'x-lt-showIf': PROBLEM });
-    expect(stationForm(ROLE.QUALITY_INSPECTING).properties.sendBackTo['x-lt-options']).toBe('lookup.route.sendBack.quality-inspecting');
+    expect(form.properties.sendBackTo).toMatchObject({ 'x-lt-options': 'lookup.route.sendBack.hand-trimming', 'x-lt-showIf': PROBLEM });
+    expect(stationForm(ROLE.QUALITY_INSPECTING).properties.sendBackTo['x-lt-options']).toBe('lookup.route.sendBack.hand-inspecting');
     expect(form.properties.frames).toMatchObject({ 'x-lt-options': 'envelope.frames', 'x-lt-showIf': `resolver.sendBackTo=${MANUAL_STEP.PRINTING}` });
   });
 

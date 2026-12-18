@@ -39,9 +39,8 @@ describe('floorFleets', () => {
     expect(fleets.map((fleet) => [fleet.siteId, fleet.fleetId, fleet.machines.map((m) => m.machineId)])).toEqual([
       ['site-9', FLEET.PRINTER, ['p1s-01', 'p1s-02', 'p1s-03', 'p1s-04', 'p1s-05', 'p1s-06', 'p1s-07', 'p1s-08']],
       ['site-9', FLEET.GANTRY, ['gantry-01']],
-      ['site-9', FLEET.MOUNTER, ['mount-01']],
-      ['site-9', FLEET.EDGER, ['edge-01']],
-      ['site-9', FLEET.INSPECTOR, ['inspect-01']],
+      ['site-9', FLEET.COVERER, ['cover-01']],
+      ['site-9', FLEET.TRIMMER, ['trim-01']],
     ]);
   });
 });

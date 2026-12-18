@@ -28,28 +28,28 @@ describe('manual line lookups', () => {
   });
 
   it('checks more at quality inspecting than at either station before it', () => {
-    expect(checksAt(ROLE.QUALITY_INSPECTING).data.items.length).toBeGreaterThan(checksAt(ROLE.TRIMMING).data.items.length);
+    expect(checksAt(ROLE.QUALITY_INSPECTING).data.items.length).toBeGreaterThan(checksAt(ROLE.HAND_TRIMMING).data.items.length);
   });
 });
 
 describe('manual line route', () => {
   it('meets gluing, trimming and quality inspecting in order', () => {
-    expect(MANUAL_ROUTE.data.stations).toEqual([ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING]);
+    expect(MANUAL_ROUTE.data.stations).toEqual([ROLE.GLUING, ROLE.HAND_TRIMMING, ROLE.QUALITY_INSPECTING]);
     expect(MANUAL_ROUTE.as).toBe('route');
   });
 
   it('lets each station send its set back to printing or any station before it', () => {
     const back = (station: string) => MANUAL_ROUTE.data.sendBack[station].map((step) => step.value);
     expect(back(ROLE.GLUING)).toEqual([MANUAL_STEP.PRINTING]);
-    expect(back(ROLE.TRIMMING)).toEqual([MANUAL_STEP.PRINTING, ROLE.GLUING]);
-    expect(back(ROLE.QUALITY_INSPECTING)).toEqual([MANUAL_STEP.PRINTING, ROLE.GLUING, ROLE.TRIMMING]);
+    expect(back(ROLE.HAND_TRIMMING)).toEqual([MANUAL_STEP.PRINTING, ROLE.GLUING]);
+    expect(back(ROLE.QUALITY_INSPECTING)).toEqual([MANUAL_STEP.PRINTING, ROLE.GLUING, ROLE.HAND_TRIMMING]);
   });
 
   it('lets manual reviewing send a set to printing or any station, each with a label', () => {
     expect(MANUAL_ROUTE.data.steps).toEqual([
       { value: MANUAL_STEP.PRINTING, label: 'Print again' },
       { value: ROLE.GLUING, label: 'Gluing' },
-      { value: ROLE.TRIMMING, label: 'Trimming' },
+      { value: ROLE.HAND_TRIMMING, label: 'Trimming' },
       { value: ROLE.QUALITY_INSPECTING, label: 'Quality inspecting' },
     ]);
   });
@@ -57,6 +57,6 @@ describe('manual line route', () => {
   it('follows the stations it is given, in the order given', () => {
     const route = manualRouteOf([ROLE.GLUING, ROLE.QUALITY_INSPECTING]);
     expect(route.sendBack[ROLE.QUALITY_INSPECTING].map((step) => step.value)).toEqual([MANUAL_STEP.PRINTING, ROLE.GLUING]);
-    expect(route.sendBack).not.toHaveProperty(ROLE.TRIMMING);
+    expect(route.sendBack).not.toHaveProperty(ROLE.HAND_TRIMMING);
   });
 });

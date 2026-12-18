@@ -27,9 +27,9 @@ describe('summarize, on the manual line', () => {
       frame('T-1-A-2', 'resolved', good),
       started(['T-1-A-2']), walked(['T-1-A-2']),
       row(ROLE.GLUING, 'resolved', {}, done),
-      row(ROLE.TRIMMING, 'resolved', {}, done),
-      row(ROLE.QUALITY_INSPECTING, 'resolved', {}, { outcome: SET_OUTCOME.PROBLEM, sendBackTo: ROLE.TRIMMING, reason: 'rough-finish' }),
-      row(ROLE.TRIMMING, 'resolved', {}, done),
+      row(ROLE.HAND_TRIMMING, 'resolved', {}, done),
+      row(ROLE.QUALITY_INSPECTING, 'resolved', {}, { outcome: SET_OUTCOME.PROBLEM, sendBackTo: ROLE.HAND_TRIMMING, reason: 'rough-finish' }),
+      row(ROLE.HAND_TRIMMING, 'resolved', {}, done),
       row(ROLE.QUALITY_INSPECTING, 'resolved', {}, done),
     ];
     const report = summarize(program, rows, true, 2);
@@ -37,11 +37,11 @@ describe('summarize, on the manual line', () => {
     expect(report.set).toEqual([
       'harvest (2 frames): T-1-A-2 failed (first-layer)',
       'harvest (1 frame)',
-      'gluing',
-      'trimming',
-      'quality-inspecting sent back to trimming (rough-finish)',
-      'trimming',
-      'quality-inspecting',
+      'hand-gluing',
+      'hand-trimming',
+      'hand-inspecting sent back to hand-trimming (rough-finish)',
+      'hand-trimming',
+      'hand-inspecting',
     ]);
     expect(report.totals).toEqual({ units: 2, bagged: 2, prints: 3, stops: 0, rejects: 1 });
   });
@@ -55,9 +55,9 @@ describe('summarize, on the manual line', () => {
       row(ROLE.GLUING, 'pending', {}),
     ];
     const report = summarize(program, rows, false, 5);
-    expect(report.set).toEqual(['harvest (1 frame): T-1-A-1 failed (cancelled)', 'review harvesting (the harvesting wait was cancelled) → printing', 'gluing']);
+    expect(report.set).toEqual(['harvest (1 frame): T-1-A-1 failed (cancelled)', 'review harvesting (the harvesting wait was cancelled) → printing', 'hand-gluing']);
     expect(report.totals).toMatchObject({ bagged: 0, stops: 1 });
-    expect(report.open).toEqual(['gluing: ']);
+    expect(report.open).toEqual(['hand-gluing: ']);
   });
 
   it('reports no set for a trial on the automated line', () => {

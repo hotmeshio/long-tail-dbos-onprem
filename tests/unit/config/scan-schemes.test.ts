@@ -39,7 +39,7 @@ describe('scanSchemes', () => {
     expect(work.verb).toBe('claim-show-detail');
     expect(work.requireActingIdentity).toBe(true);
     expect(work.query).toEqual({ roles: SET_ROLES, status: ESCALATION_STATUS.PENDING });
-    expect(SET_ROLES).toEqual([ROLE.BATCH_HARVESTING, ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING]);
+    expect(SET_ROLES).toEqual([ROLE.BATCH_HARVESTING, ROLE.GLUING, ROLE.HAND_TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING]);
   });
 
   it('prints the bag label from the bag scheme on thermal stock, its code beside what it does', () => {
@@ -87,7 +87,7 @@ describe('scanSchemes', () => {
     expect(schemeOf(SCAN_SCHEME.PLATE).target_facet).toBe('carrierId');
     expect(present.verb).toBe('present');
     expect(present.query).toEqual({
-      roles: [ROLE.PRINTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.PACKAGING, ROLE.AUTOMATED_REVIEWING],
+      roles: [ROLE.PRINTING, ROLE.COVERING, ROLE.TRIMMING, ROLE.PACKAGING, ROLE.AUTOMATED_REVIEWING],
       status: ESCALATION_STATUS.PENDING,
     });
     expect(present.choices?.map((choice) => choice.verb)).toEqual(['show-detail', 'cancel']);

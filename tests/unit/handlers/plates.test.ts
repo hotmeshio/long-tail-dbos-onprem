@@ -8,10 +8,10 @@ import { MESSAGE } from '../../../src/fleets/spec/protocol';
 import { FLEET, HANDLER } from '../../../src/modules/constants';
 
 const input = {
-  kind: 'request' as const, siteId: 'site-1', lineId: FLEET.EDGER, machineId: 'edge-01', ref: 'scan-1',
+  kind: 'request' as const, siteId: 'site-1', lineId: FLEET.TRIMMER, machineId: 'trim-01', ref: 'scan-1',
   event: { carrier_id: 'PL-7' }, signal: new AbortController().signal,
 };
-const stationMessage = { siteId: 'site-1', lineId: FLEET.EDGER, machineId: 'edge-01', ref: 'scan-1', event: { carrier_id: 'PL-7' } };
+const stationMessage = { siteId: 'site-1', lineId: FLEET.TRIMMER, machineId: 'trim-01', ref: 'scan-1', event: { carrier_id: 'PL-7' } };
 
 beforeEach(() => {
   plates.answerPlate.mockReset();

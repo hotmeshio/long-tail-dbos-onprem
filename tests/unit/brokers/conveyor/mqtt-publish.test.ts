@@ -24,11 +24,11 @@ describe('mqttPublish', () => {
   it('connects once as this node\'s conveyor, then publishes each message reliably', async () => {
     const link = fakeLink();
     const publish = mqttPublish(NODE, link);
-    await publish('sim/v1/site-1/conveyor/edging', '{"carrierId":"PL-1"}');
-    await publish('sim/v1/site-1/conveyor/mounting', '{"carrierId":"PL-2"}');
+    await publish('sim/v1/site-1/conveyor/trimming', '{"carrierId":"PL-1"}');
+    await publish('sim/v1/site-1/conveyor/covering', '{"carrierId":"PL-2"}');
     expect(link.connect).toHaveBeenCalledTimes(1);
     expect(link.connect).toHaveBeenCalledWith({ clientId: 'site-1-node-1-conveyor', will: { topic: 'sim/v1/site-1/conveyor/status', payload: 'offline', retain: false } });
-    expect(link.publish).toHaveBeenCalledWith('sim/v1/site-1/conveyor/edging', '{"carrierId":"PL-1"}', { qos: Machines.QOS.RELIABLE, retain: false });
+    expect(link.publish).toHaveBeenCalledWith('sim/v1/site-1/conveyor/trimming', '{"carrierId":"PL-1"}', { qos: Machines.QOS.RELIABLE, retain: false });
     expect(link.publish).toHaveBeenCalledTimes(2);
   });
 

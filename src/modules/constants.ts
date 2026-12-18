@@ -11,22 +11,20 @@ export const ROLE = {
   PRIORITIZING: 'prioritizing',
   /** Units that need a frame printed on their reserved printer. The printing broker starts the print. */
   PRINTING: 'printing',
-  /** Orders whose plate needs its lenses edged. */
-  EDGING: 'edging',
-  /** Orders whose plate needs its lenses mounted. */
-  MOUNTING: 'mounting',
-  /** Orders whose plate needs inspecting. */
-  INSPECTING: 'inspecting',
+  /** Orders whose plate needs its cover glued and laminated on. */
+  COVERING: 'covering',
+  /** Orders whose plate needs its part trimmed to its outline. */
+  TRIMMING: 'trimming',
   /** Units on the automated line a person decides the next step for. */
   AUTOMATED_REVIEWING: 'automated-reviewing',
   /** Sets on the manual line a person decides the next step for. */
   MANUAL_REVIEWING: 'manual-reviewing',
-  /** Manual line: sets whose frames need their hinges and bridge glued. */
-  GLUING: 'gluing',
-  /** Manual line: sets whose frames need trimming. */
-  TRIMMING: 'trimming',
-  /** Manual line: sets that need their final inspection. */
-  QUALITY_INSPECTING: 'quality-inspecting',
+  /** Manual line: sets whose frames need their hinges and bridge glued by hand. */
+  GLUING: 'hand-gluing',
+  /** Manual line: sets whose frames need trimming by hand. */
+  HAND_TRIMMING: 'hand-trimming',
+  /** Manual line: sets that need their final inspection by hand. */
+  QUALITY_INSPECTING: 'hand-inspecting',
   /** Printers that need a blank plate. */
   PLATING: 'plating',
   /** Automated line: printers whose printed plate needs lifting off. */
@@ -369,21 +367,20 @@ export type LogEvent = typeof LOG_EVENTS[keyof typeof LOG_EVENTS];
 export const TWIN_RESTART_SKIP = { FAILED_AGAIN: 'failed-again', STILL_RUNNING: 'still-running' } as const;
 
 /** The site's cells: one fleet per kind of machine. A machine names the line it serves. */
-export const FLEET = { PRINTER: 'printer', GANTRY: 'gantry', MOUNTER: 'mounter', EDGER: 'edger', INSPECTOR: 'inspector' } as const;
+export const FLEET = { PRINTER: 'printer', GANTRY: 'gantry', COVERER: 'coverer', TRIMMER: 'trimmer' } as const;
 /** Roles the platform declares for itself. */
 export const PLATFORM_ROLES = ['admin', 'superadmin', 'system', 'engineer'] as const;
 
 export type FleetId = typeof FLEET[keyof typeof FLEET];
 
 /** What a machine does, as its definition says it. A station's process is the role its work waits in. */
-export const PROCESS = { PRINT: 'print', MOVE: 'move', EDGING: 'edging', MOUNTING: 'mounting', INSPECTING: 'inspecting' } as const;
-export type StationProcess = typeof PROCESS.EDGING | typeof PROCESS.MOUNTING | typeof PROCESS.INSPECTING;
+export const PROCESS = { PRINT: 'print', MOVE: 'move', COVERING: 'covering', TRIMMING: 'trimming' } as const;
+export type StationProcess = typeof PROCESS.COVERING | typeof PROCESS.TRIMMING;
 
 /** The fleet each station process forms. */
 export const STATION_FLEET: Record<StationProcess, FleetId> = {
-  [PROCESS.MOUNTING]: FLEET.MOUNTER,
-  [PROCESS.EDGING]: FLEET.EDGER,
-  [PROCESS.INSPECTING]: FLEET.INSPECTOR,
+  [PROCESS.COVERING]: FLEET.COVERER,
+  [PROCESS.TRIMMING]: FLEET.TRIMMER,
 };
 
 /** The station process a fleet works, or undefined for a fleet of printers or gantries. */
@@ -414,9 +411,8 @@ export type StopKind = typeof STOP_KIND[keyof typeof STOP_KIND];
 export const ORDER_STEP = {
   PRIORITIZING: 'prioritizing',
   PRINTING: 'printing',
-  EDGING: 'edging',
-  MOUNTING: 'mounting',
-  INSPECTING: 'inspecting',
+  COVERING: 'covering',
+  TRIMMING: 'trimming',
   PACKAGING: 'packaging',
   AUTOMATED_REVIEWING: 'automated-reviewing',
   /** Accepted and in its sales order's bag. */

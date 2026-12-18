@@ -9,7 +9,7 @@ import { MESSAGE } from '../../../src/fleets/spec/protocol';
 import { FLEET, HANDLER } from '../../../src/modules/constants';
 
 const input = {
-  kind: 'request' as const, siteId: 'site-1', lineId: FLEET.MOUNTER, machineId: 'mount-01', ref: 'load-1',
+  kind: 'request' as const, siteId: 'site-1', lineId: FLEET.COVERER, machineId: 'cover-01', ref: 'load-1',
   event: { carrier_id: 'L17', location_id: 'G1' }, signal: new AbortController().signal,
 };
 
@@ -22,7 +22,7 @@ describe('materialHandlers', () => {
   it('answers a liner scanned into a bay as input_material_received_ack', async () => {
     glue.answerMaterial.mockResolvedValue({ result: 'ACCEPTED' });
     expect(await materialHandlers[HANDLER.MATERIAL_IN](input)).toEqual({ answer: { args: { result: 'ACCEPTED' }, op: MESSAGE.INPUT_MATERIAL_RECEIVED_ACK } });
-    expect(glue.answerMaterial).toHaveBeenCalledWith(expect.objectContaining({ machineId: 'mount-01', ref: 'load-1', event: input.event }));
+    expect(glue.answerMaterial).toHaveBeenCalledWith(expect.objectContaining({ machineId: 'cover-01', ref: 'load-1', event: input.event }));
   });
 
   it('clears the bay a liner was taken out of', async () => {

@@ -1,5 +1,6 @@
 // The manual line's plain values: its line, its steps and the keys its waits run under.
 
+import { siteLines } from './config';
 import { LINE_DEFAULT, ROLE } from './constants';
 
 /**
@@ -17,15 +18,17 @@ export const MANUAL_CELL = 'manual-print';
 /**
  * The line that makes a sales order: the automated line when its number is
  * odd, the manual line when it is even. `S-1001` is automated, `S-1002` manual.
- * An id with no number goes to the automated line.
+ * An id with no number, or any order on a site that does not run the manual
+ * line (`LINES`), goes to the automated line.
  */
-export function lineOfSalesOrder(salesOrderId: string): LineId {
+export function lineOfSalesOrder(salesOrderId: string, lines: readonly string[] = siteLines()): LineId {
+  if (!lines.includes(LINE.MANUAL)) return LINE.AUTOMATED;
   const digits = /(\d+)\D*$/.exec(salesOrderId)?.[1];
   return digits && Number(digits.slice(-1)) % 2 === 0 ? LINE.MANUAL : LINE.AUTOMATED;
 }
 
 /** The manual line's stations, in the order a set meets them; the route lookup declares this order (`knowledge/manual-line.ts`). */
-export const MANUAL_STATIONS = [ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING] as const;
+export const MANUAL_STATIONS = [ROLE.GLUING, ROLE.HAND_TRIMMING, ROLE.QUALITY_INSPECTING] as const;
 export type ManualStation = typeof MANUAL_STATIONS[number];
 
 /** Where a set stands on the manual line. */
@@ -33,7 +36,7 @@ export const MANUAL_STEP = {
   PRINTING: ROLE.PRINTING,
   HARVESTING: ROLE.HARVESTING,
   GLUING: ROLE.GLUING,
-  TRIMMING: ROLE.TRIMMING,
+  TRIMMING: ROLE.HAND_TRIMMING,
   QUALITY_INSPECTING: ROLE.QUALITY_INSPECTING,
   REVIEWING: ROLE.MANUAL_REVIEWING,
   /** Passed quality inspection: the bag is done. */

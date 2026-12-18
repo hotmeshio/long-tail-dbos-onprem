@@ -13,7 +13,7 @@ export const MANUAL_CREW_ROLES = [...SET_ROLES, ROLE.PRINT_HARVESTING, ROLE.TRIA
 
 const CREW_NOTE = 'trial crew';
 const PAGE = 50;
-const STATIONS: readonly string[] = [ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING];
+const STATIONS: readonly string[] = [ROLE.GLUING, ROLE.HAND_TRIMMING, ROLE.QUALITY_INSPECTING];
 
 type Lt = BrokerContext['lt'];
 interface Lookup { key: string; data?: { items?: Array<{ id: string }> } }

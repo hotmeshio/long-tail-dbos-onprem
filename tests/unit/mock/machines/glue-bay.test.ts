@@ -11,14 +11,14 @@ afterEach(() => vi.useRealTimers());
 describe('GlueBay', () => {
   it('scans its liner into its bay and dispenses only once the site accepts it, until the batch runs out', async () => {
     const send = vi.fn(async () => 'load-1');
-    const bay = new GlueBay('G1', 'LINER-mount-01', send);
+    const bay = new GlueBay('G1', 'LINER-cover-01', send);
     await bay.load();
-    expect(send).toHaveBeenCalledWith(MESSAGE.INPUT_MATERIAL_RECEIVED, 'LINER-mount-01', expect.objectContaining({ location_id: 'G1', scan_data: 'LINER-mount-01', material_rejected: null }));
+    expect(send).toHaveBeenCalledWith(MESSAGE.INPUT_MATERIAL_RECEIVED, 'LINER-cover-01', expect.objectContaining({ location_id: 'G1', scan_data: 'LINER-cover-01', material_rejected: null }));
     expect(bay.approved).toBe(false);
     expect(bay.answer(ack('L-OTHER', 'ACCEPTED', '2099-01-01T00:00:00.000Z'))).toBe(false);
-    expect(bay.answer(ack('LINER-mount-01', 'ACCEPTED', '2099-01-01T00:00:00.000Z'))).toBe(true);
+    expect(bay.answer(ack('LINER-cover-01', 'ACCEPTED', '2099-01-01T00:00:00.000Z'))).toBe(true);
     expect(bay.approved).toBe(true);
-    bay.answer(ack('LINER-mount-01', 'ACCEPTED', '2000-01-01T00:00:00.000Z'));
+    bay.answer(ack('LINER-cover-01', 'ACCEPTED', '2000-01-01T00:00:00.000Z'));
     expect(bay.approved).toBe(false);
     bay.stop();
   });

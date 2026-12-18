@@ -24,24 +24,24 @@ describe('strikes', () => {
 
   it('strikes only within the faulted tries and on a first visit', () => {
     const program = striking(AREA.STATION, STATION_FAULT.ABORTED, { faultAttempts: 2 });
-    expect(strikes(program, AREA.STATION, { ...UNIT, attempt: 2, visit: 1, process: 'edging' })).toBe(STATION_FAULT.ABORTED);
-    expect(strikes(program, AREA.STATION, { ...UNIT, attempt: 3, visit: 1, process: 'edging' })).toBeNull();
-    expect(strikes(program, AREA.STATION, { ...UNIT, visit: 2, process: 'edging' })).toBeNull();
+    expect(strikes(program, AREA.STATION, { ...UNIT, attempt: 2, visit: 1, process: 'trimming' })).toBe(STATION_FAULT.ABORTED);
+    expect(strikes(program, AREA.STATION, { ...UNIT, attempt: 3, visit: 1, process: 'trimming' })).toBeNull();
+    expect(strikes(program, AREA.STATION, { ...UNIT, visit: 2, process: 'trimming' })).toBeNull();
   });
 
   it('strikes a station fault only at the station the program names', () => {
     const base = striking(AREA.STATION, STATION_FAULT.QUALITY_FAIL);
-    const program = { ...base, station: { ...base.station, at: 'mounting' as const } };
-    expect(strikes(program, AREA.STATION, { ...UNIT, process: 'mounting' })).toBe(STATION_FAULT.QUALITY_FAIL);
-    expect(strikes(program, AREA.STATION, { ...UNIT, process: 'edging' })).toBeNull();
+    const program = { ...base, station: { ...base.station, at: 'covering' as const } };
+    expect(strikes(program, AREA.STATION, { ...UNIT, process: 'covering' })).toBe(STATION_FAULT.QUALITY_FAIL);
+    expect(strikes(program, AREA.STATION, { ...UNIT, process: 'trimming' })).toBeNull();
   });
 
   it('picks one of the area\'s kinds for any, the same way each time', () => {
     const program = striking(AREA.STATION, 'any');
     const kinds = faultsOf(AREA.STATION).map((fault) => fault.id);
-    const picked = program.units.map((unitId) => strikes(program, AREA.STATION, { unitId, attempt: 1, process: 'edging' }));
+    const picked = program.units.map((unitId) => strikes(program, AREA.STATION, { unitId, attempt: 1, process: 'trimming' }));
     for (const kind of picked) expect(kinds).toContain(kind);
-    expect(program.units.map((unitId) => strikes(program, AREA.STATION, { unitId, attempt: 1, process: 'edging' }))).toEqual(picked);
+    expect(program.units.map((unitId) => strikes(program, AREA.STATION, { unitId, attempt: 1, process: 'trimming' }))).toEqual(picked);
   });
 
   it('strikes about as often as the rate says, and the same tries for the same seed', () => {

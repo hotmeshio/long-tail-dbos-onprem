@@ -18,10 +18,10 @@ import { answerPlate, closePlateInPlace } from '../../../../src/activities/escal
 import { DEPARTURE, MESSAGE, PROCESSING_MODE } from '../../../../src/fleets/spec/protocol';
 import { FLEET, OUTCOME, PROCESS, ROLE } from '../../../../src/modules/constants';
 
-const FLEET_ACCOUNT = 'line-controller-site-1-edger';
+const FLEET_ACCOUNT = 'line-controller-site-1-trimmer';
 const PLATE = 'PL-7';
-const message = (event: Record<string, unknown>) => ({ siteId: 'site-1', lineId: FLEET.EDGER, machineId: 'edge-01', ref: 'scan-1', event: { carrier_id: PLATE, ...event } });
-const NEED = { id: 'need-1', metadata: { orderId: 'A-1042', processJobId: 'pj-A-1042-3-edging' } };
+const message = (event: Record<string, unknown>) => ({ siteId: 'site-1', lineId: FLEET.TRIMMER, machineId: 'trim-01', ref: 'scan-1', event: { carrier_id: PLATE, ...event } });
+const NEED = { id: 'need-1', metadata: { orderId: 'A-1042', processJobId: 'pj-A-1042-3-trimming' } };
 const claims = (need: unknown) => escalations.claimByMetadata.mockResolvedValue(need ? { status: 200, data: { escalation: need } } : { status: 404 });
 
 beforeEach(() => {
@@ -30,7 +30,7 @@ beforeEach(() => {
   needs.findNeed.mockResolvedValue('need-1');
   needs.noteNeedAs.mockResolvedValue(true);
   needs.needHasNote.mockResolvedValue(true);
-  machines.listMachines.mockResolvedValue({ machines: [{ machineId: 'edge-01', fleetId: 'edger', address: 'EDG-01', process: PROCESS.EDGING, definition: { recipes: { 'REC-EDGE-STD': ['1'] } } }] });
+  machines.listMachines.mockResolvedValue({ machines: [{ machineId: 'trim-01', fleetId: 'trimmer', address: 'EDG-01', process: PROCESS.TRIMMING, definition: { recipes: { 'REC-TRIM-STD': ['1'] } } }] });
   bot.workflowBotId.mockResolvedValue('workflow-bot-id');
   createClient.mockReturnValue({ escalations });
 });
@@ -39,9 +39,9 @@ describe('answerPlate', () => {
   it('answers with the PROCESS job for the need the station claims, keeps the scan and the job on it, and writes no row', async () => {
     claims(NEED);
     const answered = await answerPlate(message({ message_name: MESSAGE.PRODUCT_ENTRY_SCAN }));
-    expect(answered).toMatchObject({ job: { process_job_id: 'pj-A-1042-3-edging', processing_mode: PROCESSING_MODE.PROCESS } });
-    expect(escalations.claimByMetadata).toHaveBeenCalledWith(expect.objectContaining({ value: PLATE, restrictRoles: [PROCESS.EDGING], assignee: FLEET_ACCOUNT }));
-    expect(needs.noteNeedAs.mock.calls.map(([, , key]) => key)).toEqual(['edge-01:product_entry_scan', 'edge-01:process_job_create']);
+    expect(answered).toMatchObject({ job: { process_job_id: 'pj-A-1042-3-trimming', processing_mode: PROCESSING_MODE.PROCESS } });
+    expect(escalations.claimByMetadata).toHaveBeenCalledWith(expect.objectContaining({ value: PLATE, restrictRoles: [PROCESS.TRIMMING], assignee: FLEET_ACCOUNT }));
+    expect(needs.noteNeedAs.mock.calls.map(([, , key]) => key)).toEqual(['trim-01:product_entry_scan', 'trim-01:process_job_create']);
     expect(escalations.accumulate).not.toHaveBeenCalled();
     expect(escalations.resolve).not.toHaveBeenCalled();
   });
@@ -55,14 +55,14 @@ describe('answerPlate', () => {
 
   it('parks, with no BYPASS job, when the carrier has no need at the station yet', async () => {
     claims(null);
-    escalations.searchByFacets.mockImplementation(async (q: { role: string }) => ({ status: 200, data: q.role === ROLE.MOUNTING ? [{ id: 'need-9', metadata: { orderId: 'A-1042' } }] : [] }));
+    escalations.searchByFacets.mockImplementation(async (q: { role: string }) => ({ status: 200, data: q.role === ROLE.COVERING ? [{ id: 'need-9', metadata: { orderId: 'A-1042' } }] : [] }));
     expect(await answerPlate(message({ message_name: MESSAGE.PRODUCT_ENTRY_SCAN }))).toEqual({ park: 'the carrier has no need at this station yet' });
     expect(needs.noteNeedAs).not.toHaveBeenCalled();
   });
 
   it('parks a plate at a station in station servicing, naming why', async () => {
     escalations.searchByFacets.mockImplementation(async (q: { role: string }) => ({ status: 200, data: q.role === ROLE.STATION_SERVICING ? [{ id: 'svc-1' }] : [] }));
-    expect(await answerPlate(message({ message_name: MESSAGE.PRODUCT_ENTRY_SCAN }))).toEqual({ park: 'edge-01 is in station servicing' });
+    expect(await answerPlate(message({ message_name: MESSAGE.PRODUCT_ENTRY_SCAN }))).toEqual({ park: 'trim-01 is in station servicing' });
     expect(escalations.claimByMetadata).not.toHaveBeenCalled();
   });
 });
@@ -73,7 +73,7 @@ describe('closePlateInPlace', () => {
   it('keeps the report and settles the need when the report before it is kept', async () => {
     expect(await closePlateInPlace(exit)).toBe(true);
     expect(needs.needHasNote).toHaveBeenCalledTimes(1);
-    expect(needs.noteNeedAs).toHaveBeenCalledWith(FLEET_ACCOUNT, 'need-1', 'edge-01:product_exit', expect.objectContaining({ machineId: 'edge-01' }));
+    expect(needs.noteNeedAs).toHaveBeenCalledWith(FLEET_ACCOUNT, 'need-1', 'trim-01:product_exit', expect.objectContaining({ machineId: 'trim-01' }));
     expect(needs.resolveNeedAs).toHaveBeenCalledWith(FLEET_ACCOUNT, 'need-1', expect.objectContaining({ outcome: OUTCOME.DONE }));
   });
 

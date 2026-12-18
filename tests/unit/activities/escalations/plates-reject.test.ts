@@ -18,13 +18,13 @@ import { admitPlate, rejectJob } from '../../../../src/activities/escalations/pl
 import { MESSAGE, PROCESSING_MODE } from '../../../../src/fleets/spec/protocol';
 import { ESCALATION_STATUS, FLEET, ORDER_STEP, PROCESS, ROLE } from '../../../../src/modules/constants';
 
-const STATION = { machineId: 'inspect-01', process: PROCESS.INSPECTING, serialNumber: 'u-3', fleetAccount: 'acct', recipe: { id: 'REC-INSPECT-STD', version: '1' }, rejectArea: true };
-const scan = { rowId: 'row-1', siteId: 'site-1', lineId: FLEET.INSPECTOR, machineId: 'inspect-01', event: { message_name: MESSAGE.PRODUCT_ENTRY_SCAN, message_id: 'f00dcafe-0000-4000-8000-000000000001', carrier_id: 'PL-7' } };
+const STATION = { machineId: 'trim-01', process: PROCESS.TRIMMING, serialNumber: 'u-3', fleetAccount: 'acct', recipe: { id: 'REC-TRIM-STD', version: '1' }, rejectArea: true };
+const scan = { rowId: 'row-1', siteId: 'site-1', lineId: FLEET.TRIMMER, machineId: 'trim-01', event: { message_name: MESSAGE.PRODUCT_ENTRY_SCAN, message_id: 'f00dcafe-0000-4000-8000-000000000001', carrier_id: 'PL-7' } };
 const REVIEW = { id: 'rev-1', metadata: { orderId: 'A-1042', carrierId: 'PL-7' }, resolver_payload: { next: ORDER_STEP.PRINTING } };
 
 /** The station's definition, with or without a reject area. */
 const station = (rejectArea: boolean) => ({
-  machines: [{ machineId: 'inspect-01', fleetId: FLEET.INSPECTOR, address: 'u-3', process: PROCESS.INSPECTING, definition: { recipes: { 'REC-INSPECT-STD': ['1'] }, attributes: rejectArea ? { rejectArea: true } : {} } }],
+  machines: [{ machineId: 'trim-01', fleetId: FLEET.TRIMMER, address: 'u-3', process: PROCESS.TRIMMING, definition: { recipes: { 'REC-TRIM-STD': ['1'] }, attributes: rejectArea ? { rejectArea: true } : {} } }],
 });
 /** Search answers: a resolved review that chose printing again names the plate, and nothing else waits for it. */
 const reviewed = (rows: unknown[]) => escalations.searchByFacets.mockImplementation(async (query: { role: string; status?: string }) => (
@@ -69,7 +69,7 @@ describe('admitPlate, a scrapped plate', () => {
 
   it('holds a plate whose review chose anything but printing again', async () => {
     machines.listMachines.mockResolvedValue(station(true));
-    reviewed([{ ...REVIEW, resolver_payload: { next: ORDER_STEP.EDGING } }]);
+    reviewed([{ ...REVIEW, resolver_payload: { next: ORDER_STEP.TRIMMING } }]);
     expect(await admitPlate(scan)).toEqual({ accepted: false, held: true });
     expect(escalations.accumulate).not.toHaveBeenCalled();
   });

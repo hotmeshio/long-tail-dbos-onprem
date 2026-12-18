@@ -16,7 +16,7 @@ describe('spec topics', () => {
 
   it('reads the levels of a spec topic, and nothing else', () => {
     expect(parseSpecTopic('line/v1', 'line/v1/site-1/line-01/eqp-host/u-1/events')).toEqual({ siteId: 'site-1', lineId: 'line-01', direction: 'eqp-host', address: 'u-1', channel: 'events' });
-    expect(parseSpecTopic('line/v1', 'line/v1/site-1/line-01/edge-01/cmd')).toBeNull();
+    expect(parseSpecTopic('line/v1', 'line/v1/site-1/line-01/trim-01/cmd')).toBeNull();
     expect(parseSpecTopic('line/v1', 'other/v1/site-1/line-01/eqp-host/u-1/events')).toBeNull();
   });
 });

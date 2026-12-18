@@ -26,7 +26,7 @@ describe('lineOfSalesOrder', () => {
 
 describe('the manual line', () => {
   it('meets gluing, trimming and quality inspecting in order', () => {
-    expect(MANUAL_STATIONS).toEqual([ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING]);
+    expect(MANUAL_STATIONS).toEqual([ROLE.GLUING, ROLE.HAND_TRIMMING, ROLE.QUALITY_INSPECTING]);
     expect(MANUAL_STEP.REVIEWING).toBe(ROLE.MANUAL_REVIEWING);
   });
 

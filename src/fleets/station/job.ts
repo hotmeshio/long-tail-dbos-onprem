@@ -2,11 +2,10 @@
 
 import type { PROCESSING_MODE } from '../spec/protocol';
 
-/** The process type each station step runs as: a value the spec lists, or an agreed extension. */
+/** The process type each station step runs as, from the spec's list: covering is lamination. */
 export const PROCESS_TYPE: Record<string, string> = {
-  edging: 'trimming',
-  mounting: 'mounting',
-  inspecting: 'qc_inspection',
+  covering: 'lamination',
+  trimming: 'trimming',
 };
 
 /** One input file of a job, as a machine reads it from the share. */

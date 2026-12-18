@@ -21,14 +21,14 @@ describe('a set follows the route it pinned', () => {
   it('goes back only to a step the route lets the station send it to, else stops for a person', () => {
     const back = { outcome: SET_OUTCOME.PROBLEM, reason: 'bond-failed' };
     expect(nextSetState(at(ROLE.QUALITY_INSPECTING), { ...back, sendBackTo: ROLE.GLUING }, SHORT).step).toBe(ROLE.GLUING);
-    expect(nextSetState(at(ROLE.QUALITY_INSPECTING), { ...back, sendBackTo: ROLE.TRIMMING }, SHORT)).toMatchObject({
+    expect(nextSetState(at(ROLE.QUALITY_INSPECTING), { ...back, sendBackTo: ROLE.HAND_TRIMMING }, SHORT)).toMatchObject({
       step: MANUAL_STEP.REVIEWING, stoppedAt: ROLE.QUALITY_INSPECTING, reason: 'bond-failed',
     });
   });
 
   it('leaves review only for a station on the route', () => {
     const review = { ...at(MANUAL_STEP.REVIEWING), stoppedAt: ROLE.GLUING, reason: 'x' };
-    expect(nextSetState(review, { next: ROLE.TRIMMING }, SHORT)).toBe(review);
+    expect(nextSetState(review, { next: ROLE.HAND_TRIMMING }, SHORT)).toBe(review);
     expect(nextSetState(review, { next: ROLE.QUALITY_INSPECTING }, SHORT).step).toBe(ROLE.QUALITY_INSPECTING);
   });
 });

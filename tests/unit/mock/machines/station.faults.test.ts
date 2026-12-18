@@ -10,17 +10,17 @@ import { makeStationHarness, type StationHarness } from '../../../helpers/statio
 import { programsOf, striking } from '../../../helpers/trial-program';
 
 const { PRODUCT_ENTRY_SCAN, PROCESS_JOB_CREATE_ACK, PROCESS_START, PROCESS_END, PRODUCT_EXIT, ALARM_OCCURRED, ALARM_CLEARED } = MESSAGE;
-const EDGE = 'edge-01';
-const MOUNT = 'mount-01';
+const EDGE = 'trim-01';
+const MOUNT = 'cover-01';
 const UNIT = { unitId: 'A-1042-1', attempt: 1 };
 
 let rig: StationHarness;
 
-const EDGING = STATION_PROFILE[PROCESS.EDGING];
-const MOUNTING = STATION_PROFILE[PROCESS.MOUNTING];
+const EDGING = STATION_PROFILE[PROCESS.TRIMMING];
+const MOUNTING = STATION_PROFILE[PROCESS.COVERING];
 
 /** One plate of a trial's unit at a station, scanned and answered. */
-async function open(program: TrialProgram, unit = UNIT, at: { process: string; station: string } = { process: PROCESS.EDGING, station: EDGE }): Promise<void> {
+async function open(program: TrialProgram, unit = UNIT, at: { process: string; station: string } = { process: PROCESS.TRIMMING, station: EDGE }): Promise<void> {
   rig = makeStationHarness({ programs: programsOf(program) });
   await rig.start();
   rig.arrive(at.process, 'PL-7', 'need-1', unit);
@@ -80,8 +80,8 @@ describe('MockStation faults a trial programs', () => {
     expect(rig.events(EDGE, PROCESS_END)[0]).toMatchObject({ outcome: PROCESS_OUTCOME.PASS });
   });
 
-  it('works mounting as a covering: its own alarm, measure and the lots it used', async () => {
-    await open(fault(STATION_FAULT.FAULT, { station: { rate: 100, kind: STATION_FAULT.FAULT, at: PROCESS.MOUNTING, route: 'redo' } }), UNIT, { process: PROCESS.MOUNTING, station: MOUNT });
+  it('works covering as a covering: its own alarm, measure and the lots it used', async () => {
+    await open(fault(STATION_FAULT.FAULT, { station: { rate: 100, kind: STATION_FAULT.FAULT, at: PROCESS.COVERING, route: 'redo' } }), UNIT, { process: PROCESS.COVERING, station: MOUNT });
     expect(rig.events(MOUNT, ALARM_OCCURRED)[0]).toMatchObject({ alarm_code: MOUNTING.fault.code, severity: SEVERITY.CRITICAL });
     expect(rig.events(MOUNT, PROCESS_END)[0]).toMatchObject({ execution_status: EXECUTION_STATUS.FAILED, consumed_lots: MOUNTING.consumed });
   });
@@ -101,7 +101,7 @@ describe('MockStation faults a trial programs', () => {
 
   it('runs a plate clean on its second visit', async () => {
     await open(fault(STATION_FAULT.QUALITY_FAIL));
-    rig.arrive(PROCESS.EDGING, 'PL-7', 'need-2', UNIT);
+    rig.arrive(PROCESS.TRIMMING, 'PL-7', 'need-2', UNIT);
     await rig.settle();
     await rig.answer(EDGE);
     expect(rig.events(EDGE, PROCESS_END).map((end) => end.outcome)).toEqual([PROCESS_OUTCOME.FAIL, PROCESS_OUTCOME.PASS]);
@@ -109,12 +109,12 @@ describe('MockStation faults a trial programs', () => {
 
   it('runs clean past the trial\'s faulted tries, at another station, and for a unit no trial names', async () => {
     await open(fault(STATION_FAULT.QUALITY_FAIL), { unitId: 'A-1042-1', attempt: 2 });
-    rig.arrive(PROCESS.EDGING, 'PL-8', 'need-2', { unitId: 'B-9-1', attempt: 1 });
+    rig.arrive(PROCESS.TRIMMING, 'PL-8', 'need-2', { unitId: 'B-9-1', attempt: 1 });
     await rig.settle();
     await rig.answer(EDGE);
     expect(rig.events(EDGE, PROCESS_END).map((end) => end.outcome)).toEqual([PROCESS_OUTCOME.PASS, PROCESS_OUTCOME.PASS]);
     await rig.stop();
-    await open(fault(STATION_FAULT.QUALITY_FAIL, { station: { rate: 100, kind: STATION_FAULT.QUALITY_FAIL, at: 'mounting', route: 'back-one' } }));
+    await open(fault(STATION_FAULT.QUALITY_FAIL, { station: { rate: 100, kind: STATION_FAULT.QUALITY_FAIL, at: 'covering', route: 'back-one' } }));
     expect(rig.events(EDGE, PROCESS_END)[0]).toMatchObject({ outcome: PROCESS_OUTCOME.PASS });
   });
 });

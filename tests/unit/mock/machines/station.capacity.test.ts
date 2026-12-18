@@ -6,16 +6,16 @@ import { spyOnLog } from '../../../helpers/log-spy';
 import { makeStationHarness, processJobFor, type StationHarness } from '../../../helpers/station-harness';
 
 const { PRODUCT_ENTRY_SCAN, PROCESS_START, PROCESS_END } = MESSAGE;
-const EDGE = 'edge-01';
+const EDGE = 'trim-01';
 
 let rig: StationHarness;
 
-/** Two carriers reach the edger and each is sent its own job. */
+/** Two carriers reach the trimmer and each is sent its own job. */
 async function twoCarriers(capacity?: number): Promise<string[]> {
   rig = makeStationHarness({ cycleMs: 30, ...(capacity ? { capacity } : {}) });
   await rig.start();
-  rig.arrive(PROCESS.EDGING, 'PL-1');
-  rig.arrive(PROCESS.EDGING, 'PL-2');
+  rig.arrive(PROCESS.TRIMMING, 'PL-1');
+  rig.arrive(PROCESS.TRIMMING, 'PL-2');
   await rig.settle();
   rig.events(EDGE, PRODUCT_ENTRY_SCAN).forEach((scan, at) => rig.sendJob(EDGE, processJobFor(scan.carrier_id, `A-104${at}`)));
   await rig.settle();

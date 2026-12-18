@@ -7,7 +7,7 @@ import { manualRoles } from '../../../src/config/manual-roles';
 import { HUMAN_ROLES, roles } from '../../../src/config/roles';
 import { ROLE } from '../../../src/modules/constants';
 
-const SET_QUEUES = [ROLE.BATCH_HARVESTING, ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING];
+const SET_QUEUES = [ROLE.BATCH_HARVESTING, ROLE.GLUING, ROLE.HAND_TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING];
 
 const roleOf = (name: string) => {
   const role = manualRoles.find((candidate) => candidate.role === name);
@@ -18,7 +18,7 @@ const roleOf = (name: string) => {
 describe('manualRoles', () => {
   it('declares the harvest, gluing, trimming, quality inspecting and manual reviewing, each worked by a person', () => {
     expect(manualRoles.map((role) => role.role)).toEqual([
-      ROLE.BATCH_HARVESTING, ROLE.PRINT_HARVESTING, ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING,
+      ROLE.BATCH_HARVESTING, ROLE.PRINT_HARVESTING, ROLE.GLUING, ROLE.HAND_TRIMMING, ROLE.QUALITY_INSPECTING, ROLE.MANUAL_REVIEWING,
     ]);
     for (const role of manualRoles) {
       expect(roles).toContain(role);
@@ -41,7 +41,7 @@ describe('manualRoles', () => {
   });
 
   it("gives each station its own form and the set list, and sends a cancelled set to manual reviewing", () => {
-    for (const station of [ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING]) {
+    for (const station of [ROLE.GLUING, ROLE.HAND_TRIMMING, ROLE.QUALITY_INSPECTING]) {
       expect(roleOf(station)).toMatchObject({ form_schema: stationForm(station), list_schema: SET_LIST });
       expect(roleOf(station).properties?.on_cancel).toContain('manual reviewing');
     }
@@ -49,14 +49,14 @@ describe('manualRoles', () => {
   });
 
   it('follows printing with the harvest on the Pace Board, then one station after another', () => {
-    expect(manualRoles.map((role) => role.parent_role)).toEqual([ROLE.PRINTING, undefined, ROLE.BATCH_HARVESTING, ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING]);
+    expect(manualRoles.map((role) => role.parent_role)).toEqual([ROLE.PRINTING, undefined, ROLE.BATCH_HARVESTING, ROLE.GLUING, ROLE.HAND_TRIMMING, ROLE.QUALITY_INSPECTING]);
     expect(roleOf(ROLE.PRINT_HARVESTING)).not.toHaveProperty('ops_visible');
   });
 
   it("opens a portal on the manual line's queues for the reviewer", () => {
     const [portal] = roleOf(ROLE.MANUAL_REVIEWING).portals ?? [];
     const urls = [...portal.counts!, ...portal.rows!.flat()].map((entry) => entry.url);
-    for (const name of [ROLE.MANUAL_REVIEWING, ROLE.PRINTING, ROLE.BATCH_HARVESTING, ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING]) {
+    for (const name of [ROLE.MANUAL_REVIEWING, ROLE.PRINTING, ROLE.BATCH_HARVESTING, ROLE.GLUING, ROLE.HAND_TRIMMING, ROLE.QUALITY_INSPECTING]) {
       expect(urls.some((url) => url.includes(`role=${name}`))).toBe(true);
     }
   });

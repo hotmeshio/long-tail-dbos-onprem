@@ -89,11 +89,11 @@ describe('provisionMachine', () => {
   });
 
   it('starts a station twin with the step it works', async () => {
-    addMachine.mockResolvedValue(added(FLEET.EDGER, 'edge-01', 'edge-01', { process: PROCESS.EDGING }));
-    readTwinSeat.mockResolvedValue({ workflowID: 'twin-edge-01', generation: 0, running: false });
-    await provisionMachine({ data: { fleetId: FLEET.EDGER, machineId: 'edge-01', process: PROCESS.EDGING, recipe: 'edge-insole' } });
-    expect(startWorkflow).toHaveBeenCalledWith(stationTwinWorkflow, { workflowID: 'twin-edge-01' });
-    expect(startTwin.mock.calls[0][0]).toMatchObject({ machineId: 'edge-01', generation: 0, process: PROCESS.EDGING });
+    addMachine.mockResolvedValue(added(FLEET.TRIMMER, 'trim-01', 'trim-01', { process: PROCESS.TRIMMING }));
+    readTwinSeat.mockResolvedValue({ workflowID: 'twin-trim-01', generation: 0, running: false });
+    await provisionMachine({ data: { fleetId: FLEET.TRIMMER, machineId: 'trim-01', process: PROCESS.TRIMMING, recipe: 'edge-insole' } });
+    expect(startWorkflow).toHaveBeenCalledWith(stationTwinWorkflow, { workflowID: 'twin-trim-01' });
+    expect(startTwin.mock.calls[0][0]).toMatchObject({ machineId: 'trim-01', generation: 0, process: PROCESS.TRIMMING });
   });
 
   it('throws when the machine cannot join its fleet, and starts no twin', async () => {

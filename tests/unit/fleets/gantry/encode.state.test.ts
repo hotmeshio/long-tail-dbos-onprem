@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { SentMoves, encodeMove, nestPlates } from '../../../../src/fleets/gantry/encode';
 import { MESSAGE, stableMessageId } from '../../../../src/fleets/spec';
 import { GANTRY_MOVE } from '../../../../src/modules/constants';
+import { GANTRY_UUID } from '../../../../src/floor/tutorial-floor';
 import { keysOf, specKeysOf } from '../../../fixtures/spec-keys';
 import { floorFleet } from '../../../helpers/station-harness';
 
@@ -24,7 +25,7 @@ describe('encodeMove: the state request and restore', () => {
     const sent = new SentMoves();
     const [wire] = encodeMove('line/v1', 'UTC', ident, ask(MESSAGE.REQUEST_GANTRY_STATE), sent);
     const message = JSON.parse(wire.payload);
-    expect(wire.topic).toBe('line/v1/site-1/gantry/host-eqp/gantry-01/commands');
+    expect(wire.topic).toBe(`line/v1/site-1/gantry/host-eqp/${GANTRY_UUID}/commands`);
     expect(keysOf(message)).toEqual(specKeysOf(MESSAGE.REQUEST_GANTRY_STATE));
     expect(message.message_id).toBe(stableMessageId('cmd-ask', MESSAGE.REQUEST_GANTRY_STATE));
     expect(sent.cmdOf(message.message_id)).toBe('cmd-ask');

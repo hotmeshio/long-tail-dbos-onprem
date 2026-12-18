@@ -40,7 +40,7 @@ describe('a manual set', () => {
       state = nextSetState(state, answer);
       steps.push(state.step);
     }
-    expect(steps).toEqual([MANUAL_STEP.HARVESTING, ROLE.GLUING, ROLE.TRIMMING, ROLE.QUALITY_INSPECTING, MANUAL_STEP.DONE]);
+    expect(steps).toEqual([MANUAL_STEP.HARVESTING, ROLE.GLUING, ROLE.HAND_TRIMMING, ROLE.QUALITY_INSPECTING, MANUAL_STEP.DONE]);
     expect(isSetDone(state)).toBe(true);
     expect(state.bagged).toBe(true);
   });

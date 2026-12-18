@@ -43,9 +43,9 @@ export function shareFile(name: string, content: string, orderId = 'A-1042'): { 
 /** The PROCESS job for one carrier and order. */
 export function processJobFor(carrierId: string, orderId = 'A-1042', overrides: Partial<JobBody> = {}): JobBody {
   return {
-    process_job_id: `pj-${orderId}-3-edging`,
+    process_job_id: `pj-${orderId}-3-trimming`,
     process_type: 'trimming',
-    recipe: { recipe_id: 'REC-EDGE-STD', recipe_version: '1', artifacts: [], process_parameters: { bevel: 'V' } },
+    recipe: { recipe_id: 'REC-TRIM-STD', recipe_version: '1', artifacts: [], process_parameters: { bevel: 'V' } },
     processing_mode: PROCESSING_MODE.PROCESS,
     units: [{ product_id: orderId, work_order_id: 'esc-1', carrier_id: carrierId, nest_id: 'nest-01', process_parameters: {} }],
     ...overrides,
@@ -53,9 +53,15 @@ export function processJobFor(carrierId: string, orderId = 'A-1042', overrides: 
 }
 
 /** The mock stations on one in-memory broker and one conveyor, with an observer that hears the line. */
-export function makeStationHarness(settings: Partial<StationSettings> & { glue?: false } = {}, perMachine: Record<string, Partial<StationSettings>> = {}, files: Record<string, Buffer> = {}) {
+export function makeStationHarness(
+  settings: Partial<StationSettings> & { glue?: false; rejectAreas?: string[] } = {},
+  perMachine: Record<string, Partial<StationSettings>> = {},
+  files: Record<string, Buffer> = {},
+) {
   const broker = new Machines.MemoryBroker();
-  const fleets = Object.values(STATION_FLEET).map(floorFleet);
+  // A station named in rejectAreas has a reject area; the floor gives none
+  const withReject = (def: FleetDef['machines'][number]) => (settings.rejectAreas?.includes(def.machineId) ? { ...def, attributes: { ...def.attributes, rejectArea: true } } : def);
+  const fleets = Object.values(STATION_FLEET).map(floorFleet).map((fleet) => ({ ...fleet, machines: fleet.machines.map(withReject) }));
   const fleetOf = (stationId: string) => fleets.find((each) => each.machines.some((m) => m.machineId === stationId))!;
   const machines = fleets.flatMap((each) => each.machines.map((def) => ({ def, fleet: each })));
   const floor = new Floor();

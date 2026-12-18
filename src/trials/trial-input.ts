@@ -1,6 +1,6 @@
 import { ADDON_IDS } from '../knowledge';
 import type { StationProcess } from '../modules/constants';
-import { LINES } from '../modules/manual-line';
+import { siteLines } from '../modules/config';
 import { faultsOf } from './faults';
 import { BASE_SETTINGS, flavorOf } from './flavors';
 import {
@@ -68,7 +68,8 @@ export function trialSettings(input: TrialInput): TrialSettings {
     between(`${area}Rate`, settings[`${area}Rate`], 0, 100);
     oneOf(`${area}Kind`, settings[`${area}Kind`], kindsOf(area));
   }
-  oneOf('line', settings.line, LINES);
+  // A trial runs only on a line this site runs (LINES)
+  oneOf('line', settings.line, siteLines());
   for (const addOn of settings.addons) oneOf('addons', addOn, ADDON_IDS);
   oneOf('pace', settings.pace, Object.values(PACE));
   oneOf('crew', settings.crew, Object.values(CREW));

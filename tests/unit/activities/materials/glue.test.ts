@@ -18,7 +18,7 @@ const LINER: Liner = {
   validUntil: '2026-12-18T16:00:00.000Z', components: ['A-11', 'B-22'], registeredAt: NOW.toISOString(),
 };
 const LOAD = { message_id: 'load-1', carrier_id: 'L17', location_id: 'G1' };
-const message = (event: Record<string, unknown> = LOAD) => ({ siteId: 'site-1', lineId: 'mounter', machineId: 'mount-01', ref: 'load-1', event });
+const message = (event: Record<string, unknown> = LOAD) => ({ siteId: 'site-1', lineId: 'coverer', machineId: 'cover-01', ref: 'load-1', event });
 
 beforeEach(() => {
   for (const fn of [...Object.values(knowledge), escalations.accumulate]) fn.mockReset();
@@ -63,7 +63,7 @@ describe('a station loading glue', () => {
     expect(await answerMaterial(message(), NOW)).toMatchObject({ result: 'ACCEPTED' });
     expect(knowledge.getEntry).toHaveBeenCalledWith({ domain: GLUE.LINERS, key: 'L17' });
     expect(knowledge.setField).toHaveBeenCalledWith({
-      domain: GLUE.BAYS, key: 'mount-01', path: 'bays.G1',
+      domain: GLUE.BAYS, key: 'cover-01', path: 'bays.G1',
       value: { linerId: 'L17', materialId: 'GLUE', lotNumber: 'B4', validUntil: LINER.validUntil, loadedAt: NOW.toISOString() },
     });
     knowledge.setField.mockClear();
@@ -85,9 +85,9 @@ describe('a station loading glue', () => {
   it('clears a bay a liner left, and lists the lots loaded bay by bay', async () => {
     knowledge.removeField.mockResolvedValue({ status: 404 });
     expect(await removeMaterial(message())).toEqual({ removed: false });
-    expect(knowledge.removeField).toHaveBeenCalledWith({ domain: GLUE.BAYS, key: 'mount-01', path: 'bays.G1' });
+    expect(knowledge.removeField).toHaveBeenCalledWith({ domain: GLUE.BAYS, key: 'cover-01', path: 'bays.G1' });
     knowledge.getEntry.mockResolvedValue({ status: 200, data: { data: { bays: { G1: { linerId: 'L17', lotNumber: 'B4' } } } } });
-    expect(await loadedLots('mount-01')).toEqual([{ bay: 'G1', linerId: 'L17', lotNumber: 'B4' }]);
+    expect(await loadedLots('cover-01')).toEqual([{ bay: 'G1', linerId: 'L17', lotNumber: 'B4' }]);
   });
 });
 

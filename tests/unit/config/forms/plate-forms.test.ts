@@ -26,7 +26,7 @@ describe('plate forms', () => {
 
   it('accepts a station id and refuses a serial in its place', () => {
     const pattern = new RegExp(PLATE_IN_INPUT_SCHEMA.properties.machineId.pattern);
-    expect('edge-01').toMatch(pattern);
+    expect('trim-01').toMatch(pattern);
     expect('EDGE 01').not.toMatch(pattern);
   });
 });

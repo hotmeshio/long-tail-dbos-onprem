@@ -1,7 +1,7 @@
 [
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/telemetry",
+    "topic": "line/v1/site-1/gantry/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/telemetry",
     "payload": {
       "message_name": "connection_status",
       "schema_version": "1.2",
@@ -11,7 +11,7 @@
       "local_timezone": "America/Chicago",
       "site_id": "site-1",
       "line_id": "gantry",
-      "machine_id": "gantry-01",
+      "machine_id": "<uuid>",
       "publisher_id": "gantry-01",
       "responding_to_uuid": null,
       "station_id": "gantry-01",
@@ -30,7 +30,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
+    "topic": "line/v1/site-1/gantry/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
     "payload": {
       "message_name": "gantry_state",
       "schema_version": "1.2",
@@ -40,7 +40,7 @@
       "local_timezone": "America/Chicago",
       "site_id": "site-1",
       "line_id": "gantry",
-      "machine_id": "gantry-01",
+      "machine_id": "<uuid>",
       "publisher_id": "gantry-01",
       "responding_to_uuid": null,
       "station_id": "gantry-01",
@@ -95,7 +95,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "line/v1/site-1/gantry/host-eqp/gantry-01/commands",
+    "topic": "line/v1/site-1/gantry/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
     "payload": {
       "message_name": "schedule_gantry",
       "schema_version": "1.2",
@@ -105,7 +105,7 @@
       "local_timezone": "America/Chicago",
       "site_id": "site-1",
       "line_id": "gantry",
-      "machine_id": "gantry-01",
+      "machine_id": "<uuid>",
       "publisher_id": "automation_manager",
       "responding_to_uuid": null,
       "retry": 0,
@@ -124,7 +124,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
+    "topic": "line/v1/site-1/gantry/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
     "payload": {
       "message_name": "schedule_gantry_ack",
       "schema_version": "1.2",
@@ -134,7 +134,7 @@
       "local_timezone": "America/Chicago",
       "site_id": "site-1",
       "line_id": "gantry",
-      "machine_id": "gantry-01",
+      "machine_id": "<uuid>",
       "publisher_id": "gantry-01",
       "responding_to_uuid": "<uuid>",
       "station_id": "gantry-01",
@@ -156,7 +156,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
+    "topic": "line/v1/site-1/gantry/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
     "payload": {
       "message_name": "product_unload",
       "schema_version": "1.2",
@@ -166,7 +166,7 @@
       "local_timezone": "America/Chicago",
       "site_id": "site-1",
       "line_id": "gantry",
-      "machine_id": "gantry-01",
+      "machine_id": "<uuid>",
       "publisher_id": "gantry-01",
       "responding_to_uuid": null,
       "station_id": "gantry-01",
@@ -187,7 +187,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "line/v1/site-1/gantry/host-eqp/gantry-01/commands",
+    "topic": "line/v1/site-1/gantry/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
     "payload": {
       "message_name": "event_receipt",
       "schema_version": "1.2",
@@ -197,7 +197,7 @@
       "local_timezone": "America/Chicago",
       "site_id": "site-1",
       "line_id": "gantry",
-      "machine_id": "gantry-01",
+      "machine_id": "<uuid>",
       "publisher_id": "automation_manager",
       "responding_to_uuid": "<uuid>",
       "retry_attempt_no": 0,
@@ -209,7 +209,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
+    "topic": "line/v1/site-1/gantry/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
     "payload": {
       "message_name": "product_placed",
       "schema_version": "1.2",
@@ -219,7 +219,7 @@
       "local_timezone": "America/Chicago",
       "site_id": "site-1",
       "line_id": "gantry",
-      "machine_id": "gantry-01",
+      "machine_id": "<uuid>",
       "publisher_id": "gantry-01",
       "responding_to_uuid": null,
       "station_id": "gantry-01",
@@ -245,7 +245,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "line/v1/site-1/gantry/host-eqp/gantry-01/commands",
+    "topic": "line/v1/site-1/gantry/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
     "payload": {
       "message_name": "event_receipt",
       "schema_version": "1.2",
@@ -255,7 +255,7 @@
       "local_timezone": "America/Chicago",
       "site_id": "site-1",
       "line_id": "gantry",
-      "machine_id": "gantry-01",
+      "machine_id": "<uuid>",
       "publisher_id": "automation_manager",
       "responding_to_uuid": "<uuid>",
       "retry_attempt_no": 0,
@@ -267,7 +267,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "line/v1/site-1/gantry/host-eqp/gantry-01/commands",
+    "topic": "line/v1/site-1/gantry/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
     "payload": {
       "message_name": "schedule_gantry",
       "schema_version": "1.2",
@@ -277,7 +277,7 @@
       "local_timezone": "America/Chicago",
       "site_id": "site-1",
       "line_id": "gantry",
-      "machine_id": "gantry-01",
+      "machine_id": "<uuid>",
       "publisher_id": "automation_manager",
       "responding_to_uuid": null,
       "retry": 0,
@@ -295,7 +295,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
+    "topic": "line/v1/site-1/gantry/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
     "payload": {
       "message_name": "schedule_gantry_ack",
       "schema_version": "1.2",
@@ -305,7 +305,7 @@
       "local_timezone": "America/Chicago",
       "site_id": "site-1",
       "line_id": "gantry",
-      "machine_id": "gantry-01",
+      "machine_id": "<uuid>",
       "publisher_id": "gantry-01",
       "responding_to_uuid": "<uuid>",
       "station_id": "gantry-01",
@@ -327,7 +327,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
+    "topic": "line/v1/site-1/gantry/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
     "payload": {
       "message_name": "product_placed",
       "schema_version": "1.2",
@@ -337,7 +337,7 @@
       "local_timezone": "America/Chicago",
       "site_id": "site-1",
       "line_id": "gantry",
-      "machine_id": "gantry-01",
+      "machine_id": "<uuid>",
       "publisher_id": "gantry-01",
       "responding_to_uuid": null,
       "station_id": "gantry-01",
@@ -363,7 +363,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "line/v1/site-1/gantry/host-eqp/gantry-01/commands",
+    "topic": "line/v1/site-1/gantry/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
     "payload": {
       "message_name": "event_receipt",
       "schema_version": "1.2",
@@ -373,7 +373,7 @@
       "local_timezone": "America/Chicago",
       "site_id": "site-1",
       "line_id": "gantry",
-      "machine_id": "gantry-01",
+      "machine_id": "<uuid>",
       "publisher_id": "automation_manager",
       "responding_to_uuid": "<uuid>",
       "retry_attempt_no": 0,
@@ -385,7 +385,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "line/v1/site-1/gantry/host-eqp/gantry-01/commands",
+    "topic": "line/v1/site-1/gantry/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
     "payload": {
       "message_name": "request_gantry_state",
       "schema_version": "1.2",
@@ -395,7 +395,7 @@
       "local_timezone": "America/Chicago",
       "site_id": "site-1",
       "line_id": "gantry",
-      "machine_id": "gantry-01",
+      "machine_id": "<uuid>",
       "publisher_id": "automation_manager",
       "responding_to_uuid": null,
       "retry": 0,
@@ -406,7 +406,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
+    "topic": "line/v1/site-1/gantry/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
     "payload": {
       "message_name": "gantry_state",
       "schema_version": "1.2",
@@ -416,7 +416,7 @@
       "local_timezone": "America/Chicago",
       "site_id": "site-1",
       "line_id": "gantry",
-      "machine_id": "gantry-01",
+      "machine_id": "<uuid>",
       "publisher_id": "gantry-01",
       "responding_to_uuid": "<uuid>",
       "station_id": "gantry-01",
@@ -475,7 +475,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
+    "topic": "line/v1/site-1/gantry/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
     "payload": {
       "message_name": "product_exit",
       "schema_version": "1.2",
@@ -485,7 +485,7 @@
       "local_timezone": "America/Chicago",
       "site_id": "site-1",
       "line_id": "gantry",
-      "machine_id": "gantry-01",
+      "machine_id": "<uuid>",
       "publisher_id": "gantry-01",
       "responding_to_uuid": null,
       "station_id": "gantry-01",
@@ -497,7 +497,7 @@
       "process_job_id": "twin-p1s-01-13-printing~A-1042-1",
       "product_id": "A-1042-1",
       "departure_reason": "NORMAL_TRANSFER",
-      "destination_station_id": "mount-01",
+      "destination_station_id": "cover-01",
       "payload": {},
       "metadata": {},
       "user_data": {}
@@ -505,7 +505,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "line/v1/site-1/gantry/host-eqp/gantry-01/commands",
+    "topic": "line/v1/site-1/gantry/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
     "payload": {
       "message_name": "event_receipt",
       "schema_version": "1.2",
@@ -515,7 +515,7 @@
       "local_timezone": "America/Chicago",
       "site_id": "site-1",
       "line_id": "gantry",
-      "machine_id": "gantry-01",
+      "machine_id": "<uuid>",
       "publisher_id": "automation_manager",
       "responding_to_uuid": "<uuid>",
       "retry_attempt_no": 0,
@@ -527,7 +527,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
+    "topic": "line/v1/site-1/gantry/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
     "payload": {
       "message_name": "gantry_auto_start",
       "schema_version": "1.2",
@@ -537,7 +537,7 @@
       "local_timezone": "America/Chicago",
       "site_id": "site-1",
       "line_id": "gantry",
-      "machine_id": "gantry-01",
+      "machine_id": "<uuid>",
       "publisher_id": "gantry-01",
       "responding_to_uuid": null,
       "station_id": "gantry-01",
@@ -557,7 +557,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "line/v1/site-1/gantry/host-eqp/gantry-01/commands",
+    "topic": "line/v1/site-1/gantry/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
     "payload": {
       "message_name": "event_receipt",
       "schema_version": "1.2",
@@ -567,7 +567,7 @@
       "local_timezone": "America/Chicago",
       "site_id": "site-1",
       "line_id": "gantry",
-      "machine_id": "gantry-01",
+      "machine_id": "<uuid>",
       "publisher_id": "automation_manager",
       "responding_to_uuid": "<uuid>",
       "retry_attempt_no": 0,
@@ -579,7 +579,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/events",
+    "topic": "line/v1/site-1/gantry/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
     "payload": {
       "message_name": "gantry_auto_complete",
       "schema_version": "1.2",
@@ -589,7 +589,7 @@
       "local_timezone": "America/Chicago",
       "site_id": "site-1",
       "line_id": "gantry",
-      "machine_id": "gantry-01",
+      "machine_id": "<uuid>",
       "publisher_id": "gantry-01",
       "responding_to_uuid": null,
       "station_id": "gantry-01",
@@ -610,7 +610,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "line/v1/site-1/gantry/host-eqp/gantry-01/commands",
+    "topic": "line/v1/site-1/gantry/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
     "payload": {
       "message_name": "event_receipt",
       "schema_version": "1.2",
@@ -620,7 +620,7 @@
       "local_timezone": "America/Chicago",
       "site_id": "site-1",
       "line_id": "gantry",
-      "machine_id": "gantry-01",
+      "machine_id": "<uuid>",
       "publisher_id": "automation_manager",
       "responding_to_uuid": "<uuid>",
       "retry_attempt_no": 0,
@@ -632,7 +632,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "line/v1/site-1/gantry/eqp-host/gantry-01/telemetry",
+    "topic": "line/v1/site-1/gantry/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/telemetry",
     "payload": {
       "message_name": "connection_status",
       "schema_version": "1.2",
@@ -642,7 +642,7 @@
       "local_timezone": "America/Chicago",
       "site_id": "site-1",
       "line_id": "gantry",
-      "machine_id": "gantry-01",
+      "machine_id": "<uuid>",
       "publisher_id": "gantry-01",
       "responding_to_uuid": null,
       "station_id": "gantry-01",

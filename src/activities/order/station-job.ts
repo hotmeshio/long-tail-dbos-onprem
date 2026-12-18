@@ -16,18 +16,16 @@ export interface Share { host: string; name: string }
 const CONTENT_TYPE: Record<string, string> = { '3mf': 'model/3mf', json: 'application/json' };
 const OCTET = 'application/octet-stream';
 
-/** The files each station reads: edging and mounting the frame's outline, inspecting the prescription. */
+/** The files each station reads: both work to the part's outline. */
 const FILES: Record<StationProcess, readonly string[]> = {
-  [PROCESS.EDGING]: ['frame'],
-  [PROCESS.MOUNTING]: ['frame'],
-  [PROCESS.INSPECTING]: ['prescription'],
+  [PROCESS.COVERING]: ['frame'],
+  [PROCESS.TRIMMING]: ['frame'],
 };
 
-/** Settings every product a station runs shares: edging cuts and grinds, mounting heats, glues and rolls a cover. */
+/** Settings every product a station runs shares: covering heats, glues and rolls a cover; trimming cuts and grinds. */
 const RECIPE_PARAMETERS: Record<StationProcess, Record<string, unknown>> = {
-  [PROCESS.EDGING]: { cut_tolerance_mm: 0.5, grind: true },
-  [PROCESS.MOUNTING]: { heater_temp_c: 240, glue_ratio: '8:2', roller_small_s: 9, roller_large_s: 5.5 },
-  [PROCESS.INSPECTING]: { standard: 'ANSI-Z80.1' },
+  [PROCESS.COVERING]: { heater_temp_c: 240, glue_ratio: '8:2', roller_small_s: 9, roller_large_s: 5.5 },
+  [PROCESS.TRIMMING]: { cut_tolerance_mm: 0.5, grind: true },
 };
 
 /** A file on the site's share, as a UNC path: `\\site-1\manufacturing\<order dir>\<name>`. */
@@ -48,11 +46,9 @@ function artifactOf(escalationId: string, input: StagedItem, share: Share, asset
   };
 }
 
-function unitParameters(input: StagedItem, process: StationProcess): Record<string, unknown> {
-  if (process === PROCESS.EDGING) return {};
-  if (process === PROCESS.MOUNTING) return { cover_type: input.coating };
-  return { right: input.prescription.right, left: input.prescription.left, pd_mm: input.prescription.pd };
-}
+/** What one product asks of a station beyond its recipe: covering the cover it takes. */
+const unitParameters = (input: StagedItem, process: StationProcess): Record<string, unknown> =>
+  (process === PROCESS.COVERING ? { cover_type: input.coating } : {});
 
 /** The job each station runs for an order of the sales order: the work order is the sales order's run. */
 export function stationJobs(escalationId: string, input: StagedItem, share: Share): Record<StationProcess, StationJob> {
@@ -63,5 +59,5 @@ export function stationJobs(escalationId: string, input: StagedItem, share: Shar
     recipeParameters: RECIPE_PARAMETERS[process],
     unitParameters: unitParameters(input, process),
   });
-  return { [PROCESS.MOUNTING]: jobOf(PROCESS.MOUNTING), [PROCESS.EDGING]: jobOf(PROCESS.EDGING), [PROCESS.INSPECTING]: jobOf(PROCESS.INSPECTING) };
+  return { [PROCESS.COVERING]: jobOf(PROCESS.COVERING), [PROCESS.TRIMMING]: jobOf(PROCESS.TRIMMING) };
 }

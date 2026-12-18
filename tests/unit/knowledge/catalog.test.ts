@@ -32,7 +32,7 @@ describe('addOnChecks', () => {
   });
 
   it('asks a station only for the add-ons it checks', () => {
-    expect(addOnChecks([A], CATALOG, ROLE.TRIMMING).map((item) => item.id)).toEqual(['addon:A-1040:textured-finish']);
+    expect(addOnChecks([A], CATALOG, ROLE.HAND_TRIMMING).map((item) => item.id)).toEqual(['addon:A-1040:textured-finish']);
     expect(addOnChecks([A], CATALOG, ROLE.GLUING)).toEqual([]);
   });
 

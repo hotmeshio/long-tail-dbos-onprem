@@ -71,7 +71,7 @@ describe('MockGantry', () => {
     expect(names().slice(3)).toEqual([MESSAGE.PRODUCT_EXIT, MESSAGE.GANTRY_AUTO_START, MESSAGE.GANTRY_AUTO_COMPLETE]);
     const [exit] = events(MESSAGE.PRODUCT_EXIT);
     expect(keysOf(exit)).toEqual(specKeysOf(MESSAGE.PRODUCT_EXIT));
-    expect(exit).toMatchObject({ carrier_id: 'PL-7', product_id: 'A-1042-1', process_job_id: sent.process_job_id, departure_reason: DEPARTURE.NORMAL_TRANSFER, destination_station_id: 'mount-01' });
+    expect(exit).toMatchObject({ carrier_id: 'PL-7', product_id: 'A-1042-1', process_job_id: sent.process_job_id, departure_reason: DEPARTURE.NORMAL_TRANSFER, destination_station_id: 'cover-01' });
     expect(events(MESSAGE.GANTRY_AUTO_COMPLETE)[0]).toMatchObject({ action_type: 'refill', refill_reason: 'idle', quantity: 1 });
     expect(keysOf(events(MESSAGE.GANTRY_AUTO_COMPLETE)[0])).toEqual(specKeysOf(MESSAGE.GANTRY_AUTO_COMPLETE));
     expect(entered).toEqual(['PL-7']);

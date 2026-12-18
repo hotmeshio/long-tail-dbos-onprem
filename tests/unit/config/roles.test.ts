@@ -8,7 +8,7 @@ import {
 import { OUTCOME, ROLE } from '../../../src/modules/constants';
 
 const MACHINE_ROLES = [ROLE.PRINTER, ROLE.GANTRY, ROLE.STATION];
-const NEED_ROLES = [ROLE.PRINTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING];
+const NEED_ROLES = [ROLE.PRINTING, ROLE.COVERING, ROLE.TRIMMING];
 const roleOf = (name: string) => {
   const found = roles.find((entry) => entry.role === name);
   if (!found) throw new Error(`no role ${name}`);
@@ -43,7 +43,7 @@ describe('roles', () => {
   });
 
   it('charts the floor as one sequence from prioritizing to the bag, then the reviewer', () => {
-    const sequence = [ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.HARVESTING, ROLE.MOUNTING, ROLE.EDGING, ROLE.INSPECTING, ROLE.PACKAGING, ROLE.COLLATING, ROLE.AUTOMATED_REVIEWING];
+    const sequence = [ROLE.PRIORITIZING, ROLE.PRINTING, ROLE.HARVESTING, ROLE.COVERING, ROLE.TRIMMING, ROLE.PACKAGING, ROLE.COLLATING, ROLE.AUTOMATED_REVIEWING];
     sequence.forEach((name, i) => {
       const entry = roleOf(name);
       expect(entry.ops_visible).toBe(true);
@@ -52,7 +52,7 @@ describe('roles', () => {
       expect(entry.target_per_hour).toBeGreaterThan(0);
       expect(entry.priority_threshold_minutes).toBe(entry.sla_minutes);
     });
-    expect(sequence.map((name) => roleOf(name).title)).toEqual(['Prioritizing', 'Printing', 'Harvesting', 'Mounting', 'Edging', 'Inspecting', 'Packaging', 'Collating', 'Reviewing']);
+    expect(sequence.map((name) => roleOf(name).title)).toEqual(['Prioritizing', 'Printing', 'Harvesting', 'Covering', 'Trimming', 'Packaging', 'Collating', 'Reviewing']);
     expect(roleOf(ROLE.PRINTING).ops_home_default).toBe(true);
   });
 
@@ -67,7 +67,7 @@ describe('roles', () => {
     expect(portal.key).toBe('floor');
     const urls = JSON.stringify(portal);
     for (const name of [ROLE.AUTOMATED_REVIEWING, ROLE.PRIORITIZING, ...NEED_ROLES, ROLE.PACKAGING]) expect(urls).toContain(`role=${name}`);
-    expect(urls.indexOf(`role=${ROLE.MOUNTING}`)).toBeLessThan(urls.indexOf(`role=${ROLE.EDGING}`));
+    expect(urls.indexOf(`role=${ROLE.COVERING}`)).toBeLessThan(urls.indexOf(`role=${ROLE.TRIMMING}`));
   });
 
   it('gives the plate stops their form and list, keyed by printer', () => {

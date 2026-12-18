@@ -20,9 +20,8 @@ export interface LineRoute {
 
 const LABEL: Record<string, string> = {
   [ORDER_STEP.PRINTING]: 'Print it again',
-  [ORDER_STEP.MOUNTING]: 'Mounting',
-  [ORDER_STEP.EDGING]: 'Edging',
-  [ORDER_STEP.INSPECTING]: 'Inspecting',
+  [ORDER_STEP.COVERING]: 'Covering',
+  [ORDER_STEP.TRIMMING]: 'Trimming',
   [ORDER_STEP.PACKAGING]: 'Final inspection',
 };
 
@@ -34,8 +33,8 @@ export function routeOf(stations: StationProcess[]): LineRoute {
   return { stations, steps: [...returns, option(ORDER_STEP.PACKAGING)], returns };
 }
 
-/** The line this site runs: mounting, then edging, then inspecting. */
-export const LINE_STATIONS: StationProcess[] = [PROCESS.MOUNTING, PROCESS.EDGING, PROCESS.INSPECTING];
+/** The line this site runs: covering, then trimming. */
+export const LINE_STATIONS: StationProcess[] = [PROCESS.COVERING, PROCESS.TRIMMING];
 export const SITE_ROUTE: LineRoute = routeOf(LINE_STATIONS);
 
 /** Whether a station on the route works the step. */

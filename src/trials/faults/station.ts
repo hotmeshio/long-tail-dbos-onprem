@@ -13,13 +13,12 @@ export const STATION_FAULT = {
   ABORTED: 'aborted',
 } as const;
 
-const EDGING = STATION_PROFILE[PROCESS.EDGING];
-const MOUNTING = STATION_PROFILE[PROCESS.MOUNTING];
-const INSPECTING = STATION_PROFILE[PROCESS.INSPECTING];
-/** One alarm at edging and at mounting, as the docs name them: `edging 1002 Safety guard open, mounting ...`. */
+const COVERING = STATION_PROFILE[PROCESS.COVERING];
+const TRIMMING = STATION_PROFILE[PROCESS.TRIMMING];
+/** One alarm at covering and at trimming, as the docs name them: `covering 3004 Vacuum not achieved, trimming ...`. */
 const byStation = (alarmOf: (profile: StationProfile) => StationAlarm) => {
   const named = (name: string, { code, text }: StationAlarm) => `${name} ${code} ${text}`;
-  return `${named(PROCESS.EDGING, alarmOf(EDGING))}, ${named(PROCESS.MOUNTING, alarmOf(MOUNTING))}`;
+  return `${named(PROCESS.COVERING, alarmOf(COVERING))}, ${named(PROCESS.TRIMMING, alarmOf(TRIMMING))}`;
 };
 
 export const STATION_FAULTS: Fault[] = [
@@ -27,7 +26,7 @@ export const STATION_FAULTS: Fault[] = [
     id: STATION_FAULT.SCAN_MISSED,
     area: AREA.STATION,
     label: 'Cannot read the label',
-    emits: `${SCAN_TRIES} \`product_entry_scan\` NO_READ, then \`alarm_occurred\` WARNING ${EDGING.unreadable.code} ${EDGING.unreadable.text} while it holds the plate, then a READ and \`alarm_cleared\``,
+    emits: `${SCAN_TRIES} \`product_entry_scan\` NO_READ, then \`alarm_occurred\` WARNING ${TRIMMING.unreadable.code} ${TRIMMING.unreadable.text} while it holds the plate, then a READ and \`alarm_cleared\``,
     impact: 'The plate is sound; only its label cannot be read, and the station holds it at the entry',
     route: 'The warning is recorded and the station keeps running; the read starts the visit',
     recovery: 'A person cleans or replaces the label and the station reads it',
@@ -36,7 +35,7 @@ export const STATION_FAULTS: Fault[] = [
     id: STATION_FAULT.RECIPE_UNAVAILABLE,
     area: AREA.STATION,
     label: 'Cannot use its files',
-    emits: `\`process_job_create_ack\` REJECTED, \`reason_code\` RECIPE_UNAVAILABLE (edging: ${EDGING.refusal}; mounting: ${MOUNTING.refusal}), exit REJECTED_ENTRY`,
+    emits: `\`process_job_create_ack\` REJECTED, \`reason_code\` RECIPE_UNAVAILABLE (covering: ${COVERING.refusal}; trimming: ${TRIMMING.refusal}), exit REJECTED_ENTRY`,
     impact: "The station never touched the plate; it cannot work from the job's files. The station itself is sound",
     route: 'The need fails: the unit goes to automated reviewing',
     recovery: 'The reviewer routes the unit per the trial',
@@ -55,7 +54,7 @@ export const STATION_FAULTS: Fault[] = [
     area: AREA.STATION,
     label: 'Faults',
     emits: `\`alarm_occurred\` CRITICAL (${byStation((profile) => profile.fault)}), \`process_end\` FAILED, exit MANUAL_REMOVAL`,
-    impact: "The cycle stopped part way (edging's guard opened mid-cut, mounting lost its vacuum), so the plate may be partly worked. The station needs a person",
+    impact: "The cycle stopped part way (covering lost its vacuum, trimming's guard opened mid-cut), so the plate may be partly worked. The station needs a person",
     route: 'The need is lost: the unit goes to automated reviewing, and the station to station servicing, holding its plates on the conveyor',
     recovery: 'The crew signs the station back; the reviewer routes the unit per the trial',
   },
@@ -63,7 +62,7 @@ export const STATION_FAULTS: Fault[] = [
     id: STATION_FAULT.QUALITY_FAIL,
     area: AREA.STATION,
     label: 'Fails the plate',
-    emits: `\`process_end\` COMPLETED, \`outcome\` FAIL, defect ${EDGING.defect} (${EDGING.measure.name}), ${MOUNTING.defect} (${MOUNTING.measure.name}) or ${INSPECTING.defect} out of tolerance, exit MANUAL_REMOVAL`,
+    emits: `\`process_end\` COMPLETED, \`outcome\` FAIL, defect ${COVERING.defect} (${COVERING.measure.name}) or ${TRIMMING.defect} (${TRIMMING.measure.name}) out of tolerance, exit MANUAL_REMOVAL`,
     impact: 'The work is out of tolerance; the station is sound. The plate may be reworked or printed again',
     route: 'The need fails: the unit goes to automated reviewing',
     recovery: 'The reviewer routes the unit per the trial',

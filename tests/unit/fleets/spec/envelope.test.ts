@@ -47,15 +47,15 @@ describe('siteMessage', () => {
 
 describe('stationMessage', () => {
   it('adds the station fields and publishes as the station', () => {
-    const message = stationMessage('process_start', { ...SCOPE, stationId: 'edge-01', recipeId: 'REC-EDGE-STD' }, { messageId: 'm-2', at: AT, respondingTo: 'm-1' }, { carrier_id: 'PL-1' }, { a: 1 });
+    const message = stationMessage('process_start', { ...SCOPE, stationId: 'trim-01', recipeId: 'REC-TRIM-STD' }, { messageId: 'm-2', at: AT, respondingTo: 'm-1' }, { carrier_id: 'PL-1' }, { a: 1 });
     expect(message).toMatchObject({
-      publisher_id: 'edge-01', station_id: 'edge-01', operator_id: null, shift_id: null, recipe_id: 'REC-EDGE-STD',
+      publisher_id: 'trim-01', station_id: 'trim-01', operator_id: null, shift_id: null, recipe_id: 'REC-TRIM-STD',
       responding_to_uuid: 'm-1', retry: 0, carrier_id: 'PL-1', payload: { a: 1 },
     });
   });
 
   it('writes no time for a Last Will', () => {
-    const will = stationMessage('connection_status', { ...SCOPE, stationId: 'edge-01' }, { messageId: 'm-3', at: null }, {});
+    const will = stationMessage('connection_status', { ...SCOPE, stationId: 'trim-01' }, { messageId: 'm-3', at: null }, {});
     expect(will).toMatchObject({ ts: null, local_ts: null, recipe_id: null });
   });
 });

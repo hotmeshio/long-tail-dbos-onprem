@@ -16,14 +16,14 @@ describe('PROVISION_MACHINE_INPUT_SCHEMA', () => {
   });
 
   it('offers each fleet by name', () => {
-    expect(fields.fleetId['x-lt-options'].map((option: { value: string }) => option.value)).toEqual([FLEET.PRINTER, FLEET.GANTRY, FLEET.MOUNTER, FLEET.EDGER, FLEET.INSPECTOR]);
+    expect(fields.fleetId['x-lt-options'].map((option: { value: string }) => option.value)).toEqual([FLEET.PRINTER, FLEET.GANTRY, FLEET.COVERER, FLEET.TRIMMER]);
   });
 
   it('shows the printer fields for a printer and the station fields for a station', () => {
     expect(fields.model['x-lt-showIf']).toBe('input.fleetId=printer');
-    const printerOnly = ['input.fleetId!=gantry', 'input.fleetId!=mounter', 'input.fleetId!=edger', 'input.fleetId!=inspector'];
+    const printerOnly = ['input.fleetId!=gantry', 'input.fleetId!=coverer', 'input.fleetId!=trimmer'];
     for (const name of ['position', 'filament', 'nozzle'] as const) expect(fields[name]['x-lt-showIf']).toEqual(printerOnly);
-    expect(fields.plateType['x-lt-showIf']).toEqual(['input.fleetId!=printer', 'input.fleetId!=mounter', 'input.fleetId!=edger', 'input.fleetId!=inspector']);
+    expect(fields.plateType['x-lt-showIf']).toEqual(['input.fleetId!=printer', 'input.fleetId!=coverer', 'input.fleetId!=trimmer']);
     expect(fields.recipe['x-lt-showIf']).toEqual(['input.fleetId!=printer', 'input.fleetId!=gantry']);
   });
 
