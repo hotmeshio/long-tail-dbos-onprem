@@ -13,6 +13,7 @@ export const GANTRY_COMMANDS: FleetCommands = {
       op: MESSAGE.REQUEST_GANTRY_STATE,
       does: 'Asks the gantry what it holds: each slot of its nest, the plate in its gripper, the action it is on and the actions it has queued. '
         + 'It answers with gantry_state.',
+      reply: true,
     },
     {
       op: MESSAGE.RESTORE_GANTRY_STATE,
@@ -27,6 +28,7 @@ export const GANTRY_COMMANDS: FleetCommands = {
         },
       },
       required: ['nest'],
+      reply: true,
     },
   ],
 };

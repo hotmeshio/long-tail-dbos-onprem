@@ -19,6 +19,8 @@ describe('gantryCodec', () => {
 
   it('is sent handoffs and its state request and restore, receipts what the spec receipts, and names each alarm occurrence once', () => {
     expect(rowOpNames(codec)).toEqual(['request_gantry_state', 'restore_gantry_state']);
+    // The gantry answers both with gantry_state, which resolves the command's row with its data
+    expect(codec.rowOps?.map((entry) => (typeof entry === 'string' ? entry : entry.reply))).toEqual([true, true]);
     expect(codec.controlOps).toEqual([]);
     expect(typeof codec.receipt).toBe('function');
     expect(codec.alarmIds).toBe('occurrence');

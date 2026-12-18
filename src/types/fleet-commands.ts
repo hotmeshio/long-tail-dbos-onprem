@@ -7,6 +7,8 @@ export interface FleetCommand {
   args?: Record<string, Record<string, unknown>>;
   /** The args it cannot run without. */
   required?: readonly string[];
+  /** The machine answers it, and the answer resolves the command's row. Otherwise it is sent once and done. */
+  reply?: boolean;
 }
 
 /** Every command a family of machines may be sent. */
