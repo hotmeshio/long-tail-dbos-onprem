@@ -82,6 +82,13 @@ describe('a person steps in on the gantry', () => {
     expect(parked.metadata).toMatchObject({ jobId: gantryActionId(`${ID}-2-working`), parameters: { action: GANTRY_MOVE.UNLOAD, targetMachineId: 'PRN-001', plateType: 'textured-pei', printerLocation: 'line-01-P01' } });
     expect(waitConfig(waits, `${ID}-2-working-watch`).metadata).toMatchObject({ printer: 'PRN-001', unitId: 'T-8407' });
   });
+
+  it('keeps the printer\'s line and the finished print the broker bound, so schedule_gantry names both', async () => {
+    scriptWaits(waits, { [`${ID}-1-waiting`]: { ...UNLOAD_STOP, line: 'line-03', printJobId: 'twin-p1s-01-4-printing' }, [`${ID}-2-working-watch`]: null });
+    await gantryTwin(input);
+    const parked = vi.mocked(handoff.openHandoff).mock.calls[0][0] as any;
+    expect(parked.metadata.parameters).toMatchObject({ printerLocation: 'line-03-P01', printJobId: 'twin-p1s-01-4-printing~T-8407' });
+  });
 });
 
 describe('the gantry works one action', () => {

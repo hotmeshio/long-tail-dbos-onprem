@@ -87,7 +87,8 @@ export function specReader(root: string, fleet: FleetDef, events: EventReader) {
     const name = msg.message_name;
     if (at.channel === SPEC_CHANNEL.TELEMETRY) return name === MESSAGE.CONNECTION_STATUS ? [presence(ident, msg, retained)] : [];
     if (at.channel !== SPEC_CHANNEL.EVENTS) return [];
-    if (name === MESSAGE.ALARM_OCCURRED || name === MESSAGE.ALARM_CLEARED) return [alarm(ident, msg), ...heldPlate(ident, msg)];
+    // The plate an action held goes first, so a watch the alarm ends has already read it
+    if (name === MESSAGE.ALARM_OCCURRED || name === MESSAGE.ALARM_CLEARED) return [...heldPlate(ident, msg), alarm(ident, msg)];
     return events(ident, msg, line);
   }
 

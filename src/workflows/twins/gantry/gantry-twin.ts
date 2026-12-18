@@ -81,6 +81,8 @@ async function awaitStop(key: string, input: GantryTwinInput, twin: GantryTwinSt
       move: (wake.move as GantryMove | undefined) ?? null,
       carrierId: wake.carrierId ?? null,
       unitId: wake.unitId ?? null,
+      line: wake.line ?? null,
+      printJobId: wake.printJobId ?? null,
     },
   };
 }

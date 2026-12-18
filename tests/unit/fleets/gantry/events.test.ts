@@ -94,11 +94,11 @@ describe('gantryEvents', () => {
     expect(released.body?.body).toMatchObject({ event: JOB_EVENT.RELEASED, jobId: 'job-1', carrierId: 'PL-7' });
   });
 
-  it('ties an alarm to its action, and tells the action which plate it held when it stopped', () => {
+  it('tells the action which plate it held before the alarm that stops it, so the watch the alarm ends has read the plate', () => {
     const out = decode(fromGantry(MESSAGE.ALARM_OCCURRED, { alarm_uuid: 'a-1', alarm_code: GANTRY_ALARM.JAM, severity: 'CRITICAL', active: true, carrier_id: 'PL-7' }));
     expect(bodies(out)).toEqual([
-      { channel: 'alarm', body: expect.objectContaining({ code: GANTRY_ALARM.JAM, jobId: ACTION, active: true }) },
       { channel: 'job', body: expect.objectContaining({ event: JOB_EVENT.STARTED, jobId: ACTION, carrierId: 'PL-7' }) },
+      { channel: 'alarm', body: expect.objectContaining({ code: GANTRY_ALARM.JAM, jobId: ACTION, active: true }) },
     ]);
     const [noPart] = decode(fromGantry(MESSAGE.ALARM_OCCURRED, { alarm_uuid: 'a-2', alarm_code: GANTRY_ALARM.NO_PART, severity: 'WARNING', active: true, carrier_id: null }));
     expect(noPart.body?.body).toMatchObject({ code: GANTRY_ALARM.NO_PART, jobId: ACTION });
