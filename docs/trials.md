@@ -26,7 +26,7 @@ Trials need a site that plays the mock floor (`SITE_FLOOR`), locally in compose 
 
 | Flavor | Label | What it tries |
 |---|---|---|
-| `golden` | Golden path | Every machine and every person does the right thing. Each unit prints, rides the three stations, and goes in the bag. |
+| `golden` | Golden path | Every machine and every person does the right thing. Each unit prints, rides the two stations, and goes in the bag. |
 | `reprint` | Reprint | Every unit's first print fails. The reviewer prints it again, and the second print goes on to the bag. |
 | `station-return` | Back from trimming to covering | Trimming fails every plate on its first visit. The reviewer sends it back to covering, and it rides covering and trimming again. |
 | `printers` | Printer trouble | Printers pause, run out of filament, or fail. The crew services them; lost prints are printed again. |

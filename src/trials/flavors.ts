@@ -63,7 +63,7 @@ export const FLAVORS: readonly Flavor[] = [
   {
     name: FLAVOR.GOLDEN,
     label: 'Golden path',
-    summary: 'Every machine and every person does the right thing. Each unit prints, rides the three stations, and goes in the bag.',
+    summary: 'Every machine and every person does the right thing. Each unit prints, rides the two stations, and goes in the bag.',
     areas: [],
     defaults: {},
   },

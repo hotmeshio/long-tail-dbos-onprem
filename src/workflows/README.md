@@ -5,8 +5,8 @@ Every workflow here is a DBOS workflow, registered under a name from `WORKFLOW` 
 | Folder | Workflow | Registered as | Waits on | Ended by |
 |---|---|---|---|---|
 | [`sales-order/`](sales-order/) | `salesOrderPipeline` | `salesOrderPipeline` | Its request in `prioritizing` for its line; on the automated line its bag in `collating`, on the manual line its `manualOrder` run | The prioritizing broker, then the last unit scanned into the bag, or the set passing quality inspecting |
-| [`order/`](order/) | `orderPipeline` | `orderPipeline` | Automated line. One wait at a time in `printing`, `edging`, `mounting`, `inspecting`, `packaging`, a `prioritizing` request before a later print, and an `automated-reviewing` row when one is needed | The brokers, the printer, the station, the reviewer, the packer |
-| [`manual/`](manual/) | `manualOrder` | `manualOrder` | Manual line, one per sales order. Its frames' prints, then one wait at a time for the whole set: the harvest's start and walk in `batch-harvesting`, then `gluing`, `trimming`, `quality-inspecting`, and `manual-reviewing` when the set stops | The harvester, each station's person, the reviewer |
+| [`order/`](order/) | `orderPipeline` | `orderPipeline` | Automated line. One wait at a time in `printing`, `covering`, `trimming`, `packaging`, a `prioritizing` request before a later print, and an `automated-reviewing` row when one is needed | The brokers, the printer, the station, the reviewer, the packer |
+| [`manual/`](manual/) | `manualOrder` | `manualOrder` | Manual line, one per sales order. Its frames' prints, then one wait at a time for the whole set: the harvest's start and walk in `batch-harvesting`, then `hand-gluing`, `hand-trimming`, `hand-inspecting`, and `manual-reviewing` when the set stops | The harvester, each station's person, the reviewer |
 | | `framePrint` | `manualPrint` | One frame's `printing` need, and a `prioritizing` request before a reprint | The printing broker and the printer |
 | [`twins/printer/`](twins/printer/) | `printerTwin` | `printerTwin` | Its state in `printer`, plus `plating` and `harvesting` needs it posts; a manual line printer holds its printed frame in `printer` instead | The printing broker, the printer over MQTT, the gantry, a person, the set's harvest |
 | [`twins/gantry/`](twins/gantry/) | `gantryTwin` | `gantryTwin` | Its state in `gantry`, and while working, its action's handoff and watch | The gantry broker, the gantry over the line spec, a person |
@@ -33,20 +33,18 @@ Every workflow here is a DBOS workflow, registered under a name from `WORKFLOW` 
 stateDiagram-v2
   state "automated-reviewing" as automated_reviewing
   [*] --> printing: on its reserved printer
-  printing --> edging: printed and harvested
+  printing --> covering: printed and harvested
   printing --> prioritizing: reservation lapsed
   prioritizing --> printing: one printer on its line
-  edging --> mounting: passed
-  mounting --> inspecting: passed
-  inspecting --> packaging: passed
-  edging --> automated_reviewing: failed, lost, cancelled or expired
-  mounting --> automated_reviewing: failed, lost, cancelled or expired
-  inspecting --> automated_reviewing: failed, lost, cancelled or expired
+  covering --> trimming: passed
+  trimming --> packaging: passed
+  covering --> automated_reviewing: failed, lost, cancelled or expired
+  trimming --> automated_reviewing: failed, lost, cancelled or expired
   printing --> automated_reviewing: failed, lost, cancelled or expired
   packaging --> bagged: scanned into the bag
   packaging --> automated_reviewing: rejected, a step suggested
   automated_reviewing --> prioritizing: print again
-  automated_reviewing --> edging: a station, the plate on the conveyor
+  automated_reviewing --> covering: a station, the plate on the conveyor
   automated_reviewing --> packaging: final inspection
   bagged --> [*]
 ```
@@ -86,5 +84,5 @@ A reviewer who scans the plate and cancels its need sends the unit to an `automa
 ## Rules every workflow keeps
 
 - A workflow calls the outside world only through steps: `proxySteps(module)` from [`lib/durable.ts`](../lib/durable.ts) wraps each export of an [activity](../activities/README.md) module as a checkpointed DBOS step.
-- Each wait has a signal key built from the unit id or twin id, a counter and the step (`A-1042-1-3-mounting`), so a replay finds the same escalation.
+- Each wait has a signal key built from the unit id or twin id, a counter and the step (`A-1042-1-2-covering`), so a replay finds the same escalation.
 - The sales order and each unit read the site's settings once, as a step (`planSalesOrder`, `planOrder`), so a replay sees the values it started with.

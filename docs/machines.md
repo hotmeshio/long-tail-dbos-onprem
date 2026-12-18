@@ -16,13 +16,15 @@ The serial number joins the three. The definition's serial number is the machine
 
 ## Topics
 
-Each fleet speaks its own wire under the same root:
+The gantry and the stations speak the line spec under its root, `MACHINE_TOPIC_ROOT` (`hike/v1` in compose). The topic's line level is the production line the machine works on, so every machine on `line-01` shares it, and the client id is `{site}-{line}-{machine uuid}`. The printers the site bridges keep the site's own layout under `PRINTER_TOPIC_ROOT` (`line/v1`):
 
 | Fleet | Topic | Messages |
 |---|---|---|
-| `gantry` | `line/v1/site-1/gantry/{host-eqp,eqp-host}/<serial>/{commands,events,telemetry}` | The line spec, one action at a time (see [The gantry moves a plate](#the-gantry-moves-a-plate)) |
+| `gantry` | `hike/v1/site-1/line-01/{host-eqp,eqp-host}/<machine uuid>/{commands,events,telemetry}` | The line spec, one action at a time (see [The gantry moves a plate](#the-gantry-moves-a-plate)) |
 | `printer` | `line/v1/site-1/printer/<serial>/{request,report,bridge}` | Bambu's own messages, bridged from each printer (see [A printer prints](#a-printer-prints)) |
-| `mounter`, `edger`, `inspector` | `line/v1/site-1/{mounter,edger,inspector}/{host-eqp,eqp-host}/<machine uuid>/{commands,events,telemetry}` | The line spec, one fleet per kind of station (see [A station works a carrier](#a-station-works-a-carrier)) |
+| `coverer`, `trimmer` | `hike/v1/site-1/line-01/{host-eqp,eqp-host}/<machine uuid>/{commands,events,telemetry}` | The line spec, one fleet per kind of station (see [A station works a carrier](#a-station-works-a-carrier)) |
+
+Each fleet's gateway hears every line and keeps only its own machines, each on its own line.
 
 
 ## Recorded streams
@@ -45,7 +47,7 @@ The files come from the mock machines themselves. `tests/unit/docs/machine-strea
 
 A printer is a Bambu P1S in LAN Only mode with Developer Mode on. It hosts its own MQTT broker (MQTT 3.1.1 over TLS, `device/<serial>/request` and `device/<serial>/report`, port 8883, user `bblp`, its access code) and serves its SD card over implicit FTPS (port 990, the same login). Both serve a certificate issued to the printer's serial and signed by Bambu's CA. NATS, the site's broker, does not dial out, so the site ships a connector ([`connector.ts`](../src/fleets/printer/bambu/connector.ts)). The printer fleet's codec declares each printer as a bridged device, and the fleet's gateway leader carries the printer's two topics to the site's broker under `line/v1/site-1/printer/<serial>/` and keeps `.../bridge` (1 or 0) for whether the printer answers. It logs in with `BAMBU_HOSTS`, `BAMBU_MQTT_PORTS` (8883 by default) and `BAMBU_ACCESS_CODES`; with `BAMBU_CA_FILE` it checks the printer's certificate against Bambu's CA, by chain alone, since the certificate names the serial and not the address. When the leader moves to another node, the printers' sessions move with it. Each mock printer hosts its own broker the same way, over TLS with a certificate issued to its serial by a mock CA ([`printer-tls.ts`](../mock/machines/printer-tls.ts)), so every trial crosses the connector. The messages are the ones Bambu's own software sends; the printers' codec ([`src/fleets/printer/bambu/`](../src/fleets/printer/bambu/)) is ported from [long-tail-mqtt-printer](https://github.com/hotmeshio/long-tail-mqtt-printer), whose sample reports come from a real P1S.
 
-Each time a printer comes back to `idling`, the site logs its readiness on the line as the machine contract asks (CR-16): one `ready_for_work` on `line/v1/site-1/printer/eqp-host/<printer UUID>/events` with `publisher_id: longtail`, `station_id` its `printer_location` and `carrier_id: null`. It schedules nothing, and nothing receipts it.
+Each time a printer comes back to `idling`, the site logs its readiness on the line as the machine contract asks (CR-16): one `ready_for_work` on `hike/v1/site-1/line-01/eqp-host/<printer UUID>/events` with `publisher_id: longtail`, `station_id` its `printer_location` and `carrier_id: null`. It schedules nothing, and nothing receipts it.
 
 | # | Step | On the wire | The twin |
 |---|---|---|---|
@@ -142,7 +144,7 @@ The gantry (the print orchestrator) speaks Message Definitions v0.3.0. The site 
 | # | Message | Body | On the site |
 |---|---|---|---|
 | 1 | `connection_status`, then `gantry_state` | BIRTH, with a Last Will registered at connect; a heartbeat every 60 seconds. After every BIRTH the gantry says what it holds | The gantry is online; the site reconciles its record of the nest |
-| 2 | `schedule_gantry` to the gantry | `action_id`, `process_job_id` (the finished print), `printer_id` (the printer's UUID), `printer_location` (`line-01-P01`, which the gantry routes by), `action_type: unload`, `allow_swap: true`, `plate_type`, `carrier_id`: the plate expected on the bed | The action's handoff is sent; the twin's `working` row watches it |
+| 2 | `schedule_gantry` to the gantry | `action_id`, `process_job_id` (the finished print), `printer_id` (the printer's UUID), `printer_location` (`line-01-P01`), `printer_row`, `printer_column` and `printer_side` (where the gantry goes, as it keeps no map of printers), `action_type: unload`, `allow_swap: true`, `plate_type`, `carrier_id`: the plate expected on the bed | The action's handoff is sent; the twin's `working` row watches it |
 | 3 | `schedule_gantry_ack` | `ACCEPTED`, or `REJECTED` with `reason_code`; it echoes `action_id`, `printer_id`, `printer_location` and `carrier_id`, and `responding_to_uuid` is the request's `message_id` | The handoff is claimed, or refused |
 | 4 | `product_unload` | `action_type: swap`, `carrier_id`: the printed plate taken off into the nest | The handoff resolves; the plate joins the site's record of the nest (`gantry-nests`) |
 | 5 | `product_placed` | `action_type: swap`, `carrier_id`: the blank seated and read, `unloaded_carrier_id`: the plate taken off, `scan_status`, `result` (`PASS` or `FAIL`), `reason_code` | Closes the action, and the gantry is free for the next. The harvest is not done: the printer's `harvesting` need stays open, held by the gantry with the plates it read, and the printer stays in `harvesting` |
@@ -186,7 +188,7 @@ On the mock floor, a [floor trial](trials.md) has the gantry misread a pickup, f
 
 ## The line's route
 
-The stations a printed unit meets, in order, are the line's route: `mounting`, then `edging`, then `inspecting`, then final inspection. The route is a versioned knowledge entry, `line/route`, declared in [`knowledge/line.ts`](../src/knowledge/line.ts) and published at startup. An unchanged route keeps its edition; a new order of stations makes a new one.
+The stations a printed unit meets, in order, are the line's route: `covering`, then `trimming`, then final inspection. The route is a versioned knowledge entry, `line/route`, declared in [`knowledge/line.ts`](../src/knowledge/line.ts) and published at startup. An unchanged route keeps its edition; a new order of stations makes a new one.
 
 | Field | Holds |
 |---|---|
@@ -198,13 +200,13 @@ Each unit's `orderPipeline` reads the route once and pins its edition, so a unit
 
 ## A station works a carrier
 
-The three stations, each in its own fleet (`mounter`, `edger`, `inspector`), speak the line spec: the message definitions the line's stations implement. Topics, envelopes, field names and values follow it exactly; only names that identify a party are generic here. It follows Message Definitions v0.3.0. Every message carries the full envelope (`message_name`, `schema_version` `1.2`, `message_id`, `ts`, `local_ts`, `local_timezone`, `site_id`, `line_id`, `machine_id`, `publisher_id`, `responding_to_uuid`, `payload`, `metadata`, `user_data`), a machine adds `station_id`, `operator_id`, `shift_id` and `recipe_id`, and every message but a receipt counts its resends in `retry` (0 first, the same `message_id` on every attempt). Every event carries `carrier_id`, null when it concerns no carrier. The topic names each station by its UUID (`machine_id`); `station_id` is `edge-01`, `mount-01` or `inspect-01`.
+The two stations, covering then trimming, each in its own fleet (`coverer`, `trimmer`), speak the line spec: the message definitions the line's stations implement. Topics, envelopes, field names and values follow it exactly; only names that identify a party are generic here. It follows Message Definitions v0.3.0. Every message carries the full envelope (`message_name`, `schema_version` `1.2`, `message_id`, `ts`, `local_ts`, `local_timezone`, `site_id`, `line_id`, `machine_id`, `publisher_id`, `responding_to_uuid`, `payload`, `metadata`, `user_data`), a machine adds `station_id`, `operator_id`, `shift_id` and `recipe_id`, and every message but a receipt counts its resends in `retry` (0 first, the same `message_id` on every attempt). Every event carries `carrier_id`, null when it concerns no carrier. The topic names each station by its UUID (`machine_id`); `station_id` is `cover-01` or `trim-01`. A job's `process_type` is the spec's: `lamination` for covering, `trimming` for trimming.
 
 | Channel | Topic | Carries |
 |---|---|---|
-| `commands` | `line/v1/site-1/<fleet>/host-eqp/<uuid>/commands` | The site to a station: `process_job_create`, `event_receipt` |
-| `events` | `line/v1/site-1/<fleet>/eqp-host/<uuid>/events` | A station's events: the scan, the ack, start, end, exit and alarms |
-| `telemetry` | `line/v1/site-1/<fleet>/eqp-host/<uuid>/telemetry` | `connection_status`, retained: BIRTH, a HEARTBEAT every 60 s, GRACEFUL_SHUTDOWN, and the Last Will (LWT) |
+| `commands` | `hike/v1/site-1/<line>/host-eqp/<uuid>/commands` | The site to a station: `process_job_create`, `event_receipt` |
+| `events` | `hike/v1/site-1/<line>/eqp-host/<uuid>/events` | A station's events: the scan, the ack, start, end, exit and alarms |
+| `telemetry` | `hike/v1/site-1/<line>/eqp-host/<uuid>/telemetry` | `connection_status`, retained: BIRTH, a HEARTBEAT every 60 s, GRACEFUL_SHUTDOWN, and the Last Will (LWT) |
 
 The unit parks its need for the station before the carrier gets there: an unclaimed need names its carrier and means that carrier is on the conveyor heading into the station. The station starts its visit: its reader scans the carrier at the entry and the station sends `product_entry_scan`. That scan claims the parked need for the station's fleet account, and every message after it is kept on the need, so the need's items read as the whole visit. On the mock floor, the site's `conveyor` broker tells the station's mock when the carrier reaches its entry, once the need has waited `CONVEYOR_MIN_AGE_SECONDS` (30), and the mock station sends the scan ([The mock floor](../mock/README.md#stations)).
 
@@ -225,11 +227,13 @@ Each receipt confirms one event, as soon as the site has saved it (`MACHINE_RECE
 
 A station takes one carrier at a time unless it has more places (`STATION_CAPACITY` on the mock). Each carrier is its own need, claimed at its own scan and resolved at its own exit, all under the station's fleet account with `serialNumber` naming the station. A fatal station alarm ends every need the station holds as lost, so each unit goes to automated reviewing, and the station's twin opens a `station-servicing` row. Until a person signs the station back, the site answers no scan from it and its plates wait on the conveyor. A station that gives a carrier back (an abort, or a carrier taken off by hand) has its need released by the station's fleet account, which holds the claim, and the conveyor brings the plate round again.
 
-**Files.** The site serves each sales order's files over SMB from a read-only share, `\\site-1\manufacturing`, run beside the broker. A job names each file as `\\site-1\manufacturing\<order dir>\<file>` with its `sha256`; edging and mounting read the frame's outline, inspecting the prescription. A station that cannot read a file, or reads one whose hash differs, acknowledges `REJECTED` with `reason_code: RECIPE_UNAVAILABLE` and lets the carrier go as `REJECTED_ENTRY`; the need fails with that code.
+**Files.** The site serves each sales order's files over SMB from a read-only share, `\\site-1\manufacturing`, run beside the broker. A job names each file as `\\site-1\manufacturing\<order dir>\<file>` with its `sha256`; both stations read the frame's outline. A station that cannot read a file, or reads one whose hash differs, acknowledges `REJECTED` with `reason_code: RECIPE_UNAVAILABLE` and lets the carrier go as `REJECTED_ENTRY`; the need fails with that code.
 
 **A carrier with no need at the station** gets a `BYPASS` job when it rides with an order: `recipe` with null ids, no files and no settings. The station acknowledges and the carrier leaves untouched as `BYPASS_TRANSFER`. A carrier no order knows gets no job, so the station holds the plate for a person.
 
-**A scrapped plate.** A plate can ride on down the conveyor after its unit is sent back to printing, when no person takes it off. That plate is scrap: the next station with a reject area (`rejectArea` on its definition; final inspection on the tutorial floor) gets a `REJECT` job (`processing_mode: REJECT`, null recipe), diverts the plate and reports `reject_complete` with `action_id`, `process_job_id`, `carrier_id` and `location_id`, receipted. A station with no reject area is sent `BYPASS`, and the next station decides again (CR-15). A plate whose unit is still under review is bypassed.
+**A scrapped plate.** A plate can ride on down the conveyor after its unit is sent back to printing, when no person takes it off. That plate is scrap: the next station with a reject area (`rejectArea` on its definition; neither station on the tutorial floor has one) gets a `REJECT` job (`processing_mode: REJECT`, null recipe), diverts the plate and reports `reject_complete` with `action_id`, `process_job_id`, `carrier_id` and `location_id`, receipted. A station with no reject area is sent `BYPASS`, and the next station decides again (CR-15). A plate whose unit is still under review is bypassed.
+
+On a real line each machine has one scrap bin: `REJECT` moves the plate into it and a person empties it, and a second reject while the bin is still full stops the machine with a `CRITICAL` alarm. That is not built yet. Until it is, both stations bypass a scrapped plate, and it rides to the end of the line, where the packer takes it off and sends it to automated reviewing, which can send it back to printing.
 
 **Glue.** A station that glues dispenses only from a liner the site has accepted. The glue prep station registers each liner of mixed glue with its batch, the lots of the parts mixed into it and when it was mixed: a person runs **Register Liner** (`registerLiner`), outside the machine protocol, and the site keeps it in knowledge under `glue-liners/<liner>`. Mixed glue is good for 24 hours from mixing unless the registration names its own expiry.
 
@@ -241,7 +245,7 @@ A station takes one carrier at a time unless it has more places (`STATION_CAPACI
 
 At `process_end` the site keeps the batches loaded in the station's bays on the unit's need, as `glue_lots`, so each insole names the glue it was made with. The station can leave glue out of `consumed_lots`. The station itself refuses a job while it has no accepted glue, acknowledging `REJECTED` with `MATERIAL_NOT_APPROVED`, and it stops dispensing at `valid_until`. On the mock floor the site registers each gluing station's liner itself at start, good for 30 days, as no prep station runs there.
 
-**Each station's profile.** Edging works as a laser trim: it cuts the frame's outline within `cut_tolerance_mm` and grinds the edge, and reports `trim_offset_mm`. Mounting works as a covering: it heats a cover to `heater_temp_c`, glues it on and rolls it down, reports `cover_temp_c`, and lists the cover lot it used in `consumed_lots`; its glue is linked by the site, as above. Their alarm codes come from the shared line alarm list, `1xxx` to `8xxx`, with the vendor's own codes in its `10000` range ([`fleets/station/catalog.ts`](../src/fleets/station/catalog.ts)).
+**Each station's profile.** Trimming works as a laser trim: it cuts the frame's outline within `cut_tolerance_mm` and grinds the edge, and reports `trim_offset_mm`. Covering heats a cover to `heater_temp_c`, glues it on and rolls it down, reports `cover_temp_c`, and lists the cover lot it used in `consumed_lots`; its glue is linked by the site, as above. Their alarm codes come from the shared line alarm list, `1xxx` to `8xxx`, with the vendor's own codes in its `10000` range ([`fleets/station/catalog.ts`](../src/fleets/station/catalog.ts)).
 
 **A label the reader cannot read.** The reader tries the plate 3 times, each a `product_entry_scan` `NO_READ` with null `carrier_id` and `scan_data`, then the station holds the plate and raises a `WARNING`. A person cleans or replaces the label; the next read clears the alarm and starts the visit. The site never guesses a carrier from a miss.
 
@@ -324,4 +328,4 @@ The twin posts a need in `plating`, the gantry sets a plate, and the printer joi
 
 Provisioning is safe to repeat. A machine whose twin is running keeps that twin, and a machine whose twin has ended gets a new one, so provisioning a stopped machine again puts it back on the floor. The site does this by itself when a twin's run ends in an error: it cancels the escalations that run left open and starts the next generation of the twin from the machine's definition.
 
-`--process edging` plays a station the same way, copied from the first station of that process.
+`--process trimming` plays a station the same way, copied from the first station of that process.

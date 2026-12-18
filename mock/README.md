@@ -13,7 +13,7 @@ mock/
     gantry-work.ts     what the gantry does with an action, and with its nest
     gantry-nest.ts     the nest: printed plates waiting to leave, blanks for the next swap
     gantry-queue.ts    the actions it has taken, worked one at a time
-    station.ts         a conveyor station on the line spec: mounting, edging, inspecting
+    station.ts         a conveyor station on the line spec: covering, trimming
     share.ts           how a station reads job files from the site's share over SMB
 ```
 
@@ -87,7 +87,7 @@ sequenceDiagram
 |---|---|
 | The conveyor bringing a carrier to its entry (`sim/v1/<site>/conveyor/<process>`) | Its reader scans the carrier: publishes `product_entry_scan` with `carrier_id` on its own events topic and waits for the job. A carrier it already holds, or scanned less than a minute ago and still waits on, is not scanned again |
 | `process_job_create` with `processing_mode: PROCESS` | Reads each file in `recipe.artifacts` from the share ([`share.ts`](machines/share.ts), with `smbclient`) and checks its `sha256`, acknowledges (`responding_to_uuid` the job's `message_id`), starts, works for `STATION_SECONDS`, reports the end with `PASS` and a measured value, and passes the carrier on. A file it cannot read or that does not match is acknowledged `REJECTED` with `RECIPE_UNAVAILABLE`, and the carrier leaves as `REJECTED_ENTRY`. Up to `STATION_CAPACITY` carriers are worked at once |
-| Its own start, at a station that glues (mounting) | Scans its liner `LINER-<station>` into bay `G1` as `input_material_received`, and scans it again every 10 seconds until the site accepts it ([`glue-bay.ts`](machines/glue-bay.ts)) |
+| Its own start, at a station that glues (covering) | Scans its liner `LINER-<station>` into bay `G1` as `input_material_received`, and scans it again every 10 seconds until the site accepts it ([`glue-bay.ts`](machines/glue-bay.ts)) |
 | `input_material_received_ack` | `ACCEPTED`: dispenses from the liner until `valid_until`. Until then a `PROCESS` job is acknowledged `REJECTED` with `MATERIAL_NOT_APPROVED`, and the carrier leaves as `REJECTED_ENTRY`. Its `consumed_lots` leave glue out, since the site links it |
 | `process_job_create` with `processing_mode: BYPASS` | Acknowledges and lets the carrier go on untouched as `BYPASS_TRANSFER` |
 | `process_job_create` with `processing_mode: REJECT` | With a reject area (`rejectArea` on its definition), acknowledges, diverts the plate off the line and reports `reject_complete`; without one, bypasses it as `BYPASS_TRANSFER` and the floor carries it to the next station |
@@ -120,7 +120,7 @@ sequenceDiagram
   Note over S: the exit resolves the need; the order parks the next one
 ```
 
-**The conveyor.** On the floor, a plate whose station need is parked and unclaimed is on the conveyor heading into that station. That is what lets a person send a plate anywhere: choosing the next station parks its need, and the conveyor carries the plate there. The mock plays it with the site's `conveyor` broker ([`src/brokers/conveyor/`](../src/brokers/conveyor/)), which runs only on a site with the mock floor. On a timer and on every change in `edging`, `mounting` and `inspecting`, it reads the unclaimed needs, oldest first, and once a need has waited `CONVEYOR_MIN_AGE_SECONDS` (30) it publishes the plate's arrival to that station's mock on `sim/v1/<site>/conveyor/<process>`. The station sends the scan itself, so on the wire the scan comes from the station, as it does from a real station's reader. The broker never claims the need: the scan does, through `plateIn`. A need still unclaimed on a later pass is sent again. [`floor.ts`](floor.ts) knows the stations' order, for the `destination_station_id` each exit names, and logs each move.
+**The conveyor.** On the floor, a plate whose station need is parked and unclaimed is on the conveyor heading into that station. That is what lets a person send a plate anywhere: choosing the next station parks its need, and the conveyor carries the plate there. The mock plays it with the site's `conveyor` broker ([`src/brokers/conveyor/`](../src/brokers/conveyor/)), which runs only on a site with the mock floor. On a timer and on every change in `covering` and `trimming`, it reads the unclaimed needs, oldest first, and once a need has waited `CONVEYOR_MIN_AGE_SECONDS` (30) it publishes the plate's arrival to that station's mock on `sim/v1/<site>/conveyor/<process>`. The station sends the scan itself, so on the wire the scan comes from the station, as it does from a real station's reader. The broker never claims the need: the scan does, through `plateIn`. A need still unclaimed on a later pass is sent again. [`floor.ts`](floor.ts) knows the stations' order, for the `destination_station_id` each exit names, and logs each move.
 
 The share login comes from `SHARE_USER` and `SHARE_PASSWORD`, and `SHARE_HOSTS` maps the host a UNC path names to the address the mock reaches (`*:share` in compose, `*:127.0.0.1` on a deployed site).
 
