@@ -86,8 +86,21 @@ describe('sequenceGantry', () => {
 
   it('serves a stop on the way to the one waiting longest, by the time its print completed', async () => {
     const far = stop(3, STOP_KIND.HARVEST, { completedAt: '2025-12-31T23:00:00Z' });
-    const { ctx, escalations } = floor([gantry()], [far], [stop(2, STOP_KIND.PLATE)]);
+    const { ctx, escalations } = floor([gantry()], [far, stop(2, STOP_KIND.HARVEST)]);
     expect((await sequenceGantry(ctx)).counts).toEqual({ free: 1, stops: 2, sent: 1 });
+    expect(escalations.bind.mock.calls[0][0]).toMatchObject({ need: { id: 'stop-2' } });
+  });
+
+  it('harvests a printed plate before it plates any empty printer, however near or long waiting', async () => {
+    const plate = stop(1, STOP_KIND.PLATE, { completedAt: '2025-12-31T00:00:00Z' });
+    const { ctx, escalations } = floor([gantry()], [stop(5, STOP_KIND.HARVEST)], [plate]);
+    await sequenceGantry(ctx);
+    expect(escalations.bind.mock.calls[0][0]).toMatchObject({ need: { id: 'stop-5' } });
+  });
+
+  it('plates the empty printers once no print waits', async () => {
+    const { ctx, escalations } = floor([gantry()], [], [stop(4, STOP_KIND.PLATE), stop(2, STOP_KIND.PLATE)]);
+    await sequenceGantry(ctx);
     expect(escalations.bind.mock.calls[0][0]).toMatchObject({ need: { id: 'stop-2' } });
   });
 
