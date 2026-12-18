@@ -46,28 +46,26 @@ sequenceDiagram
 
 ## Gantry
 
-[`gantry.ts`](machines/gantry.ts) moves plates and speaks the line spec, like the stations, on `line/v1/{site}/gantry/{host-eqp,eqp-host}/{serial}/{commands,events,telemetry}`. It takes one action at a time.
+[`gantry.ts`](machines/gantry.ts) moves plates as the print orchestrator of Message Definitions v0.3.0, on `line/v1/{site}/gantry/{host-eqp,eqp-host}/{serial}/{commands,events,telemetry}`. It takes one action at a time.
 
-| It hears `process_job_create` with `recipe.process_parameters.action` | It does |
+| It hears `schedule_gantry` with `action_type` | It does |
 |---|---|
-| `UNLOAD` (`target_machine_id`, and the unit's `carrier_id`, the plate expected) | Lifts the printed plate, seats a blank one, then sets the printed plate on the outfeed |
-| `LOAD` (`target_machine_id`) | Seats a blank plate and names it |
+| `unload` (`printer_location`, `carrier_id` the plate expected, `allow_swap: true`) | Lifts the printed plate and seats a blank in the same visit, reports both in `product_unload` (`action_type: swap`, `placed_carrier_id`), scans the blank (`product_entry_scan`), then sets the printed plate on the outfeed (`product_exit`) |
+| `load` (`printer_location`, `carrier_id: null`) | Seats a blank plate and scans it |
 
-It says `ready_for_work` after BIRTH, after every action, and with its heartbeat while idle. Each action is acknowledged at once (`ACCEPTED`, or `REJECTED` with `INVALID_PAYLOAD`), then reported: `process_start` with the plate read at pick, `processing_event_occurred` `TRAY_PICKED`, `EMPTY_TRAY_PLACED` and `TRAY_ON_OUTFEED` numbered from 1, `process_end` and `product_exit`, each with `payload.placed_carrier_id`. A repeated job gets its stored acknowledgement again and runs once. The printed plate goes onto the conveyor.
+Each request is acknowledged at once with `schedule_gantry_ack`, echoing `action_id`, `printer_id`, `printer_location` and `carrier_id` (`ACCEPTED`, or `REJECTED` with `INVALID_PAYLOAD`). Every report names the action by `action_id`. A repeated request gets its stored acknowledgement again and runs once. It sends no `ready_for_work`: the site sends the next action once this one is reported. A trial fault raises `alarm_occurred` naming the action: `GANTRY-NO-PART` with nothing moved, or `GANTRY-JAM` with the plate it held.
 
 ```mermaid
 sequenceDiagram
   participant S as Site (gantryTwin via gateway)
   participant G as Mock gantry
-  G-->>S: connection_status BIRTH, ready_for_work
-  S->>G: process_job_create {recipe.process_parameters {action UNLOAD, target_machine_id}, units[0].carrier_id}
-  G-->>S: process_job_create_ack ACCEPTED
-  G-->>S: process_start {carrier_id read at pick}
-  G-->>S: processing_event_occurred TRAY_PICKED, EMPTY_TRAY_PLACED, TRAY_ON_OUTFEED
-  G-->>S: process_end COMPLETED PASS {placed_carrier_id}
+  G-->>S: connection_status BIRTH
+  S->>G: schedule_gantry {action_id, printer_location, action_type unload, allow_swap true, carrier_id}
+  G-->>S: schedule_gantry_ack ACCEPTED
+  G-->>S: product_unload {action_type swap, carrier_id taken off, placed_carrier_id}
+  G-->>S: product_entry_scan {placed plate, READ}
   G-->>S: product_exit NORMAL_TRANSFER
-  S->>G: event_receipt (start, end, exit)
-  G-->>S: ready_for_work
+  S->>G: event_receipt (unload, scan, exit)
   Note over G: the printed plate rides the conveyor to the station its next need names
 ```
 
@@ -79,7 +77,10 @@ sequenceDiagram
 |---|---|
 | The conveyor bringing a carrier to its entry (`sim/v1/<site>/conveyor/<process>`) | Its reader scans the carrier: publishes `product_entry_scan` with `carrier_id` on its own events topic and waits for the job. A carrier it already holds, or scanned less than a minute ago and still waits on, is not scanned again |
 | `process_job_create` with `processing_mode: PROCESS` | Reads each file in `recipe.artifacts` from the share ([`share.ts`](machines/share.ts), with `smbclient`) and checks its `sha256`, acknowledges (`responding_to_uuid` the job's `message_id`), starts, works for `STATION_SECONDS`, reports the end with `PASS` and a measured value, and passes the carrier on. A file it cannot read or that does not match is acknowledged `REJECTED` with `RECIPE_UNAVAILABLE`, and the carrier leaves as `REJECTED_ENTRY`. Up to `STATION_CAPACITY` carriers are worked at once |
+| Its own start, at a station that glues (mounting) | Scans its liner `LINER-<station>` into bay `G1` as `input_material_received`, and scans it again every 10 seconds until the site accepts it ([`glue-bay.ts`](machines/glue-bay.ts)) |
+| `input_material_received_ack` | `ACCEPTED`: dispenses from the liner until `valid_until`. Until then a `PROCESS` job is acknowledged `REJECTED` with `MATERIAL_NOT_APPROVED`, and the carrier leaves as `REJECTED_ENTRY`. Its `consumed_lots` leave glue out, since the site links it |
 | `process_job_create` with `processing_mode: BYPASS` | Acknowledges and lets the carrier go on untouched as `BYPASS_TRANSFER` |
+| `process_job_create` with `processing_mode: REJECT` | With a reject area (`rejectArea` on its definition), acknowledges, diverts the plate off the line and reports `reject_complete`; without one, bypasses it as `BYPASS_TRANSFER` and the floor carries it to the next station |
 | A job sent again (`retry` above 0, same `message_id`) | Takes it once |
 | `event_receipt` | Nothing: the mock keeps no outbox |
 
@@ -128,6 +129,7 @@ A unit no trial names runs clean. The decision is [`strikes()`](../src/trials/st
 | Variable | Example | What it sets |
 |---|---|---|
 | `PRINT_SECONDS`, `GANTRY_SECONDS`, `STATION_SECONDS` | `120`, `2`, `3` | How long a print, a move and a station job take outside a trial's pace |
+| `PRINTERS_PER_LINE` | `4` | How many printers each line holds; each serves its card on 9900 plus its number and its broker on 8800 plus its number |
 | `CONVEYOR_MIN_AGE_SECONDS` (on the app) | `30` | How long a station need waits unclaimed before the conveyor brings its plate to the station |
 | `STATION_CAPACITY` | `2` | Carriers each station works at once (1 by default) |
 

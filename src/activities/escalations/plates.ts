@@ -1,36 +1,24 @@
 import { Machines, createClient, type LTClient } from '@hotmeshio/long-tail';
 
 import { workflowBotId } from '../../config/workflow-bot';
-import { ACK_RESULT, DEPARTURE, EXECUTION_STATUS, MESSAGE, PROCESSING_MODE, PROCESS_OUTCOME } from '../../fleets/spec/protocol';
-import { PROCESS_TYPE, type JobBody } from '../../fleets/station/job';
-import { ESCALATION_STATUS, OUTCOME, ROLE, STATION_CLAIM_MINUTES } from '../../modules/constants';
+import { loadedLots } from '../materials/glue';
+import { ACK_RESULT, DEPARTURE, EXECUTION_STATUS, MESSAGE, PROCESS_OUTCOME } from '../../fleets/spec/protocol';
+import { ESCALATION_STATUS, ORDER_STEP, OUTCOME, ROLE, STATION_CLAIM_MINUTES } from '../../modules/constants';
 import type { StationMessage } from '../../floor/plate-request';
-import type { StationJob } from '../order/station-job';
 import { loadConfig } from '../../modules/config';
 import { findNeed, needHasNote, noteNeedAs, releaseNeedAs, resolveNeedAs } from './needs';
+import { bypassJob, processJob, rejectJob, type Need, type Station } from './plate-jobs';
+
+export { bypassJob, processJob, rejectJob } from './plate-jobs';
 
 type Result = { status: number; data?: unknown; error?: string };
 
 export type { StationMessage } from '../../floor/plate-request';
 
-interface Station {
-  machineId: string;
-  process: string;
-  serialNumber: string;
-  fleetAccount: string;
-  recipe: { id: string; version: string };
-}
-
-interface Need {
-  id?: string;
-  metadata?: { orderId?: string; processJobId?: string; job?: StationJob } | null;
-}
 
 /** How long a report waits for the one before it to be kept: checks, and the pause between them. */
 const PREVIOUS_CHECKS = 10;
 const PREVIOUS_CHECK_MS = 200;
-/** The nest each station works a carrier on. */
-const NEST = 'nest-01';
 
 let client: LTClient | undefined;
 
@@ -52,6 +40,7 @@ async function stationOf(message: StationMessage): Promise<Station> {
     serialNumber: machine.address ?? machineId,
     fleetAccount: Machines.controllerName(siteId, machine.fleetId),
     recipe: { id: recipeId, version: versions[versions.length - 1] ?? '1' },
+    rejectArea: (machine.definition?.attributes as Record<string, unknown> | undefined)?.rejectArea === true,
   };
 }
 
@@ -91,35 +80,17 @@ async function awaitPrevious(station: Station, needId: string, name: string, che
   return false;
 }
 
+/** A station's end, with the glue in its bays then: the batches the insole was glued from. Any other report as it came. */
+async function withGlue(station: Station, name: string, event: Record<string, unknown>): Promise<Record<string, unknown>> {
+  if (name !== MESSAGE.PROCESS_END) return event;
+  const lots = await loadedLots(station.machineId);
+  return lots.length ? { ...event, glue_lots: lots } : event;
+}
+
 /** Keep a report on the need after the report before it. */
 async function noteInOrder(station: Station, needId: string, name: string, event: Record<string, unknown>): Promise<boolean> {
   await awaitPrevious(station, needId, name);
   return note(station, needId, name, event);
-}
-
-/** The PROCESS job for a carrier whose need the station claimed: its recipe, and the order's files and settings. */
-export function processJob(station: Station, carrierId: string, need: Need): JobBody {
-  const job = need.metadata?.job;
-  const productId = job?.productId ?? need.metadata?.orderId ?? carrierId;
-  return {
-    process_job_id: need.metadata?.processJobId ?? `pj-${need.id}`,
-    process_type: PROCESS_TYPE[station.process] ?? station.process,
-    recipe: { recipe_id: station.recipe.id, recipe_version: station.recipe.version, artifacts: job?.artifacts ?? [], process_parameters: job?.recipeParameters ?? {} },
-    processing_mode: PROCESSING_MODE.PROCESS,
-    units: [{ product_id: productId, work_order_id: job?.workOrderId ?? productId, carrier_id: carrierId, nest_id: NEST, process_parameters: job?.unitParameters ?? {} }],
-  };
-}
-
-/** The BYPASS job for a carrier with no need at this station: it passes on untouched. */
-export function bypassJob(station: Station, carrierId: string, scanId: string, order?: { orderId?: string; workOrderId?: string }): JobBody {
-  const productId = order?.orderId ?? carrierId;
-  return {
-    process_job_id: `pj-bypass-${scanId.slice(0, 8)}`,
-    process_type: PROCESS_TYPE[station.process] ?? station.process,
-    recipe: { recipe_id: null, recipe_version: null, artifacts: [], process_parameters: {} },
-    processing_mode: PROCESSING_MODE.BYPASS,
-    units: [{ product_id: productId, work_order_id: order?.workOrderId ?? productId, carrier_id: carrierId, nest_id: NEST, process_parameters: {} }],
-  };
 }
 
 /** The queues a carrier's unit can wait in while the carrier is on the line. */
@@ -134,6 +105,18 @@ async function orderOn(lt: LTClient, carrierId: string): Promise<{ orderId?: str
     if (meta) return { orderId: meta.orderId, workOrderId: meta.job?.workOrderId };
   }
   return undefined;
+}
+
+/**
+ * The order whose plate this was, when a reviewer chose to print the unit
+ * again: the plate on the line is scrap. Undefined for any other plate.
+ */
+async function scrappedOrder(lt: LTClient, carrierId: string): Promise<{ orderId?: string; workOrderId?: string } | undefined> {
+  const found: Result = await lt.escalations.searchByFacets({ role: ROLE.AUTOMATED_REVIEWING, status: ESCALATION_STATUS.RESOLVED, facets: { carrierId }, limit: 5 });
+  const rows = (Array.isArray(found.data) ? found.data : (found.data as { escalations?: unknown[] } | undefined)?.escalations) as
+    Array<Need & { resolver_payload?: { next?: string } | null }> | undefined;
+  const reprinted = rows?.find((row) => row.resolver_payload?.next === ORDER_STEP.PRINTING);
+  return reprinted ? { orderId: reprinted.metadata?.orderId, workOrderId: reprinted.metadata?.job?.workOrderId } : undefined;
 }
 
 /** Whether the station is stopped for a person in station servicing. */
@@ -159,8 +142,11 @@ interface Admission {
  * own queue and is sent the job; a claim the station already holds is claimed
  * again, so the same scan comes to the same job. A carrier with no need there
  * is sent a BYPASS job, or left unanswered when the caller will ask again. A
- * carrier no order knows, and any carrier at a station in station servicing,
- * is sent nothing: the station holds the plate until a person sees to it.
+ * scrapped plate, whose unit a reviewer sent to print again, is sent a REJECT
+ * job at a station with a reject area and a BYPASS job elsewhere, so the next
+ * station decides again (CR-15). A carrier no order knows, and any carrier at a
+ * station in station servicing, is sent nothing: the station holds the plate
+ * until a person sees to it.
  */
 async function admission(lt: LTClient, message: StationMessage, bypass: boolean): Promise<Admission> {
   const station = await stationOf(message);
@@ -178,9 +164,13 @@ async function admission(lt: LTClient, message: StationMessage, bypass: boolean)
   const need = claimed.status < 400 ? data?.escalation ?? data : undefined;
   if (!need?.id && !bypass) return { accepted: false };
   const order = need?.id ? undefined : await orderOn(lt, carrierId);
-  if (!need?.id && !order) return { accepted: false, held: true, reason: `${carrierId} rides with no order` };
+  const scrapped = need?.id || order ? undefined : await scrappedOrder(lt, carrierId);
+  if (!need?.id && !order && !scrapped) return { accepted: false, held: true, reason: `${carrierId} rides with no order` };
   const scanId = String(message.event.message_id ?? message.ref ?? carrierId);
-  const job = (need?.id ? processJob(station, carrierId, need) : bypassJob(station, carrierId, scanId, order)) as unknown as Record<string, unknown>;
+  const body = need?.id
+    ? processJob(station, carrierId, need)
+    : scrapped && station.rejectArea ? rejectJob(station, carrierId, scanId, scrapped) : bypassJob(station, carrierId, scanId, order ?? scrapped);
+  const job = body as unknown as Record<string, unknown>;
   if (!need?.id) return { accepted: false, job };
   await note(station, need.id, MESSAGE.PRODUCT_ENTRY_SCAN, message.event);
   await note(station, need.id, MESSAGE.PROCESS_JOB_CREATE, job);
@@ -256,7 +246,7 @@ export async function closePlate(message: StationMessage): Promise<{ needId: str
   const { event } = message;
   const needId = await needOf(station, event);
   const name = nameOf(event);
-  if (needId && name) await noteInOrder(station, needId, name, event);
+  if (needId && name) await noteInOrder(station, needId, name, await withGlue(station, name, event));
   const outcome = needId ? await settle(station, needId, event) : 'none';
   if (message.rowId) await lt.escalations.resolve({ id: message.rowId, resolverPayload: { needId, outcome } });
   return { needId, outcome };
@@ -272,7 +262,7 @@ export async function closePlateInPlace(message: StationMessage): Promise<boolea
   const needId = await needOf(station, event);
   const name = nameOf(event);
   if (needId && name && !await awaitPrevious(station, needId, name, 1)) return false;
-  if (needId && name) await note(station, needId, name, event);
+  if (needId && name) await note(station, needId, name, await withGlue(station, name, event));
   if (needId) await settle(station, needId, event);
   return true;
 }

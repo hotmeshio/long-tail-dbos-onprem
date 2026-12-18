@@ -98,6 +98,16 @@ describe('a harvest the gantry could not finish', () => {
     expect(waitConfig(waits, `${ID}-2-${PRINTER_STATE.SERVICING}`).metadata).toMatchObject({ code: GANTRY_FAIL.NO_PART_ON_BED, unitId: 'T-9001-1', carrierId: 'PL-1' });
   });
 
+  it('a warning about the printer gives the print up and sends the printer to servicing, not back to the gantry', async () => {
+    scriptWaits(waits, {
+      [`${ID}-1-harvesting`]: { outcome: OUTCOME.FAILED, code: 'PRINTER-DOOR', atPrinter: true },
+      [`${ID}-2-${PRINTER_STATE.SERVICING}`]: null,
+    });
+    await printerTwin(aboard());
+    expect(needs.resolveNeedAs).toHaveBeenCalledWith(expect.any(String), 'need-1', { outcome: OUTCOME.FAILED, code: 'PRINTER-DOOR', serialNumber: 'PRN-001' });
+    expect(waitConfig(waits, `${ID}-2-${PRINTER_STATE.SERVICING}`).metadata).toMatchObject({ code: 'PRINTER-DOOR' });
+  });
+
   it('a plate the gantry picked before it failed is lost, and the bare printer asks for a blank', async () => {
     scriptWaits(waits, {
       [`${ID}-1-harvesting`]: { outcome: OUTCOME.FAILED, code: 'GANTRY-JAM', pickedCarrierId: 'PL-1' },

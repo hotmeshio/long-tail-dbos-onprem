@@ -108,13 +108,27 @@ export const WORKFLOW = {
   PLATE_NOTE: 'plateNote',
   FLOOR_TRIAL: 'floorTrial',
   FLOOR_TRIAL_SUITE: 'floorTrialSuite',
+  MATERIAL_IN: 'materialIn',
+  MATERIAL_OUT: 'materialOut',
+  REGISTER_LINER: 'registerLiner',
 } as const;
 
 /** Handlers the station codec names on a scan or a closing report: taken in place, parked as a workflow when they cannot be. */
 export const HANDLER = {
   PLATE_IN: 'plateIn',
   PLATE_OUT: 'plateOut',
+  MATERIAL_IN: 'materialIn',
+  MATERIAL_OUT: 'materialOut',
 } as const;
+
+/**
+ * Glue: the prep station registers each liner with its batch in `glue-liners`
+ * (one entry per liner), and the site keeps what each station has loaded, by
+ * bay, in `glue-bays` (one entry per station).
+ */
+export const GLUE = { LINERS: 'glue-liners', BAYS: 'glue-bays', MATERIAL: 'GLUE', UNIT: 'g' } as const;
+/** How long mixed glue stays good when the prep station names no expiry. */
+export const GLUE_POT_LIFE_HOURS = 24;
 
 /**
  * The one action the gantry is sent at a time: unload a printed plate onto the
@@ -124,7 +138,10 @@ export const HANDLER = {
 export const GANTRY_MOVE = { UNLOAD: 'UNLOAD', LOAD: 'LOAD' } as const;
 export type GantryMove = typeof GANTRY_MOVE[keyof typeof GANTRY_MOVE];
 /** What the gantry reports during an action, in order: the blank plate is seated before the printed one leaves. */
-export const GANTRY_EVENT = { TRAY_PICKED: 'TRAY_PICKED', EMPTY_TRAY_PLACED: 'EMPTY_TRAY_PLACED', TRAY_ON_OUTFEED: 'TRAY_ON_OUTFEED' } as const;
+/** The stage a gantry's placement scan writes on its action: the plate it seated, read. */
+export const GANTRY_STAGE = { PLACED: 'placed' } as const;
+/** The alarms a gantry raises against an action, carrying its `action_id`: a jam, and a bed with no part (CR-17). */
+export const GANTRY_ALARM = { JAM: 'GANTRY-JAM', NO_PART: 'GANTRY-NO-PART' } as const;
 /** Why an action failed: no plate where one was to be picked, or the gantry gave no code. */
 export const GANTRY_FAIL = { NO_PART_ON_BED: 'no-part-on-bed', MOVE_FAILED: 'gantry-move-failed' } as const;
 /** A failure the gantry found at the printer: the printer needs a person and the gantry carries on. */
@@ -133,9 +150,6 @@ export const isFaultAtPrinter = (code: string | null | undefined): boolean => co
 export const PLATE_TYPE_DEFAULT = 'textured-pei';
 /** The recipe a gantry action is sent under. */
 export const GANTRY_RECIPE = 'move-plate';
-/** A machine paced by its ready signal: the gateway sends it one job per `ready_for_work`. */
-export const PACE_BY_READY = 'ready' as const;
-
 /** What a printer is asked beyond the line protocol's control ops. */
 /** What a person decides for a print a printer paused with an error. */
 export const PRINT_ABOARD = { RESUME: 'resume', LOST: 'lost' } as const;
@@ -231,6 +245,9 @@ export const SCAN_SCHEME = {
 /** The floors a site can bring up at start. */
 export const FLOOR = { TUTORIAL: 'tutorial' } as const;
 export type FloorName = (typeof FLOOR)[keyof typeof FLOOR];
+/** Printers on each line of the tutorial floor unless PRINTERS_PER_LINE says otherwise, and the most it takes. */
+export const PRINTERS_PER_LINE_DEFAULT = 4;
+export const PRINTERS_PER_LINE_MAX = 99;
 
 export const WAIT_TIMEOUT = { OPERATOR: '7d', PACKAGE: '7d', COLLATE: '14d' } as const;
 
@@ -269,6 +286,7 @@ export const LOG_EVENTS = {
   DBOS_RESUMED_LOST: 'site.dbos.resumed_lost',
   DBOS_LOST_RUNS_FAILED: 'site.dbos.lost_runs_failed',
   FLOOR_PROVISIONED: 'site.floor.provisioned',
+  FLOOR_LINERS_REGISTERED: 'site.floor.liners_registered',
   ASSETS_SERVING: 'site.assets.serving',
   PEOPLE_SEEDED: 'site.people.seeded',
   INTAKE_STARTED: 'site.intake.started',
@@ -285,6 +303,7 @@ export const LOG_EVENTS = {
   FATAL: 'site.fatal',
   PRINTER_ONLINE: 'printer.online',
   PRINTER_UNREACHABLE: 'printer.unreachable',
+  PRINTER_READY_UNSENT: 'printer.ready_unsent',
   PRINTER_JOB_QUEUED: 'printer.job.queued',
   PRINTER_JOB_DONE: 'printer.job.done',
   PRINTER_JOB_FAILED: 'printer.job.failed',
@@ -301,6 +320,7 @@ export const LOG_EVENTS = {
   GANTRY_MOVE_DONE: 'gantry.move.done',
   GANTRY_MOVE_FAILED: 'gantry.move.failed',
   MACHINE_PROVISIONED: 'site.machine.provisioned',
+  MACHINE_UPGRADED: 'site.machine.upgraded',
   MACHINE_CHANGED: 'site.machine.changed',
   FLEETS_RETIRED: 'site.fleets.retired',
   ACCOUNTS_RETIRED: 'site.accounts.retired',

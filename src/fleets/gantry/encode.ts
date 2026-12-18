@@ -1,78 +1,86 @@
 import { Machines, type MachineIdent } from '@hotmeshio/long-tail';
 
-import { GANTRY_MOVE, GANTRY_RECIPE } from '../../modules/constants';
-import { MESSAGE, PROCESSING_MODE, jobMessage, stableMessageId, type SpecCommand, type WireMessage } from '../spec';
-import { GANTRY_NEST } from './catalog';
+import { GANTRY_MOVE } from '../../modules/constants';
+import { MESSAGE, commandMessage, stableMessageId, type SpecCommand, type WireMessage } from '../spec';
 
-/** The process type a gantry action runs as: an agreed extension of the spec's list. */
-export const PLATE_TRANSFER = 'plate_transfer';
+/** The action types `schedule_gantry` takes, lower case as the spec writes them. */
+export const ACTION_TYPE = { LOAD: 'load', UNLOAD: 'unload', SWAP: 'swap' } as const;
 
-/** What the gantry is told in one action, beyond its envelope, `retry` and `command_id`. */
+/** What the gantry is told in one `schedule_gantry`, beyond its envelope and `retry`. */
 export interface MoveFields {
+  /** The action's id: the handoff's job id, which every report of the action echoes. */
+  action_id: string;
+  /** The finished print an unload clears; for a load, the plating need it fills. */
   process_job_id: string;
-  process_type: string;
-  processing_mode: string;
-  recipe: {
-    recipe_id: string;
-    recipe_version: string;
-    /** The action, the printer it is for, and the one plate type this gantry handles. */
-    process_parameters: { action: string; target_machine_id: string; printer_position: number | null; plate_type: string | null };
-    artifacts: never[];
-  };
-  /** One unit: the printed plate to pick (its expected id), or for a load the job itself with no plate. */
-  units: Array<{ product_id: string; work_order_id: string; carrier_id: string | null; nest_id: string }>;
+  printer_id: string;
+  /** Where the printer is installed; the gantry routes by it. */
+  printer_location: string;
+  action_type: string;
+  plate_type: string | null;
+  /** The plate expected on the bed for an unload; null for a load, so the gantry picks the blank. */
+  carrier_id: string | null;
+  /** Unload only: the gantry seats a blank in the same visit. Always true; the site never asks for a bare bed. */
+  allow_swap?: boolean;
 }
 
-/** The commands sent to the gantry, by message id, so an acknowledgement that names only the message finds its command. */
+/** The commands sent to the gantry, by `action_id` and by message id, so its acknowledgement finds the gateway's command. */
 export class SentMoves {
-  private readonly byMessage = new Map<string, string>();
+  private readonly byKey = new Map<string, string>();
+  private readonly loads = new Set<string>();
 
-  constructor(private readonly limit = 500) {}
+  constructor(private readonly limit = 1000) {}
 
-  note(messageId: string, cmdId: string): void {
-    this.byMessage.set(messageId, cmdId);
-    if (this.byMessage.size > this.limit) this.byMessage.delete(this.byMessage.keys().next().value as string);
+  note(key: string, cmdId: string): void {
+    this.byKey.set(key, cmdId);
+    if (this.byKey.size > this.limit) this.byKey.delete(this.byKey.keys().next().value as string);
   }
 
-  cmdOf(messageId: unknown): string | undefined {
-    return typeof messageId === 'string' ? this.byMessage.get(messageId) : undefined;
+  cmdOf(key: unknown): string | undefined {
+    return typeof key === 'string' ? this.byKey.get(key) : undefined;
+  }
+
+  /** An action that seats a plate on a bare bed: its placement scan is its only report. */
+  noteLoad(actionId: string): void {
+    this.loads.add(actionId);
+    if (this.loads.size > this.limit) this.loads.delete(this.loads.values().next().value as string);
+  }
+
+  isLoad(actionId: unknown): boolean {
+    return typeof actionId === 'string' && this.loads.has(actionId);
   }
 }
+
+const text = (value: unknown): string | null => (typeof value === 'string' && value ? value : null);
 
 /** The action a gantry handoff asks for, from the dispatch the gateway built out of it. Null when it names no printer. */
 export function moveFields(command: SpecCommand): MoveFields | null {
   const args = (command.args ?? {}) as Record<string, any>;
   const parameters = (args.parameters ?? {}) as Record<string, unknown>;
   const unit = Array.isArray(args.units) ? args.units[0] : null;
-  const action = String(parameters.action ?? GANTRY_MOVE.UNLOAD);
-  const target = parameters.targetMachineId;
-  if (typeof target !== 'string' || !target || !args.jobId) return null;
-  const jobId = String(args.jobId);
-  const load = action === GANTRY_MOVE.LOAD;
-  const productId = load ? jobId : String(unit?.unitId ?? jobId);
+  const location = text(parameters.printerLocation);
+  const printerId = text(parameters.printerId);
+  if (!location || !printerId || !args.jobId) return null;
+  const actionId = String(args.jobId);
+  const load = parameters.action === GANTRY_MOVE.LOAD;
   return {
-    process_job_id: jobId,
-    process_type: PLATE_TRANSFER,
-    processing_mode: PROCESSING_MODE.PROCESS,
-    recipe: {
-      recipe_id: String(args.recipe?.id ?? GANTRY_RECIPE),
-      recipe_version: String(args.recipe?.version ?? '1'),
-      process_parameters: {
-        action, target_machine_id: target,
-        printer_position: typeof parameters.printerPosition === 'number' ? parameters.printerPosition : null,
-        plate_type: typeof parameters.plateType === 'string' ? parameters.plateType : null,
-      },
-      artifacts: [],
-    },
-    units: [{ product_id: productId, work_order_id: String(args.orderRef ?? productId), carrier_id: load ? null : unit?.carrierId ?? null, nest_id: GANTRY_NEST }],
+    action_id: actionId,
+    process_job_id: text(parameters.printJobId) ?? actionId,
+    printer_id: printerId,
+    printer_location: location,
+    action_type: load ? ACTION_TYPE.LOAD : ACTION_TYPE.UNLOAD,
+    plate_type: text(parameters.plateType),
+    carrier_id: load ? null : text(unit?.carrierId),
+    ...(load ? {} : { allow_swap: true }),
   };
 }
 
-/** A gantry handoff's dispatch, as one `process_job_create`; the gantry is sent nothing else. */
+/** A gantry handoff's dispatch, as one `schedule_gantry`; the gantry is sent nothing else. */
 export function encodeMove(root: string, timezone: string, ident: MachineIdent, command: SpecCommand, sent: SentMoves): WireMessage[] {
   if (command.op !== Machines.OP.DISPATCH) return [];
   const fields = moveFields(command);
   if (!fields) return [];
-  sent.note(stableMessageId(command.cmdId, MESSAGE.PROCESS_JOB_CREATE), command.cmdId);
-  return [jobMessage(root, timezone, ident, command, { ...fields })];
+  sent.note(fields.action_id, command.cmdId);
+  if (fields.action_type === ACTION_TYPE.LOAD) sent.noteLoad(fields.action_id);
+  sent.note(stableMessageId(command.cmdId, MESSAGE.SCHEDULE_GANTRY), command.cmdId);
+  return [commandMessage(root, timezone, ident, MESSAGE.SCHEDULE_GANTRY, command, { ...fields })];
 }

@@ -7,9 +7,9 @@ import { SentMoves, encodeMove } from './encode';
 import { gantryEvents } from './events';
 
 /**
- * The gantry's codec: the line spec, one action at a time. Each action is a
- * handoff the gateway sends as `process_job_create` once the gantry says
- * `ready_for_work`; the gantry's reports end the handoff.
+ * The gantry's codec: Message Definitions v0.3.0, one action at a time. Each
+ * action is a handoff the gateway sends as `schedule_gantry`; the gantry's
+ * reports, naming the action, end the handoff.
  */
 export function gantryCodec(root: string, timezone: string): (fleet: FleetDef) => LineCodec {
   return (fleet) => {

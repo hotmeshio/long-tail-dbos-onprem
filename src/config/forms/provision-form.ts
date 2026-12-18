@@ -31,7 +31,7 @@ export const PROVISION_MACHINE_INPUT_SCHEMA = {
     'The machine id is the name the machine uses on MQTT. The serial number is what its label and its scans read.',
     'Its line, cell and settings can change later, when it is signed back from servicing.',
   ].join('\n'),
-  'x-lt-order': ['fleetId', 'machineId', 'serialNumber', 'description', 'line', 'cell', 'position', 'model', 'filament', 'nozzle', 'plateType', 'recipe'],
+  'x-lt-order': ['fleetId', 'machineId', 'serialNumber', 'description', 'line', 'cell', 'position', 'model', 'filament', 'nozzle', 'plateType', 'recipe', 'rejectArea'],
   required: ['fleetId', 'machineId', 'position', 'recipe'],
   properties: {
     fleetId: {
@@ -83,6 +83,14 @@ export const PROVISION_MACHINE_INPUT_SCHEMA = {
       type: 'string',
       title: 'Recipe',
       description: 'The recipe the station runs, such as REC-EDGE-STD',
+      'x-lt-section': SECTION_STATION,
+      'x-lt-showIf': SHOW_FOR_STATION,
+    },
+    rejectArea: {
+      type: 'boolean',
+      title: 'Reject area',
+      description: 'The station can divert a scrapped plate to a reject area of its own',
+      default: false,
       'x-lt-section': SECTION_STATION,
       'x-lt-showIf': SHOW_FOR_STATION,
     },

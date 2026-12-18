@@ -98,6 +98,14 @@ describe('loadConfig', () => {
     expect(loadConfig(createApp()).mockPrintSeconds).toBe(300);
   });
 
+  it('puts four mock printers on each line unless context or the environment says otherwise, and no more than 99', () => {
+    expect(loadConfig(createApp()).mockPrintersPerLine).toBe(4);
+    expect(loadConfig(createApp({ mockPrintersPerLine: '50' })).mockPrintersPerLine).toBe(50);
+    expect(() => loadConfig(createApp({ mockPrintersPerLine: '100' }))).toThrow();
+    vi.stubEnv('SITE_MOCK_PRINTERS_PER_LINE', '20');
+    expect(loadConfig(createApp()).mockPrintersPerLine).toBe(20);
+  });
+
   it('throws for a mock floor setting that is not true or false', () => {
     expect(() => loadConfig(createApp({ mockFloor: 'yes' }))).toThrow('mockFloor must be true or false, got "yes"');
   });

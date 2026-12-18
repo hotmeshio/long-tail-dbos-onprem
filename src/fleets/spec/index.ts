@@ -22,7 +22,7 @@ import { specTopic } from './topics';
 export * from './protocol';
 export { localTs, siteMessage, stableMessageId, stationMessage, type SpecScope, type Stamp, type StationScope } from './envelope';
 export { directionOf, parseSpecTopic, specTopic } from './topics';
-export { encodeCommand, encodeReceipts, jobMessage, type SpecCommand, type WireMessage } from './encode';
+export { actionIdOf, commandMessage, encodeCommand, encodeReceipts, jobMessage, type SpecCommand, type WireMessage } from './encode';
 export type { EventReader, LineOptions, LineWriter, SpecMessage } from './decode';
 
 export interface SpecCodecOptions {

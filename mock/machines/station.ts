@@ -4,16 +4,17 @@ import { Machines, type FleetDef, type MachineDef, type MachineLink } from '@hot
 
 import {
   ACK_RESULT, COMMUNICATION, DEPARTURE, EXECUTION_STATUS, HEARTBEAT_SECONDS, MESSAGE, PLC_CONNECTION, PROCESSING_MODE,
-  PROCESS_OUTCOME, REASON_CODE, SCAN_STATUS, SPEC_CHANNEL, STATUS_REASON, specTopic, stationMessage,
+  MATERIAL_REASON, PROCESS_OUTCOME, REASON_CODE, SCAN_STATUS, SPEC_CHANNEL, STATUS_REASON, specTopic, stationMessage,
   type StationScope,
 } from '../../src/fleets/spec';
-import { DEFECT_CATALOG_VERSION, SCAN_TRIES, profileOf, type StationAlarm, type StationProfile } from '../../src/fleets/station/catalog';
+import { DEFECT_CATALOG_VERSION, SCAN_TRIES, glueLinerOf, profileOf, type StationAlarm, type StationProfile } from '../../src/fleets/station/catalog';
 import type { JobBody } from '../../src/fleets/station/job';
 import { conveyorTopic, type ConveyorArrival } from '../../src/floor/conveyor';
 import { log } from '../../src/lib/logger';
 import { LOG_EVENTS } from '../../src/modules/constants';
 import { AREA, STATION_FAULT } from '../../src/trials';
 import type { Floor } from '../floor';
+import { GlueBay } from './glue-bay';
 import type { Programs } from '../program';
 import { sleep } from './machine';
 import type { ReadFile } from './share';
@@ -39,7 +40,7 @@ export interface StationSettings {
   capacity?: number;
 }
 
-interface Job extends JobBody { message_id: string }
+interface Job extends JobBody { message_id: string; action_id?: string }
 /** A plate scanned at the entry and waiting for its job: when it was scanned, its unit, and the fault its trial programs for this visit. */
 interface Visit { scannedAt: number; unitId: string | null; fault: string | null }
 interface EventOptions { respondingTo?: string; recipeId?: string | null; payload?: Record<string, unknown> }
@@ -78,6 +79,7 @@ export class MockStation {
   private readonly profile: StationProfile;
   private connectionId = randomUUID();
   private work: Promise<void> = Promise.resolve();
+  private readonly glue: GlueBay | null;
   private beat?: NodeJS.Timeout;
 
   constructor(private readonly def: MachineDef, fleet: FleetDef, private readonly link: MachineLink, private readonly settings: StationSettings, private readonly floor: Floor) {
@@ -89,7 +91,9 @@ export class MockStation {
       timezone: settings.timezone, stationId: def.machineId, recipeId: null,
     };
     this.profile = profileOf(def.process);
-    floor.join(def.process, def.machineId);
+    const { glue } = this.profile;
+    this.glue = glue ? new GlueBay(glue.bay, glueLinerOf(def.machineId), (name, linerId, fields) => this.event(name, linerId, fields)) : null;
+    floor.join(def.process, def.machineId, (carrierId) => this.arrive(JSON.stringify({ carrierId })));
   }
 
   get machineId(): string {
@@ -107,12 +111,14 @@ export class MockStation {
     await this.link.subscribe(this.topic(SPEC_CHANNEL.COMMANDS), (msg) => this.command(msg.payload));
     await this.link.subscribe(conveyorTopic(this.scope.siteId, this.def.process), (msg) => this.arrive(msg.payload));
     await this.status(STATUS_REASON.BIRTH);
+    await this.glue?.load();
     if (this.settings.heartbeats) this.beat = setInterval(() => void this.status(STATUS_REASON.HEARTBEAT), HEARTBEAT_SECONDS * 1000);
     log(LOG_EVENTS.STATION_ONLINE, { machineId: this.def.machineId, address: this.scope.machineId });
   }
 
   async stop(): Promise<void> {
     clearInterval(this.beat);
+    this.glue?.stop();
     if (!this.link.connected) return;
     await this.status(STATUS_REASON.GRACEFUL_SHUTDOWN);
     await this.link.disconnect(true);
@@ -156,7 +162,7 @@ export class MockStation {
     return messageId;
   }
 
-  /** A command from the site: a job for a carrier waiting at the entry. A job sent again is taken once. */
+  /** A command from the site: the answer to its glue load, or a job for a carrier waiting at the entry. A job sent again is taken once. */
   private command(payload: Buffer | string): void {
     let msg: Record<string, any>;
     try {
@@ -164,6 +170,7 @@ export class MockStation {
     } catch {
       return;
     }
+    if (this.glue?.answer(msg)) return;
     if (msg?.message_name !== MESSAGE.PROCESS_JOB_CREATE || this.jobs.has(msg.message_id)) return;
     this.jobs.add(msg.message_id);
     const job = msg as Job;
@@ -260,7 +267,7 @@ export class MockStation {
     const cycleMs = this.cycleOf(visit.unitId);
     const tag = { process_job_id: job.process_job_id };
     const ack = (result: string, reason: string | null, detail: string) =>
-      this.event(MESSAGE.PROCESS_JOB_CREATE_ACK, carrierId, { result, reason_code: reason, detail, ...tag }, { respondingTo: job.message_id });
+      this.event(MESSAGE.PROCESS_JOB_CREATE_ACK, carrierId, { result, reason_code: reason, detail, action_id: job.action_id ?? null, ...tag }, { respondingTo: job.message_id });
     const exit = (reason: string, to: string | null) =>
       this.event(MESSAGE.PRODUCT_EXIT, carrierId, { product_id: unit.product_id, ...tag, departure_reason: reason, destination_station_id: to });
     const takeOff = async (reason: string) => {
@@ -268,15 +275,36 @@ export class MockStation {
       this.floor.leave(carrierId, this.def.process, false);
     };
 
-    // 1. A BYPASS job: the carrier passes on untouched
-    if (job.processing_mode === PROCESSING_MODE.BYPASS) {
-      await ack(ACK_RESULT.ACCEPTED, null, 'Bypass recorded');
+    // 1. A BYPASS job, or a REJECT job at a station with no reject area: the carrier passes on untouched
+    const rejectArea = this.def.attributes?.rejectArea === true;
+    if (job.processing_mode === PROCESSING_MODE.BYPASS || (job.processing_mode === PROCESSING_MODE.REJECT && !rejectArea)) {
+      await ack(ACK_RESULT.ACCEPTED, null, job.processing_mode === PROCESSING_MODE.REJECT ? 'No reject area here; bypassing' : 'Bypass recorded');
       await exit(DEPARTURE.BYPASS_TRANSFER, this.floor.nextStation(this.def.process));
-      this.floor.leave(carrierId, this.def.process);
+      if (job.processing_mode === PROCESSING_MODE.REJECT || !visit.unitId) this.floor.carry(carrierId, this.def.process, cycleMs);
+      else this.floor.leave(carrierId, this.def.process);
       return;
     }
 
-    // 2. Read and check the job's files, then acknowledge
+    // 2. A REJECT job: the plate goes to the reject area, off the line
+    if (job.processing_mode === PROCESSING_MODE.REJECT) {
+      await ack(ACK_RESULT.ACCEPTED, null, 'Routing request accepted');
+      await sleep(Math.min(cycleMs, EXIT_MS));
+      await this.event(MESSAGE.REJECT_COMPLETE, carrierId, {
+        action_id: job.action_id ?? null, process_job_id: job.process_job_id, location_id: `${this.def.machineId.toUpperCase()}-REJECT`,
+      });
+      log(LOG_EVENTS.STATION_JOB_DONE, { machineId: this.machineId, carrierId, rejected: true });
+      this.floor.leave(carrierId, this.def.process, false);
+      return;
+    }
+
+    // 3. A gluing station dispenses only from a liner the site accepted
+    if (this.glue && !this.glue.approved) {
+      log(LOG_EVENTS.STATION_JOB_FAILED, { machineId: this.machineId, carrierId, reason: MATERIAL_REASON.NOT_APPROVED });
+      await ack(ACK_RESULT.REJECTED, MATERIAL_REASON.NOT_APPROVED, 'No accepted glue in its bay');
+      return takeOff(DEPARTURE.REJECTED_ENTRY);
+    }
+
+    // 4. Read and check the job's files, then acknowledge
     const problem = fault === STATION_FAULT.RECIPE_UNAVAILABLE ? `${unit.product_id}: ${this.profile.refusal}` : await this.unreadable(job);
     if (problem) {
       log(LOG_EVENTS.STATION_JOB_FAILED, { machineId: this.machineId, carrierId, reason: problem });
@@ -285,7 +313,7 @@ export class MockStation {
     }
     await ack(ACK_RESULT.ACCEPTED, null, 'Job saved; files verified');
 
-    // 3. Work the carrier, pausing or faulting where the trial says
+    // 5. Work the carrier, pausing or faulting where the trial says
     const orderId = unit.product_id;
     const recipe = { recipeId: job.recipe.recipe_id };
     const product = { ...tag, product_id: orderId };
@@ -299,7 +327,7 @@ export class MockStation {
     }
     await sleep(cycleMs);
 
-    // 4. Report the end: a pass moves on, a fail or a fault is taken off, an abort goes round again
+    // 6. Report the end: a pass moves on, a fail or a fault is taken off, an abort goes round again
     const end = (status: string, outcome: string, code: number | null, payload: Record<string, unknown>) => {
       const stopTs = new Date();
       return this.event(MESSAGE.PROCESS_END, carrierId, {

@@ -10,10 +10,13 @@ Every workflow here is a DBOS workflow, registered under a name from `WORKFLOW` 
 | | `framePrint` | `manualPrint` | One frame's `printing` need, and a `prioritizing` request before a reprint | The printing broker and the printer |
 | [`twins/printer/`](twins/printer/) | `printerTwin` | `printerTwin` | Its state in `printer`, plus `plating` and `harvesting` needs it posts; a manual line printer holds its printed frame in `printer` instead | The printing broker, the printer over MQTT, the gantry, a person, the set's harvest |
 | [`twins/gantry/`](twins/gantry/) | `gantryTwin` | `gantryTwin` | Its state in `gantry`, and while working, its action's handoff and watch | The gantry broker, the gantry over the line spec, a person |
-| [`twins/station/`](twins/station/) | `stationTwin` | `stationTwin` | Its state in `station`, and `station-servicing` after a fatal alarm | The station over MQTT, a person |
+| [`twins/station/`](twins/station/) | `stationTwin` | `stationTwin` | Its state in `station`, and `station-servicing` after a critical alarm | The station over MQTT, a person |
 | [`plates/`](plates/) | `plateIn` | `plateIn` | Nothing: it answers a station's entry scan by claiming the carrier's need | |
 | | `plateNote` | `plateNote` | Nothing: a person keeps a note from a station on the carrier's need | |
 | | `plateOut` | `plateOut` | Nothing: it keeps a station's end or exit on the carrier's need and settles the need | |
+| [`materials/`](materials/) | `materialIn` | `materialIn` | Nothing: it answers a liner of glue scanned into a station's bay from the liner's registration | |
+| | `materialOut` | `materialOut` | Nothing: it clears the bay a liner left | |
+| | `registerLiner` | `registerLiner` | Nothing: the glue prep station registers a liner with its batch and expiry | |
 | [`provisioning/`](provisioning/) | `provisionMachine` | `provisionMachine` | Nothing: it adds the machine to its fleet and starts its twin | |
 | [`trial/`](trial/) | `floorTrial` | `floorTrial` | Its row in `trials`, holding the program | Its sales order's outcome |
 | | `floorTrialSuite` | `floorTrialSuite` | Each flavor's `floorTrial` | The last trial's report |
@@ -62,7 +65,7 @@ A twin is a workflow that never ends. It keeps one escalation open for the state
 
 A twin waiting for work is an offer: the printer in `idling` and the gantry in `waiting`. A broker's bind resolves the offer with the job, and the twin wakes with it.
 
-The gantry's twin, bound to a printer, parks one action as a handoff ([`gantry-move.ts`](twins/gantry/gantry-move.ts)): the gateway sends it as `process_job_create` once the gantry says `ready_for_work`. The twin watches that action's reports, the plate read at pick, each tray event, and the end with the plate seated, then resolves the printer's need as the gantry fleet. The plate the gantry read is the one the unit continues under.
+The gantry's twin, bound to a printer, parks one action as a handoff ([`gantry-move.ts`](twins/gantry/gantry-move.ts)): the gateway sends it as `schedule_gantry`. The twin watches that action's reports, the plate taken off and the blank seated in `product_unload`, and the placement scan, then resolves the printer's need as the gantry fleet, one action at a time. The plate the gantry read is the one the unit continues under.
 
 A printer's twin, bound to a unit, puts the frame file on the printer's SD card over FTPS (`stageOnPrinter`), parks the print job the gateway sends as Bambu's `print.project_file`, and watches that job until the printer finishes, gives up, or pauses with an error. A paused print waits in `print-servicing`: the person resumes it on the same printer, or says it cannot be saved and the unit goes to automated reviewing. Each row the twin waits on carries the printer form ([`printer-form.ts`](twins/printer/printer-form.ts)) in its envelope, so a person can send the printer home or pause its print with a reason (see [docs/machines.md](../../docs/machines.md#a-person-steps-in-on-a-printer)). The file comes off the card after the harvest (`clearFromPrinter`).
 

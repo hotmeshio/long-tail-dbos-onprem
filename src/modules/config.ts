@@ -1,4 +1,4 @@
-import { CLOUD_ROLE, FLOOR, LINE_DEFAULT, type FloorName } from './constants';
+import { CLOUD_ROLE, FLOOR, LINE_DEFAULT, PRINTERS_PER_LINE_DEFAULT, PRINTERS_PER_LINE_MAX, type FloorName } from './constants';
 
 type Env = NodeJS.ProcessEnv;
 
@@ -24,6 +24,13 @@ function envPositive(env: Env, name: string, fallback: number): number {
   const value = envInt(env, name, fallback);
   if (value <= 0) throw new Error(`${name} must be greater than 0, got "${value}"`);
   return value;
+}
+
+/** How many printers each line of the mock floor holds. */
+export function printersPerLine(env: Env = process.env): number {
+  const count = envPositive(env, 'PRINTERS_PER_LINE', PRINTERS_PER_LINE_DEFAULT);
+  if (count > PRINTERS_PER_LINE_MAX) throw new Error(`PRINTERS_PER_LINE must be at most ${PRINTERS_PER_LINE_MAX}, got "${count}"`);
+  return count;
 }
 
 function envFloor(env: Env): FloorName | undefined {

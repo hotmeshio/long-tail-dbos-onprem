@@ -1,3 +1,4 @@
+import { GANTRY_ALARM } from '../../modules/constants';
 import { AREA } from '../program';
 import type { Fault } from './fault';
 
@@ -5,14 +6,14 @@ import type { Fault } from './fault';
 export const GANTRY_FAULT = { REFUSED: 'move-refused', EMPTY_BED: 'empty-bed', WRONG_TRAY: 'wrong-tray', ALARM: 'gantry-alarm' } as const;
 
 /** The alarm the mock gantry raises mid-move. */
-export const GANTRY_ALARM_CODE = 'GANTRY-JAM';
+export const GANTRY_ALARM_CODE = GANTRY_ALARM.JAM;
 
 export const GANTRY_FAULTS: Fault[] = [
   {
     id: GANTRY_FAULT.REFUSED,
     area: AREA.GANTRY,
     label: 'Refuses the move',
-    emits: '`process_job_create_ack` REJECTED, `reason_code` INVALID_PAYLOAD',
+    emits: '`schedule_gantry_ack` REJECTED, `reason_code` INVALID_PAYLOAD',
     impact: 'Nothing moved: the print stays on the bed, sound. The gantry cannot take the job until a person sees why',
     route: 'The harvest is asked again and the gantry goes to gantry servicing, so the same job is not sent again meanwhile',
     recovery: 'The crew signs the gantry back and it harvests the printer',
@@ -21,7 +22,7 @@ export const GANTRY_FAULTS: Fault[] = [
     id: GANTRY_FAULT.EMPTY_BED,
     area: AREA.GANTRY,
     label: 'Finds no plate',
-    emits: '`process_start` with no plate read, then `process_end` FAILED, `outcome` FAIL, `fail_reason_code` 2001',
+    emits: `\`alarm_occurred\` WARNING ${GANTRY_ALARM.NO_PART} with the action's \`action_id\`; nothing moves`,
     impact: "The printer's fault: it printed on the plate's underside or not at all, so the print is scrap. The gantry did its part",
     route: 'The print fails: the unit goes to automated reviewing and the printer to print servicing. The gantry goes back to waiting',
     recovery: 'The crew clears the bed and signs the printer back with its plate; the reviewer prints the unit again',
@@ -30,7 +31,7 @@ export const GANTRY_FAULTS: Fault[] = [
     id: GANTRY_FAULT.WRONG_TRAY,
     area: AREA.GANTRY,
     label: 'Reads another plate',
-    emits: '`process_start` and `TRAY_PICKED` with a plate the site did not expect',
+    emits: '`product_unload` naming, in `carrier_id`, a plate the site did not expect',
     impact: "The plate on the outfeed is the printed one; only its label differs from the site's record",
     route: 'The harvest completes; the unit carries on with the plate the gantry read',
     recovery: 'Nothing to do: the stations find the unit by the plate read at pick',
@@ -39,7 +40,7 @@ export const GANTRY_FAULTS: Fault[] = [
     id: GANTRY_FAULT.ALARM,
     area: AREA.GANTRY,
     label: 'Jams mid-move',
-    emits: `\`process_start\` with the plate read at pick, \`alarm_occurred\` CRITICAL ${GANTRY_ALARM_CODE}, \`process_end\` FAILED, then \`alarm_cleared\``,
+    emits: `\`alarm_occurred\` CRITICAL ${GANTRY_ALARM_CODE} with the action's \`action_id\` and the plate it held, then \`alarm_cleared\``,
     impact: "The gantry's fault: it stopped holding the printed plate, so the bed is bare and the print's state is unknown until a person sees it",
     route: 'The print is lost: the unit goes to automated reviewing, the gantry to gantry servicing, and the bare printer asks for a blank plate',
     recovery: 'The crew clears the gantry and signs it back, then loads the printer; the reviewer sends a sound plate on or prints the unit again',

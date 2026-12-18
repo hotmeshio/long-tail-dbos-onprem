@@ -3,7 +3,7 @@ import type { MachineDef } from '@hotmeshio/long-tail';
 import { CELL_OF_FLEET } from '../config/machine-settings';
 
 import {
-  FLEET, GANTRY_RECIPE, LINE_DEFAULT, NOZZLE_DEFAULT, PACE_BY_READY, PLATE_TYPE_DEFAULT, PROCESS, ROLE, processOfFleet, type FleetId, type StationProcess,
+  FLEET, GANTRY_RECIPE, LINE_DEFAULT, NOZZLE_DEFAULT, PLATE_TYPE_DEFAULT, PROCESS, ROLE, processOfFleet, type FleetId, type StationProcess,
 } from '../modules/constants';
 
 /** One machine as the site adds it: the fleet it joins and its definition. */
@@ -36,6 +36,8 @@ export interface MachineRequest {
   process?: StationProcess | '';
   /** The recipe a station runs. */
   recipe?: string;
+  /** A station that can divert a scrapped plate to a reject area of its own. */
+  rejectArea?: boolean;
 }
 
 export const PRINTER_DEFAULTS = { model: 'P1S', filament: 'PLA', nozzle: NOZZLE_DEFAULT, lineId: LINE_DEFAULT } as const;
@@ -83,8 +85,6 @@ function defineGantry(request: MachineRequest): MachineDef {
     cycleSec: 2,
     rejectReason: 'MOVE-FAILED',
     recipes: { [GANTRY_RECIPE]: ['1'] },
-    // One action at a time: the gateway sends the next once the gantry says it is ready for work.
-    paceBy: PACE_BY_READY,
     attributes: { plateType: request.plateType || PLATE_TYPE_DEFAULT, cell: cellOf(request) },
     line: lineOf(request),
   };
@@ -106,7 +106,7 @@ function defineStation(request: MachineRequest, worked: StationProcess): Machine
     rejectReason: 'STATION-FAILED',
     recipes: { [recipe]: ['1'] },
     software: '1.4.0',
-    attributes: { cell: cellOf(request) },
+    attributes: { cell: cellOf(request), ...(request.rejectArea ? { rejectArea: true } : {}) },
     line: lineOf(request),
   };
 }

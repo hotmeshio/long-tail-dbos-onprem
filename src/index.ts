@@ -4,6 +4,8 @@ import { configureLongTail, startExecutorTakeover, type TakeoverEvent } from '@h
 import { dbosProvider } from '@hotmeshio/long-tail-dbos/provider';
 
 import { fleetRegistry } from './activities/machines/fleet';
+import { registerLiner } from './activities/materials/glue';
+import { defineMachine } from './floor/machine-request';
 import { configureIntake, fleetGovernors, siteBrokers } from './brokers';
 import { mqttPublish } from './brokers/conveyor';
 import { configureTrials } from './activities/trials/program';
@@ -13,6 +15,7 @@ import {
 } from './config';
 import { SITE_DOMAIN } from './config/domain';
 import { siteFleets } from './fleets';
+import { materialHandlers } from './handlers/materials';
 import { plateHandlers } from './handlers/plates';
 import { HttpCloudClient, configureCloud } from './lib/cloud-client';
 import { migrateDbos } from './lib/dbos-migrate';
@@ -24,6 +27,7 @@ import { FLEET, LOG_EVENTS, PLATFORM_ROLES } from './modules/constants';
 import { BAG_LABEL } from './modules/manual-line';
 import { startAssetServer } from './services/asset-server';
 import { publishLookups } from './services/publish-lookups';
+import { registerFloorLiners } from './services/floor-liners';
 import { floorMachines, provisionFloor } from './services/provision-floor';
 import { retireStaleAccounts, retireStaleFleets, retireStaleRoles } from './services/retire-stale';
 import { holdTwinRestarts, provisionMachineWorkflow, salesOrderPipelineWorkflow } from './workflows';
@@ -72,7 +76,7 @@ async function main(): Promise<void> {
     search,
     workers,
     brokers,
-    machines: { fleets, handlers: plateHandlers },
+    machines: { fleets, handlers: { ...plateHandlers, ...materialHandlers } },
     mcp: { domainDictionary: SITE_DOMAIN },
     branding: { themes: [midnightTheme] },
   });
@@ -121,6 +125,8 @@ async function main(): Promise<void> {
     log(LOG_EVENTS.ROLES_RETIRED, { ...await retireStaleRoles(declaredRoles, roleRegistry) });
     const machines = await provisionFloor(floorMachines(config.floor), provisionMachineWorkflow);
     log(LOG_EVENTS.FLOOR_PROVISIONED, { floor: config.floor, machines });
+    // The mock floor has no glue prep station, so the site registers each gluing station's liner itself
+    log(LOG_EVENTS.FLOOR_LINERS_REGISTERED, { liners: await registerFloorLiners(floorMachines(config.floor).map(defineMachine), registerLiner) });
   }
 
   // 8. Trials publish their programs to the mock floor's machines

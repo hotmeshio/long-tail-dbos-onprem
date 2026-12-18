@@ -62,6 +62,9 @@ export function loadConfig(app: cdk.App) {
   /** How long a mock print runs: long enough to pause, send home or photograph a printer mid-print. */
   const mockPrintSeconds = wholeNumber('mockPrintSeconds', app.node.tryGetContext('mockPrintSeconds') ?? process.env.SITE_MOCK_PRINT_SECONDS ?? 120, 1, 86_400);
 
+  /** How many printers the mock floor puts on each of its two lines. */
+  const mockPrintersPerLine = wholeNumber('mockPrintersPerLine', app.node.tryGetContext('mockPrintersPerLine') ?? process.env.SITE_MOCK_PRINTERS_PER_LINE ?? 4, 1, 99);
+
   /** Directory on the machine that holds the files of claimed orders. */
   const workHostPath: string = app.node.tryGetContext('workHostPath') || `/var/lib/${projectSlug}/work`;
 
@@ -100,6 +103,7 @@ export function loadConfig(app: cdk.App) {
     oauthIssuer: oauthIssuer?.replace(/\/+$/, ''),
     mockFloor,
     mockPrintSeconds,
+    mockPrintersPerLine,
     workHostPath,
     adminUser,
     dbName,

@@ -8,7 +8,7 @@ import { registerTwin } from '../twin-restart';
 import { signBack } from '../sign-back';
 import { ALARM_LEVEL, ROLE, ROW_TYPE, STATION_REPORT_EVERY, STATION_STATE, WORKFLOW, twinWorkflowId, type FleetId } from '../../../modules/constants';
 import { nextStationState, type StationState } from './station-states';
-import { ALARM, ALARM_CLEARED, ALARM_ITEM, OFFLINE, ONLINE, latestAlarm, wakeKind, type WatchWake } from '../twin-watch';
+import { ALARM_CLEARED, ALARM_ITEM, CRITICAL_ALARM, OFFLINE, ONLINE, latestAlarm, wakeKind, type WatchWake } from '../twin-watch';
 import { stationFormFor } from './station-form';
 
 const { loseNeedsOf } = proxySteps(needActivities);
@@ -29,9 +29,14 @@ export interface StationTwinInput {
 /** The states the twin watches the station in; a stopped station waits for a person instead. */
 type WatchedState = Exclude<StationState, typeof STATION_STATE.FAULTED>;
 
+/**
+ * Only a critical alarm stops a station; a warning or info alarm is recorded
+ * and the station keeps working. A twin still in servicing from a warning
+ * returns to running within a minute.
+ */
 const UNTIL: Record<WatchedState, Machines.WatchCondition> = {
-  [STATION_STATE.RUNNING]: { any: [ALARM, OFFLINE] },
-  [STATION_STATE.SERVICING]: { any: [ALARM_CLEARED, OFFLINE] },
+  [STATION_STATE.RUNNING]: { any: [CRITICAL_ALARM, OFFLINE] },
+  [STATION_STATE.SERVICING]: { any: [CRITICAL_ALARM, OFFLINE, ALARM_CLEARED, { after: '1m' }] },
   [STATION_STATE.OFFLINE]: ONLINE,
 };
 

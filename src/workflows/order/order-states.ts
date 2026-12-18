@@ -22,6 +22,8 @@ export interface NeedResolution {
   /** Harvest: the plate the gantry read at pick, and the plate the site expected when they differ. */
   pickedCarrierId?: string | null;
   expectedCarrierId?: string | null;
+  /** Gantry: a warning about the printer failed the action, so the printer needs a person, not another visit. */
+  atPrinter?: boolean;
   serialNumber?: string;
   code?: string;
   next?: OrderStep;

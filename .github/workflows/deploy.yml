@@ -19,6 +19,7 @@ env:
   SITE_OAUTH_ISSUER: ${{ vars.SITE_OAUTH_ISSUER }}
   SITE_ALARM_EMAIL: ${{ vars.SITE_ALARM_EMAIL }}
   SITE_MOCK_FLOOR: ${{ vars.SITE_MOCK_FLOOR }}
+  SITE_MOCK_PRINTERS_PER_LINE: ${{ vars.SITE_MOCK_PRINTERS_PER_LINE }}
   SITE_IMAGE_TAG: ${{ github.ref_name }}
 
 jobs:

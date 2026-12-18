@@ -15,6 +15,10 @@ export interface GantryStopJob {
   /** The plate the site expects on the bed. */
   carrierId: string | null;
   unitId: string | null;
+  /** The line the printer is on, for its `printer_location`. */
+  line?: string | null;
+  /** The finished print an unload clears. */
+  printJobId?: string | null;
 }
 
 export interface GantryTwinState {
@@ -36,7 +40,7 @@ export type GantryWake =
   | { kind: 'online' }
   | { kind: 'trouble'; code?: string | null; note?: string | null }
   | { kind: 'bound'; stop: GantryStopJob }
-  | { kind: 'moved'; ok: boolean; code?: string | null }
+  | { kind: 'moved'; ok: boolean; code?: string | null; carryOn?: boolean }
   | { kind: 'serviced'; plateType?: string };
 
 /** The gantry's next state. Null ends the twin. */
@@ -55,8 +59,8 @@ export function nextGantryState(twin: GantryTwinState, wake: GantryWake): Gantry
     case 'bound':
       return twin.state === GANTRY_STATE.WAITING ? { ...twin, state: GANTRY_STATE.WORKING, stop: wake.stop } : twin;
     case 'moved': {
-      // A bed with no part is the printer's fault: the gantry did its part and waits for the next stop.
-      const sound = wake.ok || isFaultAtPrinter(wake.code);
+      // A bed with no part, or a warning on this action, is the printer's trouble: the gantry waits for the next stop.
+      const sound = wake.ok || wake.carryOn === true || isFaultAtPrinter(wake.code);
       return {
         ...twin,
         state: sound ? GANTRY_STATE.WAITING : GANTRY_STATE.SERVICING,

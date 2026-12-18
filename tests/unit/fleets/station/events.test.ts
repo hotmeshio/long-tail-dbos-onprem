@@ -51,4 +51,17 @@ describe('stationEvents', () => {
     expect(decodeOne(fromEdge(MESSAGE.PROCESS_JOB_CREATE_ACK, { result: 'REJECTED' })).notice).toMatchObject({ workflow: { type: WORKFLOW.PLATE_OUT } });
   });
 
+  it('asks the site about a liner scanned into a bay, whose answer stands in for its receipt', () => {
+    const load = fromEdge(MESSAGE.INPUT_MATERIAL_RECEIVED, { carrier_id: 'L17', location_id: 'G1' });
+    const seen = decodeOne(load);
+    expect(seen.answer).toEqual({ op: MESSAGE.INPUT_MATERIAL_RECEIVED_ACK, ref: load.message_id, workflow: { type: WORKFLOW.MATERIAL_IN }, handle: HANDLER.MATERIAL_IN });
+    expect(seen.receiptId).toBeUndefined();
+  });
+
+  it('clears the bay a liner was taken out of, receipted', () => {
+    const seen = decodeOne(fromEdge(MESSAGE.INPUT_MATERIAL_REMOVED, { carrier_id: 'L17', location_id: 'G1' }));
+    expect(seen.notice).toMatchObject({ kind: MESSAGE.INPUT_MATERIAL_REMOVED, workflow: { type: WORKFLOW.MATERIAL_OUT }, handle: HANDLER.MATERIAL_OUT });
+    expect(seen.receiptId).toEqual(expect.any(String));
+  });
+
 });

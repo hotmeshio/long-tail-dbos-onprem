@@ -94,7 +94,7 @@
       "publisher_id": "automation_manager",
       "responding_to_uuid": null,
       "retry": 0,
-      "command_id": "<uuid>",
+      "action_id": "<uuid>",
       "process_job_id": "pj-A-1042-3-edging",
       "process_type": "trimming",
       "recipe": {
@@ -154,6 +154,7 @@
       "result": "ACCEPTED",
       "reason_code": null,
       "detail": "Job saved; files verified",
+      "action_id": "<uuid>",
       "process_job_id": "pj-A-1042-3-edging",
       "payload": {},
       "metadata": {},

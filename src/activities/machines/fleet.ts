@@ -32,6 +32,21 @@ async function adminToken(baseUrl: string): Promise<string> {
  * fleet, so the machine joins one that is there. A machine already in the
  * registry is left as it is.
  */
+/**
+ * A stored definition brought up to the contract the code declares: how the
+ * gateway paces the machine, and whether a station has a reject area. Null
+ * when it already matches; every other fact stays as the registry holds it.
+ */
+export function upgradeDefinition(stored: MachineDef, fresh: MachineDef): MachineDef | null {
+  const rejectArea = (def: MachineDef) => (def.attributes as Record<string, unknown> | undefined)?.rejectArea === true;
+  if (stored.paceBy === fresh.paceBy && rejectArea(stored) === rejectArea(fresh)) return null;
+  const { paceBy: _paced, ...rest } = stored;
+  const attributes: Record<string, unknown> = { ...(stored.attributes ?? {}) };
+  if (rejectArea(fresh)) attributes.rejectArea = true;
+  else delete attributes.rejectArea;
+  return { ...rest, ...(fresh.paceBy ? { paceBy: fresh.paceBy } : {}), attributes } as MachineDef;
+}
+
 export async function addMachine(fleetId: FleetId, machine: MachineDef): Promise<ProvisionedMachine> {
   const config = loadConfig();
   const siteId = config.siteId;
@@ -49,11 +64,17 @@ export async function addMachine(fleetId: FleetId, machine: MachineDef): Promise
     moveTimeout: config.gantry.moveTimeout,
   };
 
-  // A machine already in the registry is left as it is, and its twin takes the registry's facts.
+  // A machine already in the registry keeps its facts, brought up to the declared contract; its twin takes them.
   const stored = await Machines.machineOf(siteId, fleetId, machine.machineId);
-  if (stored) return provisionedOf(provisioned, stored.machine);
+  const token = stored ? undefined : await adminToken(baseUrl);
+  if (stored) {
+    const upgraded = upgradeDefinition(stored.machine, machine);
+    if (!upgraded) return provisionedOf(provisioned, stored.machine);
+    await requestApi(baseUrl, { method: 'PUT', path: `/api/machines/lines/${siteId}/${fleetId}/machines/${machine.machineId}`, token: await adminToken(baseUrl), body: { machine: upgraded } });
+    log(LOG_EVENTS.MACHINE_UPGRADED, { siteId, fleetId, machineId: machine.machineId });
+    return provisionedOf(provisioned, upgraded);
+  }
 
-  const token = await adminToken(baseUrl);
   await requestApi(baseUrl, { method: 'PUT', path: `/api/machines/lines/${siteId}/${fleetId}/machines/${machine.machineId}`, token, body: { machine } });
   log(LOG_EVENTS.MACHINE_PROVISIONED, { siteId, fleetId, machineId: machine.machineId });
   return provisioned;

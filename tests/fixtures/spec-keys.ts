@@ -1,4 +1,4 @@
-/** The keys each message carries in the line spec's own examples (Message Definitions v1.0.0, schema 1.2). */
+/** The keys each message carries in the line spec's own examples (Message Definitions v0.3.0, schema 1.2). */
 
 const GENERAL = [
   'message_name', 'schema_version', 'message_id', 'ts', 'local_ts', 'local_timezone',
@@ -10,10 +10,16 @@ const SITE = [...GENERAL, 'retry'];
 const EVENT = [...MACHINE, 'retry', 'carrier_id'];
 
 export const SPEC_KEYS: Record<string, string[]> = {
-  process_job_create: [...SITE, 'command_id', 'process_job_id', 'process_type', 'recipe', 'processing_mode', 'units'],
+  process_job_create: [...SITE, 'action_id', 'process_job_id', 'process_type', 'recipe', 'processing_mode', 'units'],
   event_receipt: [...GENERAL, 'retry_attempt_no', 'committed_at'],
   product_entry_scan: [...EVENT, 'scan_data', 'scan_status'],
-  process_job_create_ack: [...EVENT, 'result', 'reason_code', 'detail', 'process_job_id'],
+  process_job_create_ack: [...EVENT, 'result', 'reason_code', 'detail', 'process_job_id', 'action_id'],
+  schedule_gantry: [...SITE, 'action_id', 'process_job_id', 'printer_id', 'printer_location', 'action_type', 'plate_type', 'carrier_id', 'allow_swap'],
+  schedule_gantry_load: [...SITE, 'action_id', 'process_job_id', 'printer_id', 'printer_location', 'action_type', 'plate_type', 'carrier_id'],
+  schedule_gantry_ack: [...EVENT, 'action_id', 'printer_id', 'printer_location', 'result', 'reason_code', 'detail'],
+  product_unload: [...EVENT, 'action_id', 'printer_id', 'printer_location', 'process_job_id', 'action_type', 'placed_carrier_id'],
+  product_entry_scan_placement: [...EVENT, 'scan_data', 'scan_status', 'action_id', 'printer_id', 'printer_location'],
+  reject_complete: [...EVENT, 'action_id', 'process_job_id', 'location_id'],
   process_start: [...EVENT, 'process_job_id', 'product_id', 'recipe_version'],
   processing_event_occurred: [
     ...EVENT, 'event_sequence', 'process_job_id', 'product_id', 'work_order_id', 'recipe_version', 'event_code', 'event_catalog_version', 'process_step',
@@ -29,11 +35,20 @@ export const SPEC_KEYS: Record<string, string[]> = {
     'state_reason_code', 'reason_catalog_version', 'state_start_ts',
   ],
   alarm_occurred: [...EVENT, 'alarm_uuid', 'alarm_code', 'alarm_catalog_version', 'severity', 'message', 'active', 'caused_stop'],
+  /** Our position: an alarm that stops an action names it. */
+  alarm_occurred_action: [...EVENT, 'action_id', 'alarm_uuid', 'alarm_code', 'alarm_catalog_version', 'severity', 'message', 'active', 'caused_stop'],
   alarm_cleared: [
     ...EVENT, 'alarm_uuid', 'alarm_code', 'alarm_catalog_version', 'severity', 'message', 'active', 'caused_stop',
     'cleared_ts', 'triggered_ts', 'ack_ts', 'downtime_event_id',
   ],
   connection_status: [...MACHINE, 'retry', 'connection_id', 'communication_state', 'status_reason', 'plc_connection_state'],
+  /** The glue proposal: a liner scanned into a bay, and the site's answer, which carries the batch. */
+  input_material_received: [
+    ...EVENT, 'location_id', 'scan_data', 'symbology', 'parser_version', 'material_id', 'lot_number', 'quantity', 'unit_of_measure', 'material_rejected',
+  ],
+  input_material_received_ack: [
+    ...SITE, 'carrier_id', 'location_id', 'result', 'reason_code', 'material_id', 'lot_number', 'quantity', 'unit_of_measure', 'valid_until',
+  ],
 };
 
 /** A message's keys, sorted, beside the spec example's. */

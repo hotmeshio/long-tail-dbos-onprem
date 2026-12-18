@@ -81,6 +81,28 @@ describe('MockStation', () => {
     expect(rig.events(INSPECT, PRODUCT_ENTRY_SCAN)).toEqual([]);
   });
 
+  it('diverts a scrapped plate under a REJECT job where it has a reject area, and reports reject_complete', async () => {
+    rig = makeStationHarness();
+    await rig.start();
+    rig.arrive(PROCESS.INSPECTING, PLATE);
+    await rig.settle();
+    const recipe = { recipe_id: null, recipe_version: null, artifacts: [], process_parameters: {} };
+    const sent = await rig.answer(INSPECT, { processing_mode: PROCESSING_MODE.REJECT, recipe });
+    expect(rig.names(INSPECT)).toEqual([PRODUCT_ENTRY_SCAN, PROCESS_JOB_CREATE_ACK, MESSAGE.REJECT_COMPLETE]);
+    expect(rig.events(INSPECT, PROCESS_JOB_CREATE_ACK)[0]).toMatchObject({ result: ACK_RESULT.ACCEPTED, action_id: sent.action_id });
+    const [done] = rig.events(INSPECT, MESSAGE.REJECT_COMPLETE);
+    expect(keysOf(done)).toEqual(specKeysOf(MESSAGE.REJECT_COMPLETE));
+    expect(done).toMatchObject({ action_id: sent.action_id, process_job_id: sent.process_job_id, carrier_id: PLATE, location_id: 'INSPECT-01-REJECT' });
+  });
+
+  it('bypasses a REJECT job where it has no reject area, so the next station decides', async () => {
+    await open();
+    const recipe = { recipe_id: null, recipe_version: null, artifacts: [], process_parameters: {} };
+    await rig.answer(EDGE, { processing_mode: PROCESSING_MODE.REJECT, recipe });
+    expect(rig.names(EDGE)).toEqual([PRODUCT_ENTRY_SCAN, PROCESS_JOB_CREATE_ACK, PRODUCT_EXIT]);
+    expect(rig.events(EDGE, PRODUCT_EXIT)[0]).toMatchObject({ departure_reason: DEPARTURE.BYPASS_TRANSFER, destination_station_id: INSPECT });
+  });
+
   it('takes a job sent again once, and ignores a job for a carrier it does not hold', async () => {
     await open();
     rig.sendJob(EDGE, processJobFor('PL-0'));

@@ -1,9 +1,10 @@
 import { Machines, type FleetDef, type MachineIdent } from '@hotmeshio/long-tail';
 
+import { stableMessageId } from './envelope';
 import { COMMUNICATION, DIRECTION, MESSAGE, RECEIPTED, SPEC_CHANNEL } from './protocol';
 import { parseSpecTopic } from './topics';
 
-const { CHANNEL, LEVEL, buildEnvelope, inspectMessage, machineTopic } = Machines;
+const { CHANNEL, JOB_EVENT, LEVEL, buildEnvelope, inspectMessage, machineTopic } = Machines;
 type Inspection = Machines.Inspection;
 export type SpecMessage = Record<string, any>;
 
@@ -50,8 +51,16 @@ export function specReader(root: string, fleet: FleetDef, events: EventReader) {
       zone: null,
       autoClears: false,
       action: null,
-      jobId: null,
+      jobId: typeof msg.action_id === 'string' ? msg.action_id : null,
     }, msg);
+  }
+
+  /** An alarm raised against an action while it held a plate: that plate was picked, so the action's watch learns it. */
+  function heldPlate(ident: MachineIdent, msg: SpecMessage): Inspection[] {
+    if (msg.message_name !== MESSAGE.ALARM_OCCURRED || typeof msg.action_id !== 'string' || !msg.carrier_id) return [];
+    return [line(ident, CHANNEL.JOB, {
+      event: JOB_EVENT.STARTED, jobId: msg.action_id, unitId: msg.action_id, orderRef: msg.action_id, recipe: null, carrierId: msg.carrier_id,
+    }, msg, { id: stableMessageId(String(msg.message_id), 'held') })];
   }
 
   function presence(ident: MachineIdent, msg: SpecMessage, retained?: boolean): Inspection {
@@ -78,7 +87,7 @@ export function specReader(root: string, fleet: FleetDef, events: EventReader) {
     const name = msg.message_name;
     if (at.channel === SPEC_CHANNEL.TELEMETRY) return name === MESSAGE.CONNECTION_STATUS ? [presence(ident, msg, retained)] : [];
     if (at.channel !== SPEC_CHANNEL.EVENTS) return [];
-    if (name === MESSAGE.ALARM_OCCURRED || name === MESSAGE.ALARM_CLEARED) return [alarm(ident, msg)];
+    if (name === MESSAGE.ALARM_OCCURRED || name === MESSAGE.ALARM_CLEARED) return [alarm(ident, msg), ...heldPlate(ident, msg)];
     return events(ident, msg, line);
   }
 

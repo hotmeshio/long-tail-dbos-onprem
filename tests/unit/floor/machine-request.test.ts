@@ -51,9 +51,10 @@ describe('defineMachine', () => {
     expect(machine.address).toBeUndefined();
   });
 
-  it('paces the gantry by its ready signal, with one plate type', () => {
+  it('leaves the gantry unpaced, one action at a time from its twin, with one plate type', () => {
     const { machine } = defineMachine({ fleetId: FLEET.GANTRY, machineId: 'gantry-02', process: '', recipe: '' });
-    expect(machine).toMatchObject({ paceBy: 'ready', attributes: { plateType: PLATE_TYPE_DEFAULT } });
+    expect(machine).toMatchObject({ attributes: { plateType: PLATE_TYPE_DEFAULT } });
+    expect(machine.paceBy).toBeUndefined();
     expect(defineMachine({ fleetId: FLEET.GANTRY, machineId: 'gantry-03', plateType: 'smooth-pei' }).machine.attributes).toEqual({ plateType: 'smooth-pei', cell: 'print' });
   });
 

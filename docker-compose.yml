@@ -34,6 +34,7 @@ services:
       SITE_ID: ${SITE_ID:-site-1}
       NODE_ID: ${NODE_ID:-node-1}
       SITE_FLOOR: ${SITE_FLOOR:-tutorial}
+      PRINTERS_PER_LINE: ${PRINTERS_PER_LINE:-4}
       LINES: ${LINES:-line-01,line-02}
       LABEL_PRINTER: ${LABEL_PRINTER:-}
       CONVEYOR_MIN_AGE_SECONDS: ${CONVEYOR_MIN_AGE_SECONDS:-30}
@@ -41,9 +42,10 @@ services:
       PRINT_MODEL: ${PRINT_MODEL:-P1S}
       PRINT_FILAMENT: ${PRINT_FILAMENT:-PLA}
       BAMBU_HOSTS: ${BAMBU_HOSTS:-*:machines}
-      BAMBU_FTPS_PORTS: ${BAMBU_FTPS_PORTS:-p1s-01:9901,p1s-02:9902,p1s-03:9903,p1s-04:9904,p1s-05:9905,p1s-06:9906,p1s-07:9907,p1s-08:9908}
+      # Each mock printer serves on a base port plus its number: p1s-07 on 9907 and 8807.
+      BAMBU_FTPS_PORTS: ${BAMBU_FTPS_PORTS:-*:9900+}
       # The connector logs in to each mock printer's own broker over TLS, as it would a P1S's on 8883.
-      BAMBU_MQTT_PORTS: ${BAMBU_MQTT_PORTS:-p1s-01:8801,p1s-02:8802,p1s-03:8803,p1s-04:8804,p1s-05:8805,p1s-06:8806,p1s-07:8807,p1s-08:8808}
+      BAMBU_MQTT_PORTS: ${BAMBU_MQTT_PORTS:-*:8800+}
       BAMBU_ACCESS_CODES: ${BAMBU_ACCESS_CODES:-*:mock-printer}
       SITE_TIMEZONE: ${SITE_TIMEZONE:-America/Chicago}
       SHARE_HOST: ${SHARE_HOST:-site-1}
@@ -102,8 +104,9 @@ services:
       SHARE_USER: ${SHARE_USER:-line}
       SHARE_PASSWORD: ${SHARE_PASSWORD:-mock-share}
       STATION_CAPACITY: ${STATION_CAPACITY:-1}
-      BAMBU_FTPS_PORTS: ${BAMBU_FTPS_PORTS:-p1s-01:9901,p1s-02:9902,p1s-03:9903,p1s-04:9904,p1s-05:9905,p1s-06:9906,p1s-07:9907,p1s-08:9908}
-      BAMBU_MQTT_PORTS: ${BAMBU_MQTT_PORTS:-p1s-01:8801,p1s-02:8802,p1s-03:8803,p1s-04:8804,p1s-05:8805,p1s-06:8806,p1s-07:8807,p1s-08:8808}
+      PRINTERS_PER_LINE: ${PRINTERS_PER_LINE:-4}
+      BAMBU_FTPS_PORTS: ${BAMBU_FTPS_PORTS:-*:9900+}
+      BAMBU_MQTT_PORTS: ${BAMBU_MQTT_PORTS:-*:8800+}
       BAMBU_ACCESS_CODES: ${BAMBU_ACCESS_CODES:-*:mock-printer}
     volumes:
       - ./src:/app/src

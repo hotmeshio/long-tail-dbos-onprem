@@ -5,7 +5,8 @@ import { MESSAGE } from '../fleets/spec/protocol';
 import { HANDLER } from '../modules/constants';
 import type { StationMessage } from '../floor/plate-request';
 
-const messageOf = ({ siteId, lineId, machineId, ref, event }: Machines.MachineMessageInput): StationMessage =>
+/** A station's message as the gateway hands it to a handler. */
+export const messageOf = ({ siteId, lineId, machineId, ref, event }: Machines.MachineMessageInput): StationMessage =>
   ({ siteId, lineId, machineId, ref, event });
 
 /**

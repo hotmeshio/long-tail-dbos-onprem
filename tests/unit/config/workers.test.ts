@@ -1,3 +1,4 @@
+import { REGISTER_LINER_INPUT_SCHEMA } from '../../../src/config/forms/liner-form';
 import { PLATE_IN_INPUT_SCHEMA, PLATE_OUT_INPUT_SCHEMA } from '../../../src/config/forms/plate-forms';
 import { PROVISION_MACHINE_INPUT_SCHEMA } from '../../../src/config/forms/provision-form';
 import { FLOOR_TRIAL_INPUT_SCHEMA, FLOOR_TRIAL_SUITE_INPUT_SCHEMA } from '../../../src/config/forms/trial-form';
@@ -11,7 +12,7 @@ describe('workers', () => {
     expect(workers.map((worker) => worker.workflow)).toEqual([
       WORKFLOW.SALES_ORDER_PIPELINE, WORKFLOW.ORDER_PIPELINE, WORKFLOW.MANUAL_ORDER, WORKFLOW.MANUAL_PRINT, WORKFLOW.PROVISION_MACHINE, WORKFLOW.PRINTER_TWIN,
       WORKFLOW.GANTRY_TWIN, WORKFLOW.STATION_TWIN, WORKFLOW.PLATE_IN, WORKFLOW.PLATE_OUT, WORKFLOW.PLATE_NOTE,
-      WORKFLOW.FLOOR_TRIAL, WORKFLOW.FLOOR_TRIAL_SUITE,
+      WORKFLOW.MATERIAL_IN, WORKFLOW.MATERIAL_OUT, WORKFLOW.REGISTER_LINER, WORKFLOW.FLOOR_TRIAL, WORKFLOW.FLOOR_TRIAL_SUITE,
     ]);
     for (const worker of workers) expect(worker.taskQueue).toBe(TASK_QUEUE);
   });
@@ -19,7 +20,7 @@ describe('workers', () => {
   it('describes each and opens the machine, station and trial workflows to invocation', () => {
     for (const worker of workers) expect(worker.config?.description).toBeTruthy();
     expect(workers.filter((worker) => worker.config?.invocable).map((worker) => worker.workflow)).toEqual([
-      WORKFLOW.PROVISION_MACHINE, WORKFLOW.PLATE_IN, WORKFLOW.PLATE_OUT, WORKFLOW.PLATE_NOTE, WORKFLOW.FLOOR_TRIAL, WORKFLOW.FLOOR_TRIAL_SUITE,
+      WORKFLOW.PROVISION_MACHINE, WORKFLOW.PLATE_IN, WORKFLOW.PLATE_OUT, WORKFLOW.PLATE_NOTE, WORKFLOW.REGISTER_LINER, WORKFLOW.FLOOR_TRIAL, WORKFLOW.FLOOR_TRIAL_SUITE,
     ]);
   });
 
@@ -33,6 +34,7 @@ describe('workers', () => {
       [WORKFLOW.PROVISION_MACHINE]: PROVISION_MACHINE_INPUT_SCHEMA,
       [WORKFLOW.PLATE_IN]: PLATE_IN_INPUT_SCHEMA,
       [WORKFLOW.PLATE_OUT]: PLATE_OUT_INPUT_SCHEMA,
+      [WORKFLOW.REGISTER_LINER]: REGISTER_LINER_INPUT_SCHEMA,
       [WORKFLOW.FLOOR_TRIAL]: FLOOR_TRIAL_INPUT_SCHEMA,
       [WORKFLOW.FLOOR_TRIAL_SUITE]: FLOOR_TRIAL_SUITE_INPUT_SCHEMA,
     });

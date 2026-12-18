@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { FLEET_RECEIVERS, tutorialFloor } from '../../../src/floor/tutorial-floor';
+import { FLEET_RECEIVERS, tutorialFloor, tutorialMachinesOf } from '../../../src/floor/tutorial-floor';
 import { FLEET, PROCESS, ROLE } from '../../../src/modules/constants';
 import { LINE, MANUAL_CELL } from '../../../src/modules/manual-line';
 
@@ -22,6 +22,25 @@ describe('tutorialFloor', () => {
     expect(manualPrinters.map((machine) => machine.address)).toEqual(['PRN-005', 'PRN-006', 'PRN-007', 'PRN-008']);
     expect(manualPrinters.map((machine) => machine.attributes?.position)).toEqual([1, 2, 3, 4]);
     expect(manualPrinters.map((machine) => machine.attributes?.cell)).toEqual([MANUAL_CELL, MANUAL_CELL, MANUAL_CELL, MANUAL_CELL]);
+  });
+
+  it('holds as many printers on each line as it is asked for, the first eight keeping their ids as the lines grow', () => {
+    const big = tutorialMachinesOf(50).filter((machine) => machine.fleetId === FLEET.PRINTER);
+    const automated = big.filter((machine) => machine.line !== LINE.MANUAL);
+    const manual = big.filter((machine) => machine.line === LINE.MANUAL);
+    expect(big).toHaveLength(100);
+    expect(new Set(big.map((machine) => machine.machineId)).size).toBe(100);
+    expect(automated.slice(3, 6).map((machine) => [machine.machineId, machine.position])).toEqual([['p1s-04', 4], ['p1s-09', 5], ['p1s-11', 6]]);
+    expect(automated[49]).toMatchObject({ machineId: 'p1s-99', position: 50 });
+    expect(manual.slice(3, 5).map((machine) => [machine.machineId, machine.position])).toEqual([['p1s-08', 4], ['p1s-10', 5]]);
+    expect(manual[49]).toMatchObject({ machineId: 'p1s-100', serialNumber: 'PRN-0100', position: 50 });
+  });
+
+  it('gives a printer the same id however far its line grows', () => {
+    const ids = (perLine: number) => tutorialMachinesOf(perLine).filter((machine) => machine.fleetId === FLEET.PRINTER).map((machine) => `${machine.line ?? LINE.AUTOMATED}:${machine.position}:${machine.machineId}`);
+    const fifty = ids(50);
+    expect(ids(51).filter((id) => fifty.includes(id))).toHaveLength(100);
+    expect(ids(4)).toEqual(ids(50).filter((id) => Number(id.split(':')[1]) <= 4));
   });
 
   it('names every machine once', () => {

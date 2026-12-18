@@ -7,6 +7,7 @@ import * as handoff from '../../../../../src/activities/machines/handoff';
 import * as needs from '../../../../../src/activities/escalations/needs';
 import { GANTRY_MOVE, GANTRY_STATE } from '../../../../../src/modules/constants';
 import { GANTRY_FORM, gantryInterceptNote, gantryInterceptOf } from '../../../../../src/workflows/twins/gantry/gantry-form';
+import { gantryActionId } from '../../../../../src/workflows/twins/gantry/gantry-move';
 import { gantryTwin, type GantryTwinInput } from '../../../../../src/workflows/twins/gantry/gantry-twin';
 import { scriptWaits, waitConfig } from '../../../../helpers/wait-script';
 
@@ -78,7 +79,7 @@ describe('a person steps in on the gantry', () => {
     await gantryTwin(input);
     expect(waitConfig(waits, `${ID}-2-working-watch`).description).toBe('gantry-01 unloads the plate from PRN-001 for T-8407');
     const parked = vi.mocked(handoff.openHandoff).mock.calls[0][0] as any;
-    expect(parked.metadata).toMatchObject({ jobId: `${ID}-2-working`, parameters: { action: GANTRY_MOVE.UNLOAD, targetMachineId: 'PRN-001', plateType: 'textured-pei' } });
+    expect(parked.metadata).toMatchObject({ jobId: gantryActionId(`${ID}-2-working`), parameters: { action: GANTRY_MOVE.UNLOAD, targetMachineId: 'PRN-001', plateType: 'textured-pei', printerLocation: 'line-01-P01' } });
     expect(waitConfig(waits, `${ID}-2-working-watch`).metadata).toMatchObject({ printer: 'PRN-001', unitId: 'T-8407' });
   });
 });
@@ -124,7 +125,7 @@ describe('the gantry works one action', () => {
   it('an alarm during the action fails the need with the alarm code', async () => {
     scriptWaits(waits, {
       [`${ID}-1-waiting`]: UNLOAD_STOP,
-      [`${ID}-2-working-watch`]: { matched: 'is:alarm=raised', $accumulated: [{ itemKey: 'alarm:a', payload: { kind: 'alarm', code: 'BAY-OCCUPIED' } }] },
+      [`${ID}-2-working-watch`]: { matched: 'on:alarm', $accumulated: [{ itemKey: 'alarm:a', payload: { kind: 'alarm', code: 'BAY-OCCUPIED', level: 'critical' } }] },
       [`${ID}-3-${GANTRY_STATE.SERVICING}`]: null,
     });
     await gantryTwin(input);
@@ -132,14 +133,24 @@ describe('the gantry works one action', () => {
     expect(handoff.withdrawHandoff).toHaveBeenCalledWith('h-1');
   });
 
+  it('a warning naming the action fails only that action, and the gantry waits for its next stop', async () => {
+    scriptWaits(waits, {
+      [`${ID}-1-waiting`]: UNLOAD_STOP,
+      [`${ID}-2-working-watch`]: { matched: 'on:alarm', $accumulated: [{ itemKey: 'alarm:a', payload: { kind: 'alarm', code: 'PRINTER-DOOR', level: 'warning' } }] },
+      [`${ID}-3-${GANTRY_STATE.WAITING}`]: null,
+    });
+    await gantryTwin(input);
+    expect(needs.resolveNeedAs).toHaveBeenCalledWith(expect.any(String), 'n-1', { outcome: 'failed', code: 'PRINTER-DOOR', gantry: 'gantry-01', atPrinter: true });
+  });
+
   it('an alarm after the pick names the plate it took off the bed', async () => {
     scriptWaits(waits, {
       [`${ID}-1-waiting`]: UNLOAD_STOP,
       [`${ID}-2-working-watch`]: {
-        matched: 'is:alarm=raised',
+        matched: 'on:alarm',
         $accumulated: [
           { itemKey: 'started', payload: { kind: 'started', carrierId: 'PL-1' } },
-          { itemKey: 'alarm:a', payload: { kind: 'alarm', code: 'GANTRY-JAM' } },
+          { itemKey: 'alarm:a', payload: { kind: 'alarm', code: 'GANTRY-JAM', level: 'critical' } },
         ],
       },
       [`${ID}-3-${GANTRY_STATE.SERVICING}`]: null,

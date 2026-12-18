@@ -9,6 +9,10 @@
  *   BAMBU_MQTT_PORTS=p1s-01:8801         8883 when unset
  *   BAMBU_ACCESS_CODES=*:<code>
  *
+ * A port ending in `+` is a base: each printer adds the number its id ends
+ * with, so `*:8800+` gives p1s-07 port 8807. The mock floor uses it, since its
+ * printers share one host.
+ *
  * The printer's broker speaks TLS. Its certificate is issued to its serial by
  * Bambu's CA: with BAMBU_CA_FILE the site checks it against that CA, otherwise
  * it accepts the printer's certificate, as it does for FTPS.
@@ -44,10 +48,13 @@ export function parseMachineMap(name: string, raw: string | undefined): Record<s
 
 const pick = (map: Record<string, string>, machineId: string) => map[machineId] ?? map[ANY];
 
+/** The number a printer's id ends with: 7 for p1s-07. */
+const numberOf = (machineId: string): number => Number(/(\d+)$/.exec(machineId)?.[1] ?? NaN);
+
 /** A per-printer port from `name`, or `fallback` when the setting names none. */
 function portOf(name: string, env: Env, machineId: string, fallback: number): number {
   const raw = pick(parseMachineMap(name, env[name]), machineId);
-  const port = raw ? Number(raw) : fallback;
+  const port = !raw ? fallback : raw.endsWith('+') ? Number(raw.slice(0, -1)) + numberOf(machineId) : Number(raw);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error(`${name} has no valid port for printer ${machineId}: "${raw}"`);
   return port;
 }

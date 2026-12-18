@@ -9,7 +9,7 @@ vi.mock('../../../../src/modules/config', () => ({
 }));
 vi.mock('../../../../src/lib/api-request', async (io) => ({ ...(await io<typeof import('../../../../src/lib/api-request')>()), requestApi }));
 
-import { addMachine, changeMachine, readMachine } from '../../../../src/activities/machines/fleet';
+import { addMachine, changeMachine, readMachine, upgradeDefinition } from '../../../../src/activities/machines/fleet';
 import { ApiRequestError } from '../../../../src/lib/api-request';
 
 // A machine's facts in the registry: added once, read back as stored, and
@@ -37,6 +37,21 @@ describe('a machine in the registry', () => {
     const out = await addMachine('printer', { ...STORED, line: 'line-01', attributes: { position: 3 } } as never);
     expect(out).toMatchObject({ line: 'line-02', attributes: { position: 1, cell: 'addon' }, serialNumber: 'PRN-003' });
     expect(requestApi).not.toHaveBeenCalled();
+  });
+
+  it('keeps its facts but is brought up to the contract the code declares: no ready pacing, and a station\'s reject area', async () => {
+    const gantry = { machineId: 'gantry-01', process: 'move', paceBy: 'ready', attributes: { plateType: 'textured-pei', cell: 'print' } };
+    expect(upgradeDefinition(gantry as never, { machineId: 'gantry-01', attributes: { plateType: 'smooth' } } as never))
+      .toEqual({ machineId: 'gantry-01', process: 'move', attributes: { plateType: 'textured-pei', cell: 'print' } });
+    const inspect = { machineId: 'inspect-01', attributes: { cell: 'finish' } };
+    expect(upgradeDefinition(inspect as never, { machineId: 'inspect-01', attributes: { rejectArea: true } } as never)?.attributes).toEqual({ cell: 'finish', rejectArea: true });
+    expect(upgradeDefinition(STORED as never, STORED as never)).toBeNull();
+  });
+
+  it('writes the upgraded definition back to the registry', async () => {
+    machineOf.mockResolvedValue({ machine: { machineId: 'gantry-01', process: 'move', paceBy: 'ready', attributes: {} } });
+    await addMachine('gantry', { machineId: 'gantry-01', process: 'move', attributes: {} } as never);
+    expect(requestApi).toHaveBeenCalledWith('http://127.0.0.1:3000', expect.objectContaining({ method: 'PUT', body: { machine: { machineId: 'gantry-01', process: 'move', attributes: {} } } }));
   });
 
   it('is changed in place, and the change answers with the machine as stored', async () => {

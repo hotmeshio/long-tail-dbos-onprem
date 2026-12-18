@@ -35,6 +35,7 @@ describe('a station watch row', () => {
     const config = waitConfig(waits, 'twin-edge-01-1-running');
     expect(config.description).toBe('edge-01 is running');
     expect(Object.keys(config.envelope.watch.take)).toEqual(['alarm']);
+    expect(config.envelope.watch.until).toEqual({ any: [{ on: 'alarm', when: { state: 'raised', level: 'critical' } }, { is: { presence: 'offline' } }] });
     expect(config.formSchema).toEqual(stationFormFor(STATION_STATE.RUNNING));
     expect(config.metadata).toMatchObject({ serialNumber: UUID, process: 'edging' });
   });
