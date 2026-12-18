@@ -16,7 +16,7 @@ const unload = (action: string) => ({
   cmdId: 'cmd-1', op: Machines.OP.DISPATCH,
   args: {
     jobId: ACTION_ID, units: [{ unitId: ACTION_ID, carrierId: 'PL-7' }],
-    parameters: { action, printerId: 'p-1', printerLocation: 'line-01-P02', plateType: 'textured-pei', printJobId: action === GANTRY_MOVE.LOAD ? null : PRINT },
+    parameters: { action, printerId: 'p-1', printerLocation: 'line-01-P02', cubby: { row: 0, column: 0, side: 1 }, plateType: 'textured-pei', printJobId: action === GANTRY_MOVE.LOAD ? null : PRINT },
   },
 });
 

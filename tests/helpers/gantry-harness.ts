@@ -6,7 +6,7 @@ import { Floor } from '../../mock/floor';
 import { MockGantry, type GantrySettings } from '../../mock/machines/gantry';
 import { SentMoves, encodeMove } from '../../src/fleets/gantry/encode';
 import { subtaskName } from '../../src/fleets/printer/bambu/protocol';
-import { printerLocation, printerUuid } from '../../src/floor/printer-identity';
+import { cubbyOf, printerLocation, printerUuid } from '../../src/floor/printer-identity';
 import { MESSAGE, SPEC_CHANNEL, parseSpecTopic } from '../../src/fleets/spec';
 import { FLEET, GANTRY_MOVE, LINE_DEFAULT, PROCESS, type GantryMove } from '../../src/modules/constants';
 import { spyOnLog } from './log-spy';
@@ -22,6 +22,8 @@ export interface MoveRequest {
   unitId?: string;
   carrierId?: string | null;
   jobId?: string;
+  /** Send the move without the printer's row, column and side. */
+  noCubby?: boolean;
 }
 
 /** A mock gantry on an in-memory broker, with every spec message it sends kept in order. */
@@ -64,13 +66,16 @@ export async function makeGantryHarness(settings: Partial<GantrySettings> = {}) 
       recipe: { id: 'move-plate', version: '1' },
       units: [{ unitId, carrierId: request.carrierId === undefined ? 'PL-7' : request.carrierId }],
       parameters: {
-        action: move, targetMachineId: printer, printerId: printerUuid(printer), printerLocation: printerLocation('line-01', 2),
+        action: move, targetMachineId: printer, printerId: printerUuid(printer), printerLocation: printerLocation('line-01', 2), cubby: cubbyOf(2),
         plateType: 'textured-pei', printJobId: move === GANTRY_MOVE.UNLOAD ? subtaskName('twin-p1s-02-3-printing', unitId) : null,
       },
     };
     const [wire] = encodeMove(GANTRY_TOPIC_ROOT, TIMEZONE, ident, { cmdId, op: Machines.OP.DISPATCH, args, attempt, retry: attempt > 1 }, sent);
-    broker.publish(wire.topic, wire.payload);
-    return JSON.parse(wire.payload);
+    const message = JSON.parse(wire.payload);
+    // The site never writes a move without one, so the test takes it off the wire
+    if (request.noCubby) for (const key of ['printer_row', 'printer_column', 'printer_side']) delete message[key];
+    broker.publish(wire.topic, JSON.stringify(message));
+    return message;
   };
   /** Ask the gantry for its state, or restore its nest, as the site's codec writes it; returns its message. */
   const request = (op: string, args: Record<string, unknown> = {}, cmdId: string = randomUUID()): Record<string, any> => {

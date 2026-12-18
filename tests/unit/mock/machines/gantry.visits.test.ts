@@ -46,6 +46,13 @@ describe('MockGantry trouble', () => {
     expect(acks()[0]).toMatchObject({ result: ACK_RESULT.REJECTED, reason_code: REASON_CODE.INVALID_PAYLOAD });
   });
 
+  it('rejects an action that names no row, column and side, since it keeps no map of printers', async () => {
+    const { sendMove, settle, acks } = await rig();
+    sendMove({ noCubby: true });
+    await settle();
+    expect(acks()[0]).toMatchObject({ result: ACK_RESULT.REJECTED, reason_code: REASON_CODE.INVALID_PAYLOAD });
+  });
+
   it('finds no part on the plate: raises an alarm naming the action, moves nothing, sends nothing on (CR-17)', async () => {
     const { sendMove, settle, events, entered, names } = await rig({ programs: programmed(GANTRY_FAULT.EMPTY_BED) });
     const sent = sendMove();

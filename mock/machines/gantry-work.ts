@@ -21,6 +21,8 @@ export interface GantryAction {
   type: string;
   printerId: string;
   location: string;
+  /** Where the printer sits in the rack; the gantry goes there, as it keeps no map of printers. */
+  cubby: { row: number; column: number; side: number } | null;
   /** The finished print an unload clears, which names its unit; for a load, the need it fills. */
   jobId: string;
   unitId: string | null;

@@ -14,8 +14,9 @@ export const SPEC_KEYS: Record<string, string[]> = {
   event_receipt: [...GENERAL, 'retry_attempt_no', 'committed_at'],
   product_entry_scan: [...EVENT, 'scan_data', 'scan_status'],
   process_job_create_ack: [...EVENT, 'result', 'reason_code', 'detail', 'process_job_id', 'action_id'],
-  schedule_gantry: [...SITE, 'action_id', 'process_job_id', 'printer_id', 'printer_location', 'action_type', 'plate_type', 'carrier_id', 'allow_swap'],
-  schedule_gantry_load: [...SITE, 'action_id', 'process_job_id', 'printer_id', 'printer_location', 'action_type', 'plate_type', 'carrier_id'],
+  // printer_row, printer_column and printer_side: proposed by the simulator's author, not yet in the workbook
+  schedule_gantry: [...SITE, 'action_id', 'process_job_id', 'printer_id', 'printer_location', 'printer_row', 'printer_column', 'printer_side', 'action_type', 'plate_type', 'carrier_id', 'allow_swap'],
+  schedule_gantry_load: [...SITE, 'action_id', 'process_job_id', 'printer_id', 'printer_location', 'printer_row', 'printer_column', 'printer_side', 'action_type', 'plate_type', 'carrier_id'],
   schedule_gantry_ack: [...EVENT, 'action_id', 'printer_id', 'printer_location', 'result', 'reason_code', 'detail'],
   product_unload: [...EVENT, 'action_id', 'printer_id', 'printer_location', 'process_job_id', 'action_type'],
   /** Our placeholders, pending the final definitions: the placed report that closes a swap or a load, and the gantry's state. */

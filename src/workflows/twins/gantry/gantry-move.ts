@@ -5,7 +5,7 @@ import type { HandoffRow } from '../../../activities/machines/handoff';
 import { subtaskName } from '../../../fleets/printer/bambu/protocol';
 import { stableMessageId } from '../../../fleets/spec/envelope';
 import { PLACE_RESULT } from '../../../fleets/spec/protocol';
-import { printerLocation, printerUuid } from '../../../floor/printer-identity';
+import { cubbyOf, printerLocation, printerUuid } from '../../../floor/printer-identity';
 import { GANTRY_FAIL, GANTRY_MOVE, GANTRY_RECIPE, GANTRY_STAGE, GANTRY_STATE, PROCESS, ROLE, STOP_KIND, WORKFLOW, twinWorkflowId, type GantryMove } from '../../../modules/constants';
 import { CRITICAL_ALARM, actionAlarm, type WatchWake } from '../twin-watch';
 import type { GantryStopJob } from './gantry-states';
@@ -85,7 +85,7 @@ export function moveHandoff(key: string, gantry: GantryIdent, stop: GantryStopJo
       process: PROCESS.MOVE,
       parameters: {
         action: move, targetMachineId: stop.serialNumber, printerId: printerUuid(stop.serialNumber),
-        printerLocation: printerLocation(stop.line, stop.position), plateType: gantry.plateType, printJobId,
+        printerLocation: printerLocation(stop.line, stop.position), cubby: cubbyOf(stop.position), plateType: gantry.plateType, printJobId,
       },
     },
     signal_key: Machines.signalKeys.handoff(key, 0, 1),

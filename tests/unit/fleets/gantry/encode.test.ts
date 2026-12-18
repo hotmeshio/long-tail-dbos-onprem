@@ -22,7 +22,7 @@ const dispatch = (action: string, extra: Record<string, unknown> = {}, parameter
     recipe: { id: 'move-plate', version: '1' },
     units: [{ unitId: 'A-1042-1', carrierId: 'PL-7' }],
     parameters: {
-      action, targetMachineId: 'PRN-002', printerId: PRINTER_ID, printerLocation: 'line-01-P02', plateType: 'textured-pei',
+      action, targetMachineId: 'PRN-002', printerId: PRINTER_ID, printerLocation: 'line-01-P02', cubby: { row: 0, column: 0, side: 1 }, plateType: 'textured-pei',
       printJobId: 'twin-p1s-02-3-printing~A-1042-1', ...parameters,
     },
     ...extra,
@@ -30,10 +30,10 @@ const dispatch = (action: string, extra: Record<string, unknown> = {}, parameter
 });
 
 describe('moveFields', () => {
-  it('reads an unload from the dispatch of a gantry handoff: the action, the printer by id and location, the plate expected, a swap allowed', () => {
+  it('reads an unload from the dispatch of a gantry handoff: the action, the printer by id, location and rack place, the plate expected, a swap allowed', () => {
     expect(moveFields(dispatch(GANTRY_MOVE.UNLOAD))).toEqual({
       action_id: ACTION_ID, process_job_id: 'twin-p1s-02-3-printing~A-1042-1', printer_id: PRINTER_ID, printer_location: 'line-01-P02',
-      action_type: ACTION_TYPE.UNLOAD, plate_type: 'textured-pei', carrier_id: 'PL-7', allow_swap: true,
+      printer_row: 0, printer_column: 0, printer_side: 1, action_type: ACTION_TYPE.UNLOAD, plate_type: 'textured-pei', carrier_id: 'PL-7', allow_swap: true,
     });
   });
 
@@ -43,10 +43,11 @@ describe('moveFields', () => {
     expect(load).not.toHaveProperty('allow_swap');
   });
 
-  it('reads nothing from a dispatch that names no action, printer or location', () => {
+  it('reads nothing from a dispatch that names no action, printer, location or rack place', () => {
     expect(moveFields(dispatch(GANTRY_MOVE.UNLOAD, { jobId: undefined }))).toBeNull();
     expect(moveFields(dispatch(GANTRY_MOVE.UNLOAD, {}, { printerLocation: undefined }))).toBeNull();
     expect(moveFields(dispatch(GANTRY_MOVE.UNLOAD, {}, { printerId: '' }))).toBeNull();
+    expect(moveFields(dispatch(GANTRY_MOVE.UNLOAD, {}, { cubby: { row: 0, column: 0 } }))).toBeNull();
   });
 });
 

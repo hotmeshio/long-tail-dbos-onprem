@@ -1,5 +1,6 @@
 import { Machines, type MachineIdent } from '@hotmeshio/long-tail';
 
+import type { Cubby } from '../../floor/printer-identity';
 import { GANTRY_MOVE } from '../../modules/constants';
 import { MESSAGE, commandMessage, requestMessage, stableMessageId, type SpecCommand, type WireMessage } from '../spec';
 
@@ -13,8 +14,12 @@ export interface MoveFields {
   /** The finished print an unload clears; for a load, the plating need it fills. */
   process_job_id: string;
   printer_id: string;
-  /** Where the printer is installed; the gantry routes by it. */
+  /** Where the printer is installed, as the site names it. */
   printer_location: string;
+  /** Where the gantry goes: the printer's row, column and side (0 left, 1 right) in the rack. */
+  printer_row: number;
+  printer_column: number;
+  printer_side: number;
   action_type: string;
   plate_type: string | null;
   /** The plate expected on the bed for an unload; null for a load, so the gantry picks the blank. */
@@ -80,6 +85,9 @@ export class SentMoves {
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value ? value : null);
 
+const isCubby = (cubby: Partial<Cubby> | undefined): cubby is Cubby =>
+  [cubby?.row, cubby?.column, cubby?.side].every((n) => Number.isInteger(n) && (n as number) >= 0);
+
 /** The action a gantry handoff asks for, from the dispatch the gateway built out of it. Null when it names no printer. */
 export function moveFields(command: SpecCommand): MoveFields | null {
   const args = (command.args ?? {}) as Record<string, any>;
@@ -87,7 +95,8 @@ export function moveFields(command: SpecCommand): MoveFields | null {
   const unit = Array.isArray(args.units) ? args.units[0] : null;
   const location = text(parameters.printerLocation);
   const printerId = text(parameters.printerId);
-  if (!location || !printerId || !args.jobId) return null;
+  const cubby = parameters.cubby as Partial<Cubby> | undefined;
+  if (!location || !printerId || !args.jobId || !isCubby(cubby)) return null;
   const actionId = String(args.jobId);
   const load = parameters.action === GANTRY_MOVE.LOAD;
   return {
@@ -95,6 +104,9 @@ export function moveFields(command: SpecCommand): MoveFields | null {
     process_job_id: text(parameters.printJobId) ?? actionId,
     printer_id: printerId,
     printer_location: location,
+    printer_row: cubby.row,
+    printer_column: cubby.column,
+    printer_side: cubby.side,
     action_type: load ? ACTION_TYPE.LOAD : ACTION_TYPE.UNLOAD,
     plate_type: text(parameters.plateType),
     carrier_id: load ? null : text(unit?.carrierId),

@@ -211,7 +211,7 @@ export class MockGantry {
     const unitId = jobOf(jobId)?.unitId ?? null;
     const action: GantryAction = {
       messageId: String(msg.message_id), actionId: String(msg.action_id ?? ''), type: String(msg.action_type ?? ''),
-      printerId: String(msg.printer_id ?? ''), location: String(msg.printer_location ?? ''),
+      printerId: String(msg.printer_id ?? ''), location: String(msg.printer_location ?? ''), cubby: cubbyIn(msg),
       jobId, unitId, expected: msg.carrier_id ?? null, allowSwap: msg.allow_swap !== false,
       fault: this.programmed(String(msg.action_type ?? ''), unitId),
     };
@@ -266,9 +266,15 @@ function definedNest(settings: Partial<NestSettings>): Partial<NestSettings> {
   return { ...(slots ? { slots } : {}), ...(blanksAfterRefill !== undefined ? { blanksAfterRefill } : {}), ...(magazine !== undefined ? { magazine } : {}) };
 }
 
+/** The rack place a `schedule_gantry` names; null when any of the three is missing. */
+function cubbyIn(msg: Record<string, unknown>): GantryAction['cubby'] {
+  const [row, column, side] = [msg.printer_row, msg.printer_column, msg.printer_side];
+  return [row, column, side].every((n) => Number.isInteger(n)) ? { row: row as number, column: column as number, side: side as number } : null;
+}
+
 /** Why an action is turned down; null when it is taken. */
 function refusal(action: GantryAction): string | null {
   const known = action.type === ACTION_TYPE.LOAD || action.type === ACTION_TYPE.UNLOAD;
-  if (!known || !action.actionId || !action.location || !action.printerId || (action.type === ACTION_TYPE.UNLOAD && !action.expected)) return REASON_CODE.INVALID_PAYLOAD;
+  if (!known || !action.actionId || !action.location || !action.printerId || !action.cubby || (action.type === ACTION_TYPE.UNLOAD && !action.expected)) return REASON_CODE.INVALID_PAYLOAD;
   return action.fault === GANTRY_FAULT.REFUSED ? REASON_CODE.INVALID_PAYLOAD : null;
 }

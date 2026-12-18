@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Floor } from '../../../mock/floor';
 import { MockGantry } from '../../../mock/machines/gantry';
 import { SentMoves, encodeMove } from '../../../src/fleets/gantry/encode';
-import { printerLocation, printerUuid } from '../../../src/floor/printer-identity';
+import { cubbyOf, printerLocation, printerUuid } from '../../../src/floor/printer-identity';
 import { FLEET, GANTRY_MOVE, LINE_DEFAULT, PROCESS } from '../../../src/modules/constants';
 import { spyOnLog } from '../../helpers/log-spy';
 import { TOPIC_ROOT, makePrinterHarness, projectFile } from '../../helpers/printer-harness';
@@ -125,7 +125,7 @@ describe('the machine streams in docs/machine-streams', () => {
         jobId: action.jobId, orderRef: action.unit.unitId, recipe: { id: 'move-plate', version: '1' }, units: [action.unit],
         parameters: {
           action: action.move, targetMachineId: action.printer, printerId: printerUuid(action.printer),
-          printerLocation: printerLocation('line-01', action.position), plateType: 'textured-pei', printJobId: action.printJobId,
+          printerLocation: printerLocation('line-01', action.position), cubby: cubbyOf(action.position), plateType: 'textured-pei', printJobId: action.printJobId,
         },
       };
       for (const wire of encodeMove(STATION_TOPIC_ROOT, TIMEZONE, ident, { cmdId: action.cmdId, op: Machines.OP.DISPATCH, args }, sent)) broker.publish(wire.topic, wire.payload);
