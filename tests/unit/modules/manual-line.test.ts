@@ -22,6 +22,12 @@ describe('lineOfSalesOrder', () => {
     expect(lineOfSalesOrder('T-ABCDEF')).toBe(LINE.AUTOMATED);
     expect(lineOfSalesOrder('')).toBe(LINE.AUTOMATED);
   });
+
+  it('sends every order to the site\'s own line when it runs no manual line', () => {
+    expect(lineOfSalesOrder('S-1002', ['line-01'])).toBe(LINE.AUTOMATED);
+    expect(['S-1001', 'S-1002'].map((id) => lineOfSalesOrder(id, ['cell-0']))).toEqual(['cell-0', 'cell-0']);
+    expect(lineOfSalesOrder('S-1002', ['cell-0', LINE.MANUAL])).toBe(LINE.MANUAL);
+  });
 });
 
 describe('the manual line', () => {

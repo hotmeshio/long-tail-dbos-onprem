@@ -42,6 +42,12 @@ describe('simFloor', () => {
     expect(floor.machines.every((m) => m.line === 'cell-0' && m.serialNumber === m.machineId)).toBe(true);
   });
 
+  it('names each printer\'s FTPS port from the first, in rack order, when the simulator serves FTPS', () => {
+    expect(simFloor(COMPOSE, { ...OPTIONS, ftpsBase: 9400 }).env).toMatchObject({
+      BAMBU_FTPS: 'on', BAMBU_FTPS_PORTS: 'acme-0-L-0-0:9400,acme-0-R-0-0:9401,acme-0-L-0-1:9406',
+    });
+  });
+
   it('points the site at the simulator, with no FTPS', () => {
     expect(simFloor(COMPOSE, OPTIONS).env).toEqual({
       SITE_ID: 'acme', LINES: 'cell-0', SITE_FLOOR: 'file', BAMBU_HOSTS: '*:10.0.0.9',

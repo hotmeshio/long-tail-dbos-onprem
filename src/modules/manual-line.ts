@@ -19,12 +19,14 @@ export const MANUAL_CELL = 'manual-print';
  * The line that makes a sales order: the automated line when its number is
  * odd, the manual line when it is even. `S-1001` is automated, `S-1002` manual.
  * An id with no number, or any order on a site that does not run the manual
- * line (`LINES`), goes to the automated line.
+ * line (`LINES`), goes to the automated line: the site's first line that is
+ * not the manual one, `line-01` on the tutorial floor.
  */
-export function lineOfSalesOrder(salesOrderId: string, lines: readonly string[] = siteLines()): LineId {
-  if (!lines.includes(LINE.MANUAL)) return LINE.AUTOMATED;
+export function lineOfSalesOrder(salesOrderId: string, lines: readonly string[] = siteLines()): string {
+  const automated = lines.find((line) => line !== LINE.MANUAL) ?? LINE.AUTOMATED;
+  if (!lines.includes(LINE.MANUAL)) return automated;
   const digits = /(\d+)\D*$/.exec(salesOrderId)?.[1];
-  return digits && Number(digits.slice(-1)) % 2 === 0 ? LINE.MANUAL : LINE.AUTOMATED;
+  return digits && Number(digits.slice(-1)) % 2 === 0 ? LINE.MANUAL : automated;
 }
 
 /** The manual line's stations, in the order a set meets them; the route lookup declares this order (`knowledge/manual-line.ts`). */

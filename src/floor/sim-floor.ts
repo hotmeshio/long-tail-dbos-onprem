@@ -16,6 +16,8 @@ export interface SimFloorOptions {
   gantry: string;
   covering: string;
   trimming: string;
+  /** The host port of the first printer's FTPS, each next printer on the next port; unset, the site copies no files. */
+  ftpsBase?: number;
 }
 
 export interface SimPrinter { name: string; port: number; cubby: Cubby }
@@ -61,14 +63,16 @@ export function simFloor(compose: string, options: SimFloorOptions): SimFloor {
     { fleetId: FLEET.COVERER, machineId: options.covering, serialNumber: options.covering, process: PROCESS.COVERING, recipe: 'REC-COVER-STD', line },
     { fleetId: FLEET.TRIMMER, machineId: options.trimming, serialNumber: options.trimming, process: PROCESS.TRIMMING, recipe: 'REC-TRIM-STD', line },
   ];
+  const { ftpsBase } = options;
   const env = {
     SITE_ID: siteId,
     LINES: line,
     SITE_FLOOR: 'file',
     BAMBU_HOSTS: `*:${options.host}`,
     BAMBU_MQTT_PORTS: printers.map(({ name, port }) => `${name}:${port}`).join(','),
-    // The simulator's printers serve no FTPS
-    BAMBU_FTPS: 'off',
+    ...(ftpsBase
+      ? { BAMBU_FTPS: 'on', BAMBU_FTPS_PORTS: printers.map(({ name, cubby }) => `${name}:${ftpsBase + positionOf(cubby) - 1}`).join(',') }
+      : { BAMBU_FTPS: 'off' }),
   };
   return { siteId, machines, env };
 }
