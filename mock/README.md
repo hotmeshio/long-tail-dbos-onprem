@@ -9,7 +9,10 @@ mock/
   machines/
     machine.ts         what every machine does on the wire
     printer.ts         a Bambu P1S: its reports, requests and SD card over FTPS
-    gantry.ts          the plate gantry over the printer row
+    gantry.ts          the plate gantry over the printer row: its wire, acks and state
+    gantry-work.ts     what the gantry does with an action, and with its nest
+    gantry-nest.ts     the nest: printed plates waiting to leave, blanks for the next swap
+    gantry-queue.ts    the actions it has taken, worked one at a time
     station.ts         a conveyor station on the line spec: mounting, edging, inspecting
     share.ts           how a station reads job files from the site's share over SMB
 ```
@@ -46,29 +49,34 @@ sequenceDiagram
 
 ## Gantry
 
-[`gantry.ts`](machines/gantry.ts) moves plates and speaks the line spec, like the stations, on `line/v1/{site}/gantry/{host-eqp,eqp-host}/{serial}/{commands,events,telemetry}`. It takes one action at a time.
+[`gantry.ts`](machines/gantry.ts) moves plates as the print orchestrator of Message Definitions v0.3.0, on `line/v1/{site}/gantry/{host-eqp,eqp-host}/{serial}/{commands,events,telemetry}`. It takes every action at once, acknowledges it, and works its queue one action at a time. `product_placed` and the gantry's state messages are our placeholders until the final definitions.
 
-| It hears `process_job_create` with `recipe.process_parameters.action` | It does |
+It carries a nest of `GANTRY_NEST_SLOTS` (6), refilled to `GANTRY_NEST_BLANKS` (5) blanks, so one slot is always free for the plate a swap takes off. Printed plates stay in the nest until it is full, or until it has sat idle `GANTRY_RELEASE_IDLE_SECONDS` with nothing queued; then the gantry sets each on the outfeed (`product_exit`, oldest first) and refills from its magazine (`gantry_auto_start`, `gantry_auto_complete`). With five blanks, five harvests in a row swap and the sixth leaves its bed bare.
+
+| It hears | It does |
 |---|---|
-| `UNLOAD` (`target_machine_id`, and the unit's `carrier_id`, the plate expected) | Lifts the printed plate, seats a blank one, then sets the printed plate on the outfeed |
-| `LOAD` (`target_machine_id`) | Seats a blank plate and names it |
+| `schedule_gantry` `unload` (`printer_location`, `carrier_id` the plate expected, `allow_swap: true`) | Releases a full nest first. Lifts the printed plate into the nest (`product_unload`), then seats a blank and reads it (`product_placed`, `action_type: swap`, `unloaded_carrier_id`). With no blank left, it reports `product_unload` with `action_type: unload` and leaves the bed bare |
+| `schedule_gantry` `load` (`printer_location`, `carrier_id: null`) | Releases and refills an empty nest first, then seats a blank and reads it (`product_placed`, `action_type: load`) |
+| `request_gantry_state` | `gantry_state` naming the request: each slot of the nest, the plate in its gripper, the action under way and those queued |
+| `restore_gantry_state` (`nest`) | Takes back the names of the printed plates in its nest, oldest first, and answers with `gantry_state` |
 
-It says `ready_for_work` after BIRTH, after every action, and with its heartbeat while idle. Each action is acknowledged at once (`ACCEPTED`, or `REJECTED` with `INVALID_PAYLOAD`), then reported: `process_start` with the plate read at pick, `processing_event_occurred` `TRAY_PICKED`, `EMPTY_TRAY_PLACED` and `TRAY_ON_OUTFEED` numbered from 1, `process_end` and `product_exit`, each with `payload.placed_carrier_id`. A repeated job gets its stored acknowledgement again and runs once. The printed plate goes onto the conveyor.
+Each action is acknowledged at once with `schedule_gantry_ack`, echoing `action_id`, `printer_id`, `printer_location` and `carrier_id` (`ACCEPTED`, or `REJECTED` with `INVALID_PAYLOAD`). Every report of an action names it by `action_id`; `product_exit` names the finished print instead. A repeated request gets its stored acknowledgement again and runs once. After every BIRTH it sends `gantry_state` unasked. A restart with `GANTRY_FORGET_ON_RESTART`, or a trial's `gantry-restart`, comes back with `state_known: false`, and the gantry releases nothing until the site restores its nest. A trial fault raises `alarm_occurred` naming the action: `GANTRY-NO-PART` with nothing moved, or `GANTRY-JAM` with the plate it held.
 
 ```mermaid
 sequenceDiagram
   participant S as Site (gantryTwin via gateway)
   participant G as Mock gantry
-  G-->>S: connection_status BIRTH, ready_for_work
-  S->>G: process_job_create {recipe.process_parameters {action UNLOAD, target_machine_id}, units[0].carrier_id}
-  G-->>S: process_job_create_ack ACCEPTED
-  G-->>S: process_start {carrier_id read at pick}
-  G-->>S: processing_event_occurred TRAY_PICKED, EMPTY_TRAY_PLACED, TRAY_ON_OUTFEED
-  G-->>S: process_end COMPLETED PASS {placed_carrier_id}
-  G-->>S: product_exit NORMAL_TRANSFER
-  S->>G: event_receipt (start, end, exit)
-  G-->>S: ready_for_work
-  Note over G: the printed plate rides the conveyor to the station its next need names
+  G-->>S: connection_status BIRTH, gantry_state
+  S->>G: schedule_gantry {action_id, printer_location, action_type unload, allow_swap true, carrier_id}
+  G-->>S: schedule_gantry_ack ACCEPTED
+  G-->>S: product_unload {action_type swap, carrier_id taken off}
+  G-->>S: product_placed {action_type swap, carrier_id seated, unloaded_carrier_id, READ, PASS}
+  Note over S,G: the gantry is free; the printed plate waits in the nest
+  S->>G: schedule_gantry ... (the next harvests, the sixth left bare)
+  G-->>S: product_exit NORMAL_TRANSFER (each plate, when the nest is released)
+  G-->>S: gantry_auto_start refill, gantry_auto_complete
+  S->>G: event_receipt (each unload, placed, exit and refill)
+  Note over G: each printed plate rides the conveyor to the station its next need names
 ```
 
 ## Stations
@@ -79,7 +87,10 @@ sequenceDiagram
 |---|---|
 | The conveyor bringing a carrier to its entry (`sim/v1/<site>/conveyor/<process>`) | Its reader scans the carrier: publishes `product_entry_scan` with `carrier_id` on its own events topic and waits for the job. A carrier it already holds, or scanned less than a minute ago and still waits on, is not scanned again |
 | `process_job_create` with `processing_mode: PROCESS` | Reads each file in `recipe.artifacts` from the share ([`share.ts`](machines/share.ts), with `smbclient`) and checks its `sha256`, acknowledges (`responding_to_uuid` the job's `message_id`), starts, works for `STATION_SECONDS`, reports the end with `PASS` and a measured value, and passes the carrier on. A file it cannot read or that does not match is acknowledged `REJECTED` with `RECIPE_UNAVAILABLE`, and the carrier leaves as `REJECTED_ENTRY`. Up to `STATION_CAPACITY` carriers are worked at once |
+| Its own start, at a station that glues (mounting) | Scans its liner `LINER-<station>` into bay `G1` as `input_material_received`, and scans it again every 10 seconds until the site accepts it ([`glue-bay.ts`](machines/glue-bay.ts)) |
+| `input_material_received_ack` | `ACCEPTED`: dispenses from the liner until `valid_until`. Until then a `PROCESS` job is acknowledged `REJECTED` with `MATERIAL_NOT_APPROVED`, and the carrier leaves as `REJECTED_ENTRY`. Its `consumed_lots` leave glue out, since the site links it |
 | `process_job_create` with `processing_mode: BYPASS` | Acknowledges and lets the carrier go on untouched as `BYPASS_TRANSFER` |
+| `process_job_create` with `processing_mode: REJECT` | With a reject area (`rejectArea` on its definition), acknowledges, diverts the plate off the line and reports `reject_complete`; without one, bypasses it as `BYPASS_TRANSFER` and the floor carries it to the next station |
 | A job sent again (`retry` above 0, same `message_id`) | Takes it once |
 | `event_receipt` | Nothing: the mock keeps no outbox |
 
@@ -120,7 +131,7 @@ A floor trial programs what goes wrong ([Floor trials](../docs/trials.md)). The 
 | Machine | Knows the unit by | Counts its try by | Faults |
 |---|---|---|---|
 | Printer | `subtask_name` (`<job>~<unit>`) | The unit's prints | `print-paused`, `filament-out`, `print-failed` |
-| Gantry | `product_id` of a pickup | The unit's pickups | `move-refused`, `empty-bed`, `wrong-tray`, `gantry-alarm` |
+| Gantry | `product_id` of a pickup | The unit's pickups | `move-refused`, `empty-bed`, `wrong-tray`, `gantry-alarm`, `gantry-restart` |
 | Station | The conveyor's arrival (`unitId`, `attempt`) | The unit's print, and the plate's visits to the station | `scan-missed`, `recipe-unavailable`, `station-paused`, `station-fault`, `quality-fail`, `aborted` |
 
 A unit no trial names runs clean. The decision is [`strikes()`](../src/trials/strikes.ts), so a seed replays a trial.
@@ -128,8 +139,12 @@ A unit no trial names runs clean. The decision is [`strikes()`](../src/trials/st
 | Variable | Example | What it sets |
 |---|---|---|
 | `PRINT_SECONDS`, `GANTRY_SECONDS`, `STATION_SECONDS` | `120`, `2`, `3` | How long a print, a move and a station job take outside a trial's pace |
+| `PRINTERS_PER_LINE` | `4` | How many printers each line holds; each serves its card on 9900 plus its number and its broker on 8800 plus its number |
 | `CONVEYOR_MIN_AGE_SECONDS` (on the app) | `30` | How long a station need waits unclaimed before the conveyor brings its plate to the station |
 | `STATION_CAPACITY` | `2` | Carriers each station works at once (1 by default) |
+| `GANTRY_NEST_SLOTS`, `GANTRY_NEST_BLANKS` | `6`, `5` | Slots in the gantry's nest, and the blanks each refill loads; one slot stays empty for the plate a swap takes off |
+| `GANTRY_RELEASE_IDLE_SECONDS` | `30` | How long a part-full nest waits, with nothing queued, before the gantry releases it; a trial's pace sets its own |
+| `GANTRY_FORGET_ON_RESTART` | `false` | A power cycle forgets which plates are in the nest, so the site must restore them |
 
 ## Play one more machine
 

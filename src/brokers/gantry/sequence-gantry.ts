@@ -65,6 +65,8 @@ async function sendGantry(lt: BrokerContext['lt'], gantry: BrokerRow, stop: Stop
         move: facets.move ?? null,
         carrierId: facets.carrierId ?? null,
         unitId: facets.unitId ?? null,
+        line: facets.line ?? null,
+        printJobId: facets.printJobId ?? null,
       },
     },
     assignee: fleetAccountOf(gantry),

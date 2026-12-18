@@ -10,9 +10,11 @@ const machines = vi.hoisted(() => ({
 }));
 const needs = vi.hoisted(() => ({ findNeed: vi.fn(), needHasNote: vi.fn(), noteNeedAs: vi.fn(), releaseNeedAs: vi.fn(), resolveNeedAs: vi.fn() }));
 const bot = vi.hoisted(() => ({ workflowBotId: vi.fn() }));
+const glue = vi.hoisted(() => ({ loadedLots: vi.fn() }));
 vi.mock('@hotmeshio/long-tail', () => ({ api: {}, Machines: machines, createClient }));
 vi.mock('../../../../src/config/workflow-bot', () => bot);
 vi.mock('../../../../src/activities/escalations/needs', () => needs);
+vi.mock('../../../../src/activities/materials/glue', () => glue);
 
 import { admitPlate, closePlate, notePlate } from '../../../../src/activities/escalations/plates';
 import { ACK_RESULT, DEPARTURE, EXECUTION_STATUS, MESSAGE, PROCESS_OUTCOME } from '../../../../src/fleets/spec/protocol';
@@ -38,6 +40,15 @@ describe('plate reports', () => {
     machines.listMachines.mockResolvedValue({ machines: [{ machineId: 'edge-01', fleetId: 'edger', address: 'EDG-01', process: PROCESS.EDGING, definition: { recipes: { 'REC-EDGE-STD': ['1'] } } }] });
     bot.workflowBotId.mockResolvedValue('workflow-bot-id');
     createClient.mockReturnValue({ escalations });
+    glue.loadedLots.mockResolvedValue([]);
+  });
+
+  it('keeps the glue in the station\'s bays on the end, so each insole names the batch it was glued from', async () => {
+    const lot = { bay: 'G1', linerId: 'L17', materialId: 'GLUE', lotNumber: 'B4', validUntil: '2026-12-18T16:00:00.000Z', loadedAt: '2026-12-17T16:00:01.000Z' };
+    glue.loadedLots.mockResolvedValue([lot]);
+    await closePlate(report(STATION_MESSAGE.PROCESS_END, { execution_status: EXECUTION_STATUS.COMPLETED, outcome: PROCESS_OUTCOME.PASS, consumed_lots: [] }));
+    expect(glue.loadedLots).toHaveBeenCalledWith('edge-01');
+    expect(needs.noteNeedAs).toHaveBeenCalledWith(FLEET_ACCOUNT, 'need-1', 'edge-01:process_end', expect.objectContaining({ glue_lots: [lot] }));
   });
 
   it('claims the parked need on a scan, keeps the scan and the job on it, then answers', async () => {

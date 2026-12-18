@@ -34,7 +34,7 @@ export interface Unit {
   process_parameters?: Record<string, unknown>;
 }
 
-/** What `process_job_create` carries beyond its envelope and `command_id`. */
+/** What `process_job_create` carries beyond its envelope and `action_id`. */
 export interface JobBody {
   process_job_id: string;
   process_type: string;

@@ -15,10 +15,24 @@ const ON_CONVEYOR = 'conveyor';
  */
 export class Floor {
   private readonly stations = new Map<string, string>();
+  private readonly entries = new Map<string, (carrierId: string) => void>();
 
-  /** A station takes its place on the conveyor. */
-  join(process: string, stationId: string): void {
+  /** A station takes its place on the conveyor; `arrive` takes a plate the conveyor carries to it unasked. */
+  join(process: string, stationId: string, arrive?: (carrierId: string) => void): void {
     this.stations.set(process, stationId);
+    if (arrive) this.entries.set(process, arrive);
+  }
+
+  /**
+   * A plate with no work waiting for it rides on to the next station, as a
+   * real conveyor carries it: a plate that failed its work, or one a station
+   * bypassed. Off the end of the line it leaves for a person.
+   */
+  carry(carrierId: string, from: string, rideMs: number): void {
+    const next = CONVEYOR[CONVEYOR.indexOf(from) + 1];
+    const arrive = next ? this.entries.get(next) : undefined;
+    log(LOG_EVENTS.CONVEYOR_MOVED, { carrierId, from, to: arrive ? next : null });
+    if (arrive) setTimeout(() => arrive(carrierId), rideMs);
   }
 
   /** The station a carrier meets after this one; null after the last. */

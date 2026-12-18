@@ -146,7 +146,8 @@ describe('SiteStack', () => {
     expect(app.Environment).toContainEqual({ Name: 'LT_BROKER_STATUS_GAP_MS', Value: '60000' });
     // The app's connector logs in to each mock printer's own broker over TLS, on its port.
     expect(app.Environment.map((e: { Name: string }) => e.Name)).not.toContain('BAMBU_MQTT_TLS');
-    expect(app.Environment).toContainEqual({ Name: 'BAMBU_MQTT_PORTS', Value: expect.stringContaining('p1s-01:8801') });
+    expect(app.Environment).toContainEqual({ Name: 'BAMBU_MQTT_PORTS', Value: '*:8800+' });
+    expect(app.Environment).toContainEqual({ Name: 'PRINTERS_PER_LINE', Value: '4' });
     expect(mock).toMatchObject({
       Name: 'mock-floor',
       Essential: false,
@@ -166,7 +167,8 @@ describe('SiteStack', () => {
       { Name: 'SHARE_HOSTS', Value: '*:127.0.0.1' },
       { Name: 'SHARE_USER', Value: 'line' },
       { Name: 'PRINT_SECONDS', Value: '120' },
-      { Name: 'BAMBU_MQTT_PORTS', Value: expect.stringContaining('p1s-08:8808') },
+      { Name: 'BAMBU_MQTT_PORTS', Value: '*:8800+' },
+      { Name: 'PRINTERS_PER_LINE', Value: '4' },
     ]));
     expect(mock.Secrets.map((secret: { Name: string }) => secret.Name)).toEqual(['MACHINE_MQTT_PASSWORD']);
   });
@@ -176,5 +178,14 @@ describe('SiteStack', () => {
     const [definition] = Object.values(templateOf(site).findResources('AWS::ECS::TaskDefinition'));
     const [, mock] = definition.Properties.ContainerDefinitions;
     expect(mock.Environment).toContainEqual({ Name: 'PRINT_SECONDS', Value: '30' });
+  });
+
+  it('puts as many printers on each line as the deploy says, in both containers, with room for them', () => {
+    const { site } = defineStacks(createApp({ mockFloor: true, mockPrintersPerLine: 50 }), TEST_ENV);
+    const [definition] = Object.values(templateOf(site).findResources('AWS::ECS::TaskDefinition'));
+    const [app, mock] = definition.Properties.ContainerDefinitions;
+    expect(app.Environment).toContainEqual({ Name: 'PRINTERS_PER_LINE', Value: '50' });
+    expect(mock.Environment).toContainEqual({ Name: 'PRINTERS_PER_LINE', Value: '50' });
+    expect(mock.MemoryReservation).toBe(128 + 4 * 100);
   });
 });

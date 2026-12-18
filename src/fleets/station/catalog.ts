@@ -39,7 +39,12 @@ export interface StationProfile {
   consumed: Consumed[];
   /** Why the station refuses a job whose files it cannot use. */
   refusal: string;
+  /** A station that glues: the bay its liner sits in and the batch it holds. The site links each insole to the batch, so `consumed_lots` leaves glue out. */
+  glue?: { bay: string; lot: string };
 }
+
+/** The barcode on the liner of glue a station on the mock floor loads. */
+export const glueLinerOf = (machineId: string): string => `LINER-${machineId}`;
 
 export const DEFECT_CATALOG_VERSION = '1';
 /** How many times the reader tries a plate before it holds it and raises an alarm. */
@@ -73,11 +78,9 @@ export const STATION_PROFILE: Record<StationProcess, StationProfile> = {
     unreadable: UNREADABLE,
     defect: 201,
     measure: { name: 'cover_temp_c', unit: 'degC', setpoint: 240, tolerance: 10, drift: 3 },
-    consumed: [
-      { material_id: 'cover', lot_number: 'CV-2612-01', quantity: 1, unit_of_measure: 'each' },
-      { material_id: 'adhesive', lot_number: 'AD-2612-01', quantity: 2.5, unit_of_measure: 'g' },
-    ],
+    consumed: [{ material_id: 'cover', lot_number: 'CV-2612-01', quantity: 1, unit_of_measure: 'each' }],
     refusal: 'roller path could not be generated from the outline file',
+    glue: { bay: 'G1', lot: 'AD-2612-01' },
   },
   [PROCESS.INSPECTING]: {
     alarmCatalog: '1',

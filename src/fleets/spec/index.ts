@@ -22,7 +22,7 @@ import { specTopic } from './topics';
 export * from './protocol';
 export { localTs, siteMessage, stableMessageId, stationMessage, type SpecScope, type Stamp, type StationScope } from './envelope';
 export { directionOf, parseSpecTopic, specTopic } from './topics';
-export { encodeCommand, encodeReceipts, jobMessage, type SpecCommand, type WireMessage } from './encode';
+export { actionIdOf, commandMessage, encodeCommand, encodeReceipts, jobMessage, requestMessage, type SpecCommand, type WireMessage } from './encode';
 export type { EventReader, LineOptions, LineWriter, SpecMessage } from './decode';
 
 export interface SpecCodecOptions {
@@ -46,7 +46,7 @@ export function specCodec({ root, fleet, timezone, commands, events, encode }: S
     // An alarm_uuid names one occurrence.
     alarmIds: Machines.ALARM_IDS.OCCURRENCE,
     controlOps: commands.controls.map(({ op }) => op as Machines.Op),
-    rowOps: commands.own.map((command) => ({ op: command.op, args: argsSchema(command), reply: false })),
+    rowOps: commands.own.map((command) => ({ op: command.op, args: argsSchema(command), reply: command.reply ?? false })),
     decode: (topic, payload, retained) => reader.decode(topic, payload, retained),
     encode: (ident, command) => (encode ? encode(ident, command) : encodeCommand(root, timezone, ident, command)),
     receipt: (ident, messageIds) => encodeReceipts(root, timezone, ident, messageIds, new Date(), reader.retryOf),

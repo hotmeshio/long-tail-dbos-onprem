@@ -4,11 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Floor } from '../../../mock/floor';
 import { MockGantry } from '../../../mock/machines/gantry';
 import { SentMoves, encodeMove } from '../../../src/fleets/gantry/encode';
+import { printerLocation, printerUuid } from '../../../src/floor/printer-identity';
 import { FLEET, GANTRY_MOVE, PROCESS } from '../../../src/modules/constants';
 import { spyOnLog } from '../../helpers/log-spy';
 import { TOPIC_ROOT, makePrinterHarness, projectFile } from '../../helpers/printer-harness';
 import { encodeReceipts } from '../../../src/fleets/spec/encode';
-import { RECEIPTED, parseSpecTopic } from '../../../src/fleets/spec';
+import { MESSAGE, RECEIPTED, parseSpecTopic } from '../../../src/fleets/spec';
 import { EDGE_UUID } from '../../helpers/spec-messages';
 import { floorFleet, makeStationHarness, shareFile, STATION_TOPIC_ROOT, TIMEZONE, type StationHarness } from '../../helpers/station-harness';
 import { recordStream } from '../../helpers/stream-recorder';
@@ -90,14 +91,14 @@ describe('the machine streams in docs/machine-streams', () => {
     await expect(json).toMatchFileSnapshot(`${STREAMS}/printer-pause-stop.json`);
   });
 
-  it('gantry: ready for work, unloads a printed plate and seats a blank one, then plates a bare bed, each event receipted', async () => {
+  it('gantry: says what it holds, swaps a printed plate into its nest, loads a bare bed, answers a state request, then releases and refills its nest, each report receipted', async () => {
     const broker = new Machines.MemoryBroker();
     const fleet = floorFleet(FLEET.GANTRY);
-    const plates = ['PL-004822', 'PL-004823'];
+    let plate = 4821;
     const floor = new Floor();
     floor.join(PROCESS.MOUNTING, 'mount-01');
     const gantry = new MockGantry(fleet.machines[0], fleet, new Machines.MemoryMachineLink(broker), {
-      topicRoot: STATION_TOPIC_ROOT, timezone: TIMEZONE, cycleMs: 3, heartbeats: false, mintPlate: () => plates.shift() ?? 'PL-000000',
+      topicRoot: STATION_TOPIC_ROOT, timezone: TIMEZONE, cycleMs: 3, heartbeats: false, releaseIdleMs: 30, mintPlate: () => `PL-00${++plate}`,
     }, floor);
     const stream = recordStream(broker, STATION_TOPIC_ROOT, fleet.siteId, fleet.fleetId);
     const ident = Machines.identOf(fleet, fleet.machines[0].machineId);
@@ -110,18 +111,30 @@ describe('the machine streams in docs/machine-streams', () => {
     await gantry.start();
     const sent = new SentMoves();
     const actions = [
-      { cmdId: 'cmd-unload', jobId: 'job-unload', move: GANTRY_MOVE.UNLOAD, printer: 'PRN-001', position: 1, unit: { unitId: 'A-1042-1', carrierId: 'PL-004821' } },
-      { cmdId: 'cmd-load', jobId: 'job-load', move: GANTRY_MOVE.LOAD, printer: 'PRN-002', position: 2, unit: { unitId: 'job-load', carrierId: null } },
+      {
+        cmdId: 'cmd-unload', jobId: '8f04d26c-0a1b-5c2d-8e3f-405162738495', move: GANTRY_MOVE.UNLOAD, printer: 'PRN-001', position: 1,
+        unit: { unitId: 'A-1042-1', carrierId: 'PL-004800' }, printJobId: 'twin-p1s-01-13-printing~A-1042-1',
+      },
+      {
+        cmdId: 'cmd-load', jobId: '05c13d8e-1a2b-5c3d-8e4f-5a6b7c8d9e0f', move: GANTRY_MOVE.LOAD, printer: 'PRN-002', position: 2,
+        unit: { unitId: '05c13d8e-1a2b-5c3d-8e4f-5a6b7c8d9e0f', carrierId: null }, printJobId: null,
+      },
     ];
     for (const action of actions) {
       const args = {
         jobId: action.jobId, orderRef: action.unit.unitId, recipe: { id: 'move-plate', version: '1' }, units: [action.unit],
-        parameters: { action: action.move, targetMachineId: action.printer, printerPosition: action.position, plateType: 'textured-pei' },
+        parameters: {
+          action: action.move, targetMachineId: action.printer, printerId: printerUuid(action.printer),
+          printerLocation: printerLocation('line-01', action.position), plateType: 'textured-pei', printJobId: action.printJobId,
+        },
       };
       for (const wire of encodeMove(STATION_TOPIC_ROOT, TIMEZONE, ident, { cmdId: action.cmdId, op: Machines.OP.DISPATCH, args }, sent)) broker.publish(wire.topic, wire.payload);
-      await new Promise((done) => setTimeout(done, 20));
+      await new Promise((done) => setTimeout(done, 5));
       await gantry.idle();
     }
+    for (const wire of encodeMove(STATION_TOPIC_ROOT, TIMEZONE, ident, { cmdId: 'cmd-state', op: MESSAGE.REQUEST_GANTRY_STATE, args: {} }, sent)) broker.publish(wire.topic, wire.payload);
+    await new Promise((done) => setTimeout(done, 60));
+    await gantry.idle();
     await gantry.stop();
     await expect(stream.json()).toMatchFileSnapshot(`${STREAMS}/gantry-moves.json`);
   });

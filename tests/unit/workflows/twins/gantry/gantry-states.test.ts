@@ -43,6 +43,14 @@ describe('nextGantryState', () => {
     expect(nextGantryState(twin(WORKING, { stop: STOP }), { kind: 'moved', ok: false, code: 'no-part-on-bed' })).toEqual(twin(WAITING, { position: 3 }));
   });
 
+  it('goes back to waiting when the gantry never took the action, since nothing moved', () => {
+    expect(nextGantryState(twin(WORKING, { stop: STOP }), { kind: 'moved', ok: false, code: 'gantry-action-lost' })).toEqual(twin(WAITING, { position: 3 }));
+  });
+
+  it('goes back to waiting when a warning failed only the action, since the gantry did not stop', () => {
+    expect(nextGantryState(twin(WORKING, { stop: STOP }), { kind: 'moved', ok: false, code: 'PRINTER-DOOR', carryOn: true })).toEqual(twin(WAITING, { position: 3 }));
+  });
+
   it('keeps its position when a move ends with no stop', () => {
     expect(nextGantryState(twin(WORKING), { kind: 'moved', ok: true })).toEqual(twin(WAITING));
   });

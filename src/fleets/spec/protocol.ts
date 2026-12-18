@@ -1,6 +1,6 @@
 /**
  * The line spec's vocabulary: topic directions and channels, message names,
- * and the values its fields take. Message Definitions v1.0.0, sent as schema 1.2.
+ * and the values its fields take. Message Definitions v0.3.0, sent as schema 1.2.
  */
 
 export const SCHEMA_VERSION = '1.2';
@@ -26,28 +26,54 @@ export const MESSAGE = {
   ALARM_CLEARED: 'alarm_cleared',
   INPUT_MATERIAL_RECEIVED: 'input_material_received',
   INPUT_MATERIAL_REMOVED: 'input_material_removed',
+  INPUT_MATERIAL_RECEIVED_ACK: 'input_material_received_ack',
   CONNECTION_STATUS: 'connection_status',
   READY_FOR_WORK: 'ready_for_work',
   PROCESSING_EVENT_OCCURRED: 'processing_event_occurred',
   MACHINE_STATE_CHANGE: 'machine_state_change',
+  SCHEDULE_GANTRY: 'schedule_gantry',
+  SCHEDULE_GANTRY_ACK: 'schedule_gantry_ack',
+  PRODUCT_UNLOAD: 'product_unload',
+  GANTRY_AUTO_START: 'gantry_auto_start',
+  GANTRY_AUTO_COMPLETE: 'gantry_auto_complete',
+  REQUEST_INVENTORY_ACK: 'request_inventory_ack',
+  REJECT_COMPLETE: 'reject_complete',
+  // Placeholders pending the final definitions: the gantry's closing report and its state summary
+  PRODUCT_PLACED: 'product_placed',
+  GANTRY_STATE: 'gantry_state',
+  REQUEST_GANTRY_STATE: 'request_gantry_state',
+  RESTORE_GANTRY_STATE: 'restore_gantry_state',
 } as const;
 export type MessageName = typeof MESSAGE[keyof typeof MESSAGE];
 
-/** The events a machine keeps until the site confirms each with an `event_receipt`. */
+/**
+ * The events a machine keeps until the site confirms each with an `event_receipt`.
+ * A material load is confirmed by its `input_material_received_ack` instead.
+ */
 export const RECEIPTED: readonly string[] = [
   MESSAGE.PRODUCT_ENTRY_SCAN,
   MESSAGE.PROCESS_START,
   MESSAGE.PROCESS_END,
   MESSAGE.PRODUCT_EXIT,
-  MESSAGE.INPUT_MATERIAL_RECEIVED,
   MESSAGE.INPUT_MATERIAL_REMOVED,
   MESSAGE.ALARM_OCCURRED,
   MESSAGE.ALARM_CLEARED,
+  MESSAGE.PRODUCT_UNLOAD,
+  MESSAGE.GANTRY_AUTO_START,
+  MESSAGE.GANTRY_AUTO_COMPLETE,
+  MESSAGE.REJECT_COMPLETE,
+  MESSAGE.PRODUCT_PLACED,
 ];
 
 export const SCAN_STATUS = { READ: 'READ', NO_READ: 'NO_READ' } as const;
+/** Whether the plate the gantry placed read and seated as it should. */
+export const PLACE_RESULT = { PASS: 'PASS', FAIL: 'FAIL' } as const;
+/** What a slot of the gantry's nest holds. */
+export const NEST_CONTENT = { PRINTED: 'PRINTED', BLANK: 'BLANK', EMPTY: 'EMPTY' } as const;
+/** What the gantry is doing, as its state summary says it. */
+export const GANTRY_MODE = { IDLE: 'IDLE', WORKING: 'WORKING', RELEASING: 'RELEASING', REFILLING: 'REFILLING' } as const;
 export const ACK_RESULT = { ACCEPTED: 'ACCEPTED', REJECTED: 'REJECTED' } as const;
-export const PROCESSING_MODE = { PROCESS: 'PROCESS', BYPASS: 'BYPASS' } as const;
+export const PROCESSING_MODE = { PROCESS: 'PROCESS', BYPASS: 'BYPASS', REJECT: 'REJECT' } as const;
 export const EXECUTION_STATUS = { COMPLETED: 'COMPLETED', FAILED: 'FAILED', ABORTED: 'ABORTED' } as const;
 export const PROCESS_OUTCOME = { PASS: 'PASS', FAIL: 'FAIL', PENDING: 'PENDING' } as const;
 export const DEPARTURE = {
@@ -62,6 +88,8 @@ export const STATUS_REASON = { BIRTH: 'BIRTH', HEARTBEAT: 'HEARTBEAT', GRACEFUL_
 export const PLC_CONNECTION = { CONNECTED: 'CONNECTED', DISCONNECTED: 'DISCONNECTED', UNKNOWN: 'UNKNOWN' } as const;
 /** Why a machine turns a job down. */
 export const REASON_CODE = { RECIPE_UNAVAILABLE: 'RECIPE_UNAVAILABLE', INVALID_PAYLOAD: 'INVALID_PAYLOAD', RECOVERY_REQUIRED: 'RECOVERY_REQUIRED' } as const;
+/** Why the site turns a material load down, or a station a job for want of approved material. */
+export const MATERIAL_REASON = { NOT_REGISTERED: 'NOT_REGISTERED', EXPIRED: 'EXPIRED', NOT_APPROVED: 'MATERIAL_NOT_APPROVED' } as const;
 /** What a machine is doing, as `machine_state_change` says it: PackML states, the unit mode and the safety state. */
 export const STATE_MODEL = 'PACKML_TR88_2022';
 export const MACHINE_STATE = { IDLE: 'IDLE', EXECUTE: 'EXECUTE', STOPPED: 'STOPPED', HELD: 'HELD' } as const;

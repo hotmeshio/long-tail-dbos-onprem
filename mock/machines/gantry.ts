@@ -3,29 +3,33 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { Machines, type FleetDef, type MachineDef, type MachineLink } from '@hotmeshio/long-tail';
 
 import {
-  ACK_RESULT, COMMUNICATION, DEPARTURE, EXECUTION_STATUS, HEARTBEAT_SECONDS, MACHINE_STATE, MESSAGE, PLC_CONNECTION, PROCESS_OUTCOME,
-  REASON_CODE, SAFETY_STATE, SEVERITY, SPEC_CHANNEL, STATE_MODEL, STATUS_REASON, UNIT_MODE, specTopic, stationMessage, type StationScope,
+  ACK_RESULT, COMMUNICATION, GANTRY_MODE, HEARTBEAT_SECONDS, MESSAGE, PLC_CONNECTION, REASON_CODE, SPEC_CHANNEL, STATUS_REASON,
+  specTopic, stationMessage, type StationScope,
 } from '../../src/fleets/spec';
-import { GANTRY_DEFECT, GANTRY_DEFECT_CATALOG, GANTRY_EVENT_CATALOG } from '../../src/fleets/gantry/catalog';
+import { ACTION_TYPE, nestPlates } from '../../src/fleets/gantry/encode';
+import { jobOf } from '../../src/fleets/printer/bambu/protocol';
 import { log } from '../../src/lib/logger';
-import { GANTRY_EVENT, GANTRY_FAIL, GANTRY_MOVE, LOG_EVENTS } from '../../src/modules/constants';
-import { AREA, GANTRY_ALARM_CODE, GANTRY_FAULT } from '../../src/trials';
+import { LOG_EVENTS } from '../../src/modules/constants';
+import { AREA, GANTRY_FAULT } from '../../src/trials';
 import type { Floor } from '../floor';
 import type { Programs } from '../program';
-import { sleep } from './machine';
-
-const STATE_REASON_CATALOG = 'gantry-1';
-const ALARM_CATALOG_VERSION = '1';
+import { GantryWork, type GantryAction, type WorkClock } from './gantry-work';
+import { NEST_DEFAULTS, Nest, type NestSettings } from './gantry-nest';
+import { GantryQueue } from './gantry-queue';
 
 const { QOS } = Machines;
 const PLATE_PREFIX = 'PL-';
 
-export interface GantrySettings {
+export interface GantrySettings extends Partial<NestSettings> {
   topicRoot: string;
   timezone: string;
   /** How long one action takes. */
   cycleMs: number;
-  /** connection_status and ready_for_work on a timer; tests turn it off. */
+  /** How long a part-full nest waits, with nothing queued, before the gantry releases it. */
+  releaseIdleMs?: number;
+  /** A restart forgets which plates are in the nest, as a controller without saved state would. */
+  forgetOnRestart?: boolean;
+  /** connection_status on a timer; tests turn it off. */
   heartbeats: boolean;
   /** The trials on the floor: a move for a trial's unit may go wrong as the trial says, at the trial's pace. */
   programs?: Programs;
@@ -33,43 +37,40 @@ export interface GantrySettings {
   mintPlate?: () => string;
 }
 
-/** One action as the site sent it in `process_job_create`. */
-interface Action {
-  messageId: string;
-  jobId: string;
-  action: string;
-  printer: string;
-  productId: string;
-  workOrderId: string;
-  expected: string | null;
-  recipeId: string | null;
-  recipeVersion: string | null;
-  /** The fault the trial programs for this move, if any. */
-  fault: string | null;
-}
+/** How long a part-full nest waits for more work by default. */
+export const RELEASE_IDLE_MS = 30_000;
+/** How long a restart keeps the gantry off the network. */
+const RESTART_MS = 500;
 
 const mintPlate = () => `${PLATE_PREFIX}${randomBytes(3).toString('hex').toUpperCase()}`;
 
 /**
- * The gantry over the printer row, speaking the line spec one action at a
- * time. It says `ready_for_work` when it is free, takes one
- * `process_job_create`, acknowledges it, and reports the plate it read at
- * pick, each event (the blank plate is seated before the printed one goes to
- * the outfeed), the end with the plate it seated, and the printed plate's exit.
- * A repeated job gets its stored acknowledgement again and nothing moves twice.
- * A move for a trial's unit goes wrong as the trial says.
+ * The plate gantry over the printer row (the print orchestrator), speaking
+ * Message Definitions v0.3.0. It takes every `schedule_gantry` at once,
+ * acknowledges it, and works its queue one action at a time (gantry-work.ts).
+ * Printed plates wait in its nest until it is full or the gantry has been idle
+ * a while; then it sets them on the outfeed (`product_exit` each) and refills
+ * its blanks. It answers `request_gantry_state` with what it holds, says so
+ * unasked after every BIRTH, and takes the nest's plates back from the site
+ * after a restart that forgot them. A repeated request gets its stored
+ * acknowledgement again, and nothing moves twice.
  */
 export class MockGantry {
   private readonly scope: StationScope;
   private readonly acks = new Map<string, Record<string, unknown>>();
+  private readonly nest: Nest;
+  private readonly queue: GantryQueue;
+  private readonly work: GantryWork;
   private connectionId = randomUUID();
-  private work: Promise<void> = Promise.resolve();
-  private busy = 0;
-  private at: string | null = null;
   private beat?: NodeJS.Timeout;
+  private idleTimer?: NodeJS.Timeout;
 
-  constructor(private readonly def: MachineDef, fleet: FleetDef, private readonly link: MachineLink, private readonly settings: GantrySettings, private readonly floor: Floor) {
+  constructor(private readonly def: MachineDef, fleet: FleetDef, private readonly link: MachineLink, private readonly settings: GantrySettings, floor: Floor) {
     this.scope = { siteId: fleet.siteId, lineId: fleet.fleetId, machineId: def.address ?? def.machineId, timezone: settings.timezone, stationId: def.machineId, recipeId: null };
+    this.nest = new Nest({ ...NEST_DEFAULTS, ...definedNest(settings) }, settings.mintPlate ?? mintPlate);
+    this.queue = new GantryQueue(() => this.armIdleRelease(), (err) => log(LOG_EVENTS.GANTRY_MOVE_FAILED, { reason: err instanceof Error ? err.message : String(err) }));
+    const clock: WorkClock = { stepMs: (unitId) => this.stepMs(unitId) };
+    this.work = new GantryWork(this.nest, floor, clock, (name, fields) => this.event(name, fields), () => this.restart(true));
   }
 
   get machineId(): string {
@@ -78,7 +79,7 @@ export class MockGantry {
 
   /** The printer it last stopped over. */
   get position(): string | null {
-    return this.at;
+    return this.work.at;
   }
 
   async start(): Promise<void> {
@@ -88,7 +89,7 @@ export class MockGantry {
     const clientId = `${this.scope.siteId}-${this.scope.lineId}-${this.scope.machineId}`;
     await this.link.connect({ clientId, will, onRestored: () => void this.birth() });
 
-    // 2. Take the site's commands, say it is here, and say it is free
+    // 2. Take the site's commands, say it is here, and say what it holds
     await this.link.subscribe(this.topic(SPEC_CHANNEL.COMMANDS), (msg) => this.command(msg.payload));
     await this.birth();
     if (this.settings.heartbeats) this.beat = setInterval(() => void this.heartbeat(), HEARTBEAT_SECONDS * 1000);
@@ -97,14 +98,26 @@ export class MockGantry {
 
   async stop(): Promise<void> {
     clearInterval(this.beat);
+    clearTimeout(this.idleTimer);
     if (!this.link.connected) return;
     await this.status(STATUS_REASON.GRACEFUL_SHUTDOWN);
     await this.link.disconnect(true);
+    if (this.settings.forgetOnRestart) this.work.forget();
   }
 
   /** Resolves when every action taken so far is done. */
   async idle(): Promise<void> {
-    await this.work;
+    await this.queue.idle();
+  }
+
+  /** The power cut out and came back: a Last Will, then BIRTH, with the nest forgotten. */
+  async restart(forget: boolean): Promise<void> {
+    clearInterval(this.beat);
+    log(LOG_EVENTS.GANTRY_RESTARTED, { machineId: this.def.machineId, forget });
+    if (this.link.connected) await this.link.disconnect(false);
+    if (forget) this.work.forget();
+    await new Promise<void>((done) => setTimeout(done, Math.min(RESTART_MS, this.settings.cycleMs * 10)));
+    await this.start();
   }
 
   private topic(channel: string): string {
@@ -129,42 +142,37 @@ export class MockGantry {
     await this.link.publish(this.topic(SPEC_CHANNEL.TELEMETRY), JSON.stringify(this.connection(reason)), { qos: QOS.RELIABLE, retain: true });
   }
 
-  /** After every connect: BIRTH, then ready when idle. */
+  /** After every connect: BIRTH, then what it holds, unasked. */
   private async birth(): Promise<void> {
     await this.status(STATUS_REASON.BIRTH);
-    if (!this.busy) await this.ready();
+    await this.state(null);
   }
 
-  /** A heartbeat; an idle gantry says again that it is ready, so a site that missed it still sends work. */
   private async heartbeat(): Promise<void> {
     await this.status(STATUS_REASON.HEARTBEAT);
-    if (!this.busy) await this.ready();
   }
 
   /** Publish one event; every event carries `carrier_id`, null when it concerns no plate. Resolves with its message id. */
-  private async event(name: string, fields: Record<string, unknown>, payload: Record<string, unknown> = {}, respondingTo: string | null = null, recipeId: string | null = null): Promise<string> {
+  private async event(name: string, fields: Record<string, unknown>, respondingTo: string | null = null): Promise<string> {
     const messageId = randomUUID();
-    const message = stationMessage(name, { ...this.scope, recipeId }, { messageId, at: new Date(), respondingTo }, { carrier_id: null, ...fields }, payload);
+    const message = stationMessage(name, this.scope, { messageId, at: new Date(), respondingTo }, { carrier_id: null, ...fields });
     if (this.link.connected) await this.link.publish(this.topic(SPEC_CHANNEL.EVENTS), JSON.stringify(message), { qos: QOS.RELIABLE, retain: false });
     return messageId;
   }
 
-  private ready(): Promise<string> {
-    return this.event(MESSAGE.READY_FOR_WORK, {});
-  }
-
-  private state(from: string, to: string, reason: string): Promise<string> {
-    return this.event(MESSAGE.MACHINE_STATE_CHANGE, {
-      state_model: STATE_MODEL,
-      unit_mode_previous: UNIT_MODE.PRODUCE,
-      unit_mode_current: UNIT_MODE.PRODUCE,
-      state_previous: from,
-      state_current: to,
-      safety_state: SAFETY_STATE.NORMAL,
-      state_reason_code: reason,
-      reason_catalog_version: STATE_REASON_CATALOG,
-      state_start_ts: new Date().toISOString(),
-    });
+  /** `gantry_state`: the nest slot by slot, the gripper, the action under way and those queued behind it. */
+  private state(respondingTo: string | null): Promise<string> {
+    const mode = this.work.mode !== GANTRY_MODE.IDLE ? this.work.mode : this.queue.busy ? GANTRY_MODE.WORKING : GANTRY_MODE.IDLE;
+    return this.event(MESSAGE.GANTRY_STATE, {
+      state_known: this.nest.known,
+      mode,
+      current_action: this.work.current,
+      queued_actions: this.queue.queued(),
+      gripper_carrier_id: this.work.gripper,
+      nest_capacity: this.nest.capacity,
+      nest: this.nest.summary(),
+      magazine_blanks: Number.isFinite(this.nest.magazine) ? this.nest.magazine : null,
+    }, respondingTo);
   }
 
   private command(payload: string): void {
@@ -174,144 +182,93 @@ export class MockGantry {
     } catch {
       return;
     }
-    if (msg?.message_name !== MESSAGE.PROCESS_JOB_CREATE) return;
-    const stored = this.acks.get(String(msg.message_id));
-    if (stored) {
-      void this.event(MESSAGE.PROCESS_JOB_CREATE_ACK, stored, {}, String(msg.message_id));
-      return;
+    const respondingTo = String(msg?.message_id ?? '');
+    switch (msg?.message_name) {
+      case MESSAGE.SCHEDULE_GANTRY:
+        return this.schedule(msg);
+      case MESSAGE.REQUEST_GANTRY_STATE:
+        void this.state(respondingTo);
+        return;
+      case MESSAGE.RESTORE_GANTRY_STATE:
+        this.work.restore(nestPlates(msg.nest).map((plate) => ({
+          carrierId: plate.carrier_id, actionId: plate.action_id, processJobId: plate.process_job_id, productId: plate.product_id,
+        })));
+        void this.state(respondingTo);
+        this.armIdleRelease();
+        return;
+      default:
     }
-    const parameters = msg.recipe?.process_parameters ?? {};
-    const unit = Array.isArray(msg.units) ? msg.units[0] ?? {} : {};
-    const move = String(parameters.action ?? '');
-    const productId = String(unit.product_id ?? '');
-    const action: Action = {
-      messageId: String(msg.message_id), jobId: String(msg.process_job_id ?? ''),
-      action: move, printer: String(parameters.target_machine_id ?? ''),
-      productId, workOrderId: String(unit.work_order_id ?? ''), expected: unit.carrier_id ?? null,
-      recipeId: msg.recipe?.recipe_id ?? null, recipeVersion: msg.recipe?.recipe_version ?? null,
-      fault: this.programmed(move, productId),
-    };
-    const reason = this.refusal(action);
-    const ack = {
-      result: reason ? ACK_RESULT.REJECTED : ACK_RESULT.ACCEPTED, reason_code: reason,
-      detail: reason ? `${action.action || 'the action'} at ${action.printer || 'no printer'} turned down` : `${action.action} at ${action.printer} saved`,
-      process_job_id: action.jobId,
-    };
-    this.acks.set(action.messageId, ack);
-    void this.event(MESSAGE.PROCESS_JOB_CREATE_ACK, ack, {}, action.messageId);
-    if (reason) {
-      log(LOG_EVENTS.GANTRY_MOVE_FAILED, { action: action.action, printer: action.printer, reason });
-      return;
-    }
-    this.busy += 1;
-    this.work = this.work.then(() => this.run(action)).catch((err) => {
-      log(LOG_EVENTS.GANTRY_MOVE_FAILED, { action: action.action, printer: action.printer, reason: err instanceof Error ? err.message : String(err) });
-    }).finally(() => this.release());
   }
 
-  /** The fault a trial programs for a pickup of its unit; a load picks nothing up and runs clean. */
-  private programmed(move: string, unitId: string): string | null {
+  /** An action: acknowledged at once and queued behind the work already taken. */
+  private schedule(msg: Record<string, any>): void {
+    const stored = this.acks.get(String(msg.message_id));
+    if (stored) {
+      void this.event(MESSAGE.SCHEDULE_GANTRY_ACK, stored, String(msg.message_id));
+      return;
+    }
+    const jobId = String(msg.process_job_id ?? '');
+    const unitId = jobOf(jobId)?.unitId ?? null;
+    const action: GantryAction = {
+      messageId: String(msg.message_id), actionId: String(msg.action_id ?? ''), type: String(msg.action_type ?? ''),
+      printerId: String(msg.printer_id ?? ''), location: String(msg.printer_location ?? ''),
+      jobId, unitId, expected: msg.carrier_id ?? null, allowSwap: msg.allow_swap !== false,
+      fault: this.programmed(String(msg.action_type ?? ''), unitId),
+    };
+    const reason = refusal(action);
+    const ack = {
+      action_id: action.actionId, printer_id: action.printerId, printer_location: action.location,
+      carrier_id: reason ? null : action.expected,
+      result: reason ? ACK_RESULT.REJECTED : ACK_RESULT.ACCEPTED, reason_code: reason,
+      detail: reason ? `${action.type || 'the action'} at ${action.location || 'no location'} turned down` : `${action.type} at ${action.location} accepted`,
+    };
+    this.acks.set(action.messageId, ack);
+    void this.event(MESSAGE.SCHEDULE_GANTRY_ACK, ack, action.messageId);
+    if (reason) {
+      log(LOG_EVENTS.GANTRY_MOVE_FAILED, { action: action.type, printer: action.location, reason });
+      return;
+    }
+    clearTimeout(this.idleTimer);
+    this.queue.push({ actionId: action.actionId, run: () => this.work.run(action) });
+  }
+
+  /** The fault a trial programs for an unload of its unit; a load picks nothing up and runs clean. */
+  private programmed(type: string, unitId: string | null): string | null {
     const { programs } = this.settings;
-    if (!programs || move === GANTRY_MOVE.LOAD || !programs.of(unitId)) return null;
+    if (!programs || type !== ACTION_TYPE.UNLOAD || !unitId || !programs.of(unitId)) return null;
     return programs.strike(AREA.GANTRY, { unitId, attempt: programs.next(AREA.GANTRY, unitId) });
   }
 
-  /** Why an action is turned down; null when it is taken. */
-  private refusal(action: Action): string | null {
-    const picks = action.action !== GANTRY_MOVE.LOAD;
-    if (!Object.values(GANTRY_MOVE).includes(action.action as never) || !action.printer || !action.jobId || (picks && !action.expected)) return REASON_CODE.INVALID_PAYLOAD;
-    return action.fault === GANTRY_FAULT.REFUSED ? REASON_CODE.INVALID_PAYLOAD : null;
+  /** Half an action, at the unit's trial pace or the floor's. */
+  private stepMs(unitId: string | null): number {
+    const pace = unitId ? this.settings.programs?.pace(unitId) : undefined;
+    return (pace ? pace.gantrySeconds * 1000 : this.settings.cycleMs) / 2;
   }
 
-  /** The plate read at pick: the one expected, unless the trial has this pickup misread. */
-  private read(action: Action): string {
-    return action.fault === GANTRY_FAULT.WRONG_TRAY ? (this.settings.mintPlate ?? mintPlate)() : action.expected!;
+  /** With nothing queued and printed plates aboard, the gantry releases its nest after a while, at the newest plate's trial pace. */
+  private armIdleRelease(): void {
+    clearTimeout(this.idleTimer);
+    const newest = this.nest.printed().at(-1);
+    if (!newest) return;
+    const pace = this.settings.programs?.pace(newest.productId);
+    const waitMs = pace?.nestIdleSeconds !== undefined ? pace.nestIdleSeconds * 1000 : this.settings.releaseIdleMs ?? RELEASE_IDLE_MS;
+    this.idleTimer = setTimeout(() => {
+      if (this.queue.busy || !this.nest.printed().length || !this.nest.known) return;
+      this.queue.push({ actionId: null, run: () => this.work.releaseNest('idle') });
+    }, waitMs);
+    this.idleTimer.unref?.();
   }
+}
 
-  /** A jam mid-move: the alarm, the started action's end as FAILED, then the clear, so the action fails. */
-  private async jam(action: Action, carrierId: string | null, end: () => Promise<unknown>): Promise<void> {
-    const fields = {
-      alarm_uuid: randomUUID(), alarm_code: GANTRY_ALARM_CODE, alarm_catalog_version: ALARM_CATALOG_VERSION, severity: SEVERITY.CRITICAL,
-      message: `Gantry jammed at ${action.printer}`, caused_stop: true, carrier_id: carrierId,
-    };
-    const raisedAt = new Date().toISOString();
-    await this.event(MESSAGE.ALARM_OCCURRED, { ...fields, active: true });
-    await end();
-    await this.event(MESSAGE.ALARM_CLEARED, { ...fields, active: false, cleared_ts: new Date().toISOString(), triggered_ts: raisedAt, ack_ts: null, downtime_event_id: null });
-  }
+/** The nest settings the caller gave. */
+function definedNest(settings: Partial<NestSettings>): Partial<NestSettings> {
+  const { slots, blanksAfterRefill, magazine } = settings;
+  return { ...(slots ? { slots } : {}), ...(blanksAfterRefill !== undefined ? { blanksAfterRefill } : {}), ...(magazine !== undefined ? { magazine } : {}) };
+}
 
-  private async run(action: Action): Promise<void> {
-    const { action: move, printer, jobId, productId, workOrderId, recipeId, recipeVersion } = action;
-    const picks = move !== GANTRY_MOVE.LOAD;
-    const unit = { process_job_id: jobId, product_id: productId };
-    const steps = (picks ? 2 : 0) + 1;
-    const pace = this.settings.programs?.pace(productId);
-    const step = (pace ? pace.gantrySeconds * 1000 : this.settings.cycleMs) / Math.max(1, steps);
-    const startTs = new Date();
-    const timing = () => {
-      const stop = new Date();
-      return { start_ts: startTs.toISOString(), stop_ts: stop.toISOString(), duration_sec: Number(((stop.getTime() - startTs.getTime()) / 1000).toFixed(1)) };
-    };
-    log(LOG_EVENTS.GANTRY_MOVE_STARTED, { action: move, printer });
-
-    // 1. Out to the printer; the plate is identified at pick, and a bare bed gives nothing to read
-    const picked = picks && action.fault !== GANTRY_FAULT.EMPTY_BED ? this.read(action) : null;
-    await this.state(MACHINE_STATE.IDLE, MACHINE_STATE.EXECUTE, move);
-    await this.event(MESSAGE.PROCESS_START, { ...unit, carrier_id: picked, recipe_version: recipeVersion }, {}, null, recipeId);
-    if (action.fault === GANTRY_FAULT.ALARM) {
-      await sleep(step);
-      this.at = printer;
-      await this.jam(action, picked, () => this.event(MESSAGE.PROCESS_END, {
-        ...unit, carrier_id: picked, recipe_version: recipeVersion, execution_status: EXECUTION_STATUS.FAILED, outcome: PROCESS_OUTCOME.PENDING,
-        fail_reason_code: null, defect_catalog_version: null, ...timing(), consumed_lots: [], artifacts: [],
-      }, { target_machine_id: printer }, null, recipeId));
-      await this.state(MACHINE_STATE.EXECUTE, MACHINE_STATE.IDLE, GANTRY_FAIL.MOVE_FAILED);
-      log(LOG_EVENTS.GANTRY_MOVE_FAILED, { action: move, printer, reason: GANTRY_ALARM_CODE });
-      return;
-    }
-    if (action.fault === GANTRY_FAULT.EMPTY_BED) {
-      await sleep(step);
-      this.at = printer;
-      await this.event(MESSAGE.PROCESS_END, {
-        ...unit, carrier_id: null, recipe_version: recipeVersion, execution_status: EXECUTION_STATUS.FAILED, outcome: PROCESS_OUTCOME.FAIL,
-        fail_reason_code: GANTRY_DEFECT.NO_PART_ON_BED, defect_catalog_version: GANTRY_DEFECT_CATALOG, ...timing(), consumed_lots: [], artifacts: [],
-      }, { target_machine_id: printer }, null, recipeId);
-      await this.state(MACHINE_STATE.EXECUTE, MACHINE_STATE.IDLE, GANTRY_FAIL.NO_PART_ON_BED);
-      log(LOG_EVENTS.GANTRY_MOVE_FAILED, { action: move, printer, reason: GANTRY_FAIL.NO_PART_ON_BED });
-      return;
-    }
-
-    // 2. The events, in order: picked, the blank seated, the printed plate on the outfeed
-    const placed = (this.settings.mintPlate ?? mintPlate)();
-    const events: Array<[string, string]> = [];
-    if (picked) events.push([GANTRY_EVENT.TRAY_PICKED, picked]);
-    if (placed) events.push([GANTRY_EVENT.EMPTY_TRAY_PLACED, placed]);
-    if (picked) events.push([GANTRY_EVENT.TRAY_ON_OUTFEED, picked]);
-    for (const [index, [code, plate]] of events.entries()) {
-      await sleep(step);
-      this.at = printer;
-      await this.event(MESSAGE.PROCESSING_EVENT_OCCURRED, {
-        event_sequence: index + 1, ...unit, carrier_id: plate, work_order_id: workOrderId, recipe_version: recipeVersion,
-        event_code: code, event_catalog_version: GANTRY_EVENT_CATALOG, process_step: move,
-      }, { target_machine_id: printer }, null, recipeId);
-    }
-
-    // 3. The end with the plate seated, then the printed plate's exit
-    await this.event(MESSAGE.PROCESS_END, {
-      ...unit, carrier_id: picked, recipe_version: recipeVersion, execution_status: EXECUTION_STATUS.COMPLETED, outcome: PROCESS_OUTCOME.PASS,
-      fail_reason_code: GANTRY_DEFECT.NONE, defect_catalog_version: GANTRY_DEFECT_CATALOG, ...timing(), consumed_lots: [], artifacts: [],
-    }, { target_machine_id: printer, placed_carrier_id: placed }, null, recipeId);
-    if (picked) {
-      await this.event(MESSAGE.PRODUCT_EXIT, { ...unit, carrier_id: picked, departure_reason: DEPARTURE.NORMAL_TRANSFER, destination_station_id: this.floor.firstStation() }, { placed_carrier_id: placed });
-    }
-    await this.state(MACHINE_STATE.EXECUTE, MACHINE_STATE.IDLE, move);
-    log(LOG_EVENTS.GANTRY_MOVE_DONE, { action: move, printer, picked, placed });
-    if (picked) this.floor.enter(picked);
-  }
-
-  /** One action is over; with none behind it the gantry is ready for work. */
-  private async release(): Promise<void> {
-    this.busy -= 1;
-    if (this.busy === 0) await this.ready();
-  }
+/** Why an action is turned down; null when it is taken. */
+function refusal(action: GantryAction): string | null {
+  const known = action.type === ACTION_TYPE.LOAD || action.type === ACTION_TYPE.UNLOAD;
+  if (!known || !action.actionId || !action.location || !action.printerId || (action.type === ACTION_TYPE.UNLOAD && !action.expected)) return REASON_CODE.INVALID_PAYLOAD;
+  return action.fault === GANTRY_FAULT.REFUSED ? REASON_CODE.INVALID_PAYLOAD : null;
 }

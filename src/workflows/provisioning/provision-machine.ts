@@ -46,7 +46,7 @@ export async function provisionMachine(input: MachineRequest | { data: MachineRe
     await DBOS.startWorkflow(printerTwinWorkflow, { workflowID })({ ...base, printTimeout: added.printTimeout, ...(plateless ? { plateless } : {}) });
   } else if (fleetId === FLEET.GANTRY) {
     await DBOS.startWorkflow(gantryTwinWorkflow, { workflowID })({
-      ...base, position, moveTimeout: added.moveTimeout, plateType: String(attributes.plateType ?? PLATE_TYPE_DEFAULT),
+      ...base, position, moveTimeout: added.moveTimeout, plateType: String(attributes.plateType ?? PLATE_TYPE_DEFAULT), sync: true,
     });
   } else {
     await DBOS.startWorkflow(stationTwinWorkflow, { workflowID })({ ...base, process: added.process });

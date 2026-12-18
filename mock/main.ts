@@ -6,7 +6,7 @@ import { loadMachineMqtt, type MachineMqttConfig } from '../src/modules/config';
 import { LOG_EVENTS, PROCESS } from '../src/modules/constants';
 import { Floor } from './floor';
 import { printerLogin, printerMqttPort } from '../src/floor/printer-access';
-import { MockGantry, MockPrinter, MockStation, printerTls, type MachineSettings } from './machines';
+import { MockGantry, MockPrinter, MockStation, printerTls, type GantrySettings, type MachineSettings } from './machines';
 import { PrinterBroker } from './machines/printer-broker';
 import { shareLogin, smbReader, type ReadFile } from './machines/share';
 import { PowerSwitch } from './power';
@@ -43,6 +43,21 @@ export function floorFleets(siteId: string): FleetDef[] {
     fleets.set(fleetId, fleet);
   }
   return [...fleets.values()];
+}
+
+/** The gantry's nest from the environment: slots, blanks per refill, how long a part-full nest waits, and whether a restart forgets it. */
+export function nestSettings(env: NodeJS.ProcessEnv): Pick<GantrySettings, 'slots' | 'blanksAfterRefill' | 'releaseIdleMs' | 'forgetOnRestart'> {
+  const slots = parseCount('GANTRY_NEST_SLOTS', env.GANTRY_NEST_SLOTS);
+  const blanks = parseCount('GANTRY_NEST_BLANKS', env.GANTRY_NEST_BLANKS);
+  const idle = parseCount('GANTRY_RELEASE_IDLE_SECONDS', env.GANTRY_RELEASE_IDLE_SECONDS);
+  if (slots === 1) throw new Error('GANTRY_NEST_SLOTS must be 0 (the default of 6) or at least 2: one slot is kept for the plate a swap takes off');
+  if (blanks && slots && blanks >= slots) throw new Error(`GANTRY_NEST_BLANKS must leave a slot empty, got ${blanks} of ${slots}`);
+  return {
+    ...(slots ? { slots } : {}),
+    ...(blanks ? { blanksAfterRefill: blanks } : slots ? { blanksAfterRefill: slots - 1 } : {}),
+    ...(idle ? { releaseIdleMs: idle * 1000 } : {}),
+    forgetOnRestart: env.GANTRY_FORGET_ON_RESTART === 'true',
+  };
 }
 
 const argAfter = (argv: string[], flag: string) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
@@ -84,7 +99,7 @@ function machinesOf(fleet: FleetDef, mqtt: MachineMqttConfig, floor: Floor, prog
     const link = new Machines.MqttMachineLink(mqtt);
     const timezone = process.env.SITE_TIMEZONE || DEFAULTS.TIMEZONE;
     if (def.process === PROCESS.MOVE) {
-      return new MockGantry(def, fleet, link, { ...settings, timezone, programs }, floor);
+      return new MockGantry(def, fleet, link, { ...settings, ...nestSettings(process.env), timezone, programs }, floor);
     }
     return new MockStation(def, fleet, link, { ...settings, programs, timezone, readFile: readFile(), capacity: stationCapacity }, floor);
   });

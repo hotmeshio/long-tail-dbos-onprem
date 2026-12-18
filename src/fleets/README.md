@@ -44,7 +44,7 @@ The spec's message is the event the handler or workflow reads, every field as th
 
 ## The gantry's reports end its action
 
-The gantry is sent one action at a time: a handoff the gateway sends as `process_job_create` once the gantry says `ready_for_work`. [`gantry/events.ts`](gantry/events.ts) reads its reports into job events for that action: the acknowledgement claims or refuses the handoff, `process_start` names the plate read at pick, each `processing_event_occurred` is a stage, `process_end` finishes it with the plate seated, and `product_exit` releases the printed plate. The gantry's twin watches those events; see [The gantry moves a plate](../../docs/machines.md#the-gantry-moves-a-plate).
+The gantry is sent one action at a time: a handoff the gateway sends as `schedule_gantry`, whose job id is the action's `action_id`. [`gantry/events.ts`](gantry/events.ts) reads its reports into job events for that action: `schedule_gantry_ack` claims or refuses the handoff, `product_unload` names the plate taken off and the blank seated, the placement `product_entry_scan` confirms the blank, and `product_exit` releases the printed plate. The gantry's twin watches those events; see [The gantry moves a plate](../../docs/machines.md#the-gantry-moves-a-plate).
 
 ## Identity
 

@@ -5,7 +5,7 @@ import { Machines, type FleetDef } from '@hotmeshio/long-tail';
 import { Floor } from '../../mock/floor';
 import { MockStation, type StationSettings } from '../../mock/machines/station';
 import { encodeCommand } from '../../src/fleets/spec/encode';
-import { MESSAGE, PROCESSING_MODE, SPEC_CHANNEL, parseSpecTopic } from '../../src/fleets/spec';
+import { ACK_RESULT, MESSAGE, PROCESSING_MODE, SPEC_CHANNEL, parseSpecTopic } from '../../src/fleets/spec';
 import type { Artifact, JobBody } from '../../src/fleets/station/job';
 import { conveyorTopic } from '../../src/floor/conveyor';
 import { tutorialFloor } from '../../src/floor/tutorial-floor';
@@ -53,7 +53,7 @@ export function processJobFor(carrierId: string, orderId = 'A-1042', overrides: 
 }
 
 /** The mock stations on one in-memory broker and one conveyor, with an observer that hears the line. */
-export function makeStationHarness(settings: Partial<StationSettings> = {}, perMachine: Record<string, Partial<StationSettings>> = {}, files: Record<string, Buffer> = {}) {
+export function makeStationHarness(settings: Partial<StationSettings> & { glue?: false } = {}, perMachine: Record<string, Partial<StationSettings>> = {}, files: Record<string, Buffer> = {}) {
   const broker = new Machines.MemoryBroker();
   const fleets = Object.values(STATION_FLEET).map(floorFleet);
   const fleetOf = (stationId: string) => fleets.find((each) => each.machines.some((m) => m.machineId === stationId))!;
@@ -74,8 +74,16 @@ export function makeStationHarness(settings: Partial<StationSettings> = {}, perM
     const at = parseSpecTopic(STATION_TOPIC_ROOT, msg.topic);
     if (!at || !msg.payload) return;
     const body = JSON.parse(msg.payload);
-    heard.push({ stationId: stationOf.get(at.address) ?? at.address, direction: at.direction, channel: at.channel, body, retained: Boolean(msg.retained) });
+    const stationId = stationOf.get(at.address) ?? at.address;
+    heard.push({ stationId, direction: at.direction, channel: at.channel, body, retained: Boolean(msg.retained) });
+    // The site accepts every liner a station loads, as it does a registered one
+    if (body.message_name === MESSAGE.INPUT_MATERIAL_RECEIVED && settings.glue !== false) acceptLoad(stationId, body);
   });
+  function acceptLoad(stationId: string, load: Record<string, any>): void {
+    const args = { responding_to_uuid: load.message_id, carrier_id: load.carrier_id, location_id: load.location_id, result: ACK_RESULT.ACCEPTED, valid_until: '2099-01-01T00:00:00.000Z' };
+    const [wire] = encodeCommand(STATION_TOPIC_ROOT, TIMEZONE, Machines.identOf(fleetOf(stationId), stationId), { cmdId: randomUUID(), op: MESSAGE.INPUT_MATERIAL_RECEIVED_ACK, args });
+    broker.publish(wire.topic, wire.payload);
+  }
   const events = (stationId: string, name?: string) => heard
     .filter((msg) => msg.stationId === stationId && msg.channel === SPEC_CHANNEL.EVENTS && (!name || msg.body.message_name === name))
     .map((msg) => msg.body);

@@ -85,7 +85,7 @@ describe('provisionMachine', () => {
     readTwinSeat.mockResolvedValue({ workflowID: 'twin-gantry-01', generation: 0, running: false });
     await provisionMachine({ fleetId: FLEET.GANTRY, machineId: 'gantry-01' });
     expect(startWorkflow).toHaveBeenCalledWith(gantryTwinWorkflow, { workflowID: 'twin-gantry-01' });
-    expect(startTwin.mock.calls[0][0]).toMatchObject({ machineId: 'gantry-01', generation: 0, position: 0, moveTimeout: '10m', plateType: 'textured-pei' });
+    expect(startTwin.mock.calls[0][0]).toMatchObject({ machineId: 'gantry-01', generation: 0, position: 0, moveTimeout: '10m', plateType: 'textured-pei', sync: true });
   });
 
   it('starts a station twin with the step it works', async () => {

@@ -29,7 +29,7 @@ export const STATION_FAULTS: Fault[] = [
     label: 'Cannot read the label',
     emits: `${SCAN_TRIES} \`product_entry_scan\` NO_READ, then \`alarm_occurred\` WARNING ${EDGING.unreadable.code} ${EDGING.unreadable.text} while it holds the plate, then a READ and \`alarm_cleared\``,
     impact: 'The plate is sound; only its label cannot be read, and the station holds it at the entry',
-    route: 'The station goes to servicing until its alarm clears; the read starts the visit',
+    route: 'The warning is recorded and the station keeps running; the read starts the visit',
     recovery: 'A person cleans or replaces the label and the station reads it',
   },
   {
@@ -47,7 +47,7 @@ export const STATION_FAULTS: Fault[] = [
     label: 'Pauses',
     emits: `\`alarm_occurred\` WARNING (${byStation((profile) => profile.paused)}), then \`alarm_cleared\``,
     impact: 'The station waits mid-cycle with the plate inside; nothing is lost',
-    route: 'The station goes to servicing until its alarm clears',
+    route: 'The warning is recorded and the station keeps running; only a critical alarm stops it',
     recovery: 'The station finishes the plate on its own',
   },
   {

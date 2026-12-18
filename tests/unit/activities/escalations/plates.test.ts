@@ -20,7 +20,7 @@ import { FLEET, PROCESS, ROLE } from '../../../../src/modules/constants';
 import { stationJobs } from '../../../../src/activities/order/station-job';
 import { stagedItem } from '../../../helpers/order-fixtures';
 
-const STATION = { machineId: 'edge-01', process: PROCESS.EDGING, serialNumber: 'u-1', fleetAccount: 'acct', recipe: { id: 'REC-EDGE-STD', version: '1' } };
+const STATION = { machineId: 'edge-01', process: PROCESS.EDGING, serialNumber: 'u-1', fleetAccount: 'acct', recipe: { id: 'REC-EDGE-STD', version: '1' }, rejectArea: false };
 const JOB = stationJobs('esc-1', stagedItem(), { host: 'site-1', name: 'manufacturing' })[PROCESS.EDGING];
 /** Search answers by queue: the station is in no servicing, and the carrier's need waits in mounting. */
 const answerSearch = (rows: unknown[], station: unknown[] = []) => escalations.searchByFacets.mockImplementation(async (query: { role: string }) => (

@@ -60,7 +60,7 @@ describe('sequenceGantry', () => {
       need: { id: 'stop-3', holdMinutes: GANTRY_HOLD_MINUTES, metadata: { gantry: 'GAN-001' } },
       offer: {
         signalKey: 'twin-gantry-01',
-        payload: { needId: 'stop-3', serialNumber: 'PRN-003', machineId: 'p1s-03', position: 3, kind: STOP_KIND.HARVEST, move: GANTRY_MOVE.UNLOAD, carrierId: 'PLT-9', unitId: null },
+        payload: { needId: 'stop-3', serialNumber: 'PRN-003', machineId: 'p1s-03', position: 3, kind: STOP_KIND.HARVEST, move: GANTRY_MOVE.UNLOAD, carrierId: 'PLT-9', unitId: null, line: null, printJobId: null },
       },
       assignee: 'line-controller-site-1-gantry',
     });

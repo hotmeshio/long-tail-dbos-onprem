@@ -1,9 +1,16 @@
-import { MACHINE_OFFLINE_GRACE, TRIGGER } from '../../modules/constants';
+import { ALARM_LEVEL, MACHINE_OFFLINE_GRACE, TRIGGER } from '../../modules/constants';
 
 export const OFFLINE = { is: { presence: 'offline' as const } };
 export const ONLINE = { is: { presence: 'online' as const } };
 export const ALARM = { is: { alarm: 'raised' as const } };
 export const ALARM_CLEARED = { is: { alarm: 'none' as const } };
+/**
+ * A critical alarm raised: the machine has stopped and needs a person. Warning
+ * and info alarms are only recorded; the machine keeps working and may never clear them.
+ */
+export const CRITICAL_ALARM = { on: 'alarm', when: { state: 'raised', level: ALARM_LEVEL.FATAL } };
+/** An alarm of any level raised against one action. */
+export const actionAlarm = (jobId: string) => ({ on: 'alarm', when: { state: 'raised', jobId } });
 /** A machine that went offline is back, or its grace period has run out. */
 export const RECONNECT = { any: [ONLINE, { after: process.env.MACHINE_OFFLINE_GRACE || MACHINE_OFFLINE_GRACE }] };
 export const ALARM_ITEM = { key: 'alarm:{alarmId}:{state}:{raisedAt}', keep: ['code', 'level', 'text', 'state'] };

@@ -34,7 +34,7 @@ Each fleet speaks its own wire under the same root:
 | [`printer-print.json`](machine-streams/printer-print.json) | A printer is reachable, answers `pushall`, prints the file on its card and finishes |
 | [`printer-filament-out.json`](machine-streams/printer-filament-out.json) | A printer runs out of filament partway, pauses, and finishes once resumed |
 | [`printer-pause-stop.json`](machine-streams/printer-pause-stop.json) | A person pauses a running print, resumes it, then stops it |
-| [`gantry-moves.json`](machine-streams/gantry-moves.json) | The gantry reports ready, unloads a printed plate and seats a blank one, then plates a bare bed |
+| [`gantry-moves.json`](machine-streams/gantry-moves.json) | The gantry unloads a printed plate and seats a blank one in one visit, then loads a bare bed |
 | [`station-visit.json`](machine-streams/station-visit.json) | A station scans a carrier in, reads its files from the share, works it and passes it on, with a receipt for each event |
 
 The printer streams end while the connector is still running. On a live site, a connector that stops publishes `0` on each printer's `.../bridge` as it goes, so the printers read down until a connector runs again. A connector that loses the lead to another node leaves `.../bridge` as it was, and the next leader carries on.
@@ -44,6 +44,8 @@ The files come from the mock machines themselves. `tests/unit/docs/machine-strea
 ## A printer prints
 
 A printer is a Bambu P1S in LAN Only mode with Developer Mode on. It hosts its own MQTT broker (MQTT 3.1.1 over TLS, `device/<serial>/request` and `device/<serial>/report`, port 8883, user `bblp`, its access code) and serves its SD card over implicit FTPS (port 990, the same login). Both serve a certificate issued to the printer's serial and signed by Bambu's CA. NATS, the site's broker, does not dial out, so the site ships a connector ([`connector.ts`](../src/fleets/printer/bambu/connector.ts)). The printer fleet's codec declares each printer as a bridged device, and the fleet's gateway leader carries the printer's two topics to the site's broker under `line/v1/site-1/printer/<serial>/` and keeps `.../bridge` (1 or 0) for whether the printer answers. It logs in with `BAMBU_HOSTS`, `BAMBU_MQTT_PORTS` (8883 by default) and `BAMBU_ACCESS_CODES`; with `BAMBU_CA_FILE` it checks the printer's certificate against Bambu's CA, by chain alone, since the certificate names the serial and not the address. When the leader moves to another node, the printers' sessions move with it. Each mock printer hosts its own broker the same way, over TLS with a certificate issued to its serial by a mock CA ([`printer-tls.ts`](../mock/machines/printer-tls.ts)), so every trial crosses the connector. The messages are the ones Bambu's own software sends; the printers' codec ([`src/fleets/printer/bambu/`](../src/fleets/printer/bambu/)) is ported from [long-tail-mqtt-printer](https://github.com/hotmeshio/long-tail-mqtt-printer), whose sample reports come from a real P1S.
+
+Each time a printer comes back to `idling`, the site logs its readiness on the line as the machine contract asks (CR-16): one `ready_for_work` on `line/v1/site-1/printer/eqp-host/<printer UUID>/events` with `publisher_id: longtail`, `station_id` its `printer_location` and `carrier_id: null`. It schedules nothing, and nothing receipts it.
 
 | # | Step | On the wire | The twin |
 |---|---|---|---|
@@ -135,31 +137,52 @@ An `offline` printer takes no orders, because the printing broker reads `idling`
 
 ## The gantry moves a plate
 
-The gantry speaks the line spec, the same envelope and topics as the stations, and takes one action at a time. The site keeps the whole schedule: the gantry broker picks the printer, and the gateway sends the action only once the gantry has said `ready_for_work`. Each action is a handoff to the gantry (`MachineDef.paceBy: 'ready'`), and the gantry's acceptance spends that ready.
+The gantry (the print orchestrator) speaks Message Definitions v0.3.0. The site keeps the whole schedule: the gantry broker picks the printer, and the gantry's twin sends one action and waits for the report that closes it before the next. Each action is a handoff to the gantry, and its job id is the action's `action_id`, a UUID every report of the action echoes, so a report finds its action after any restart. `product_placed`, `request_gantry_state`, `restore_gantry_state` and `gantry_state` are our placeholders until the final definitions; their names and fields may change.
 
 | # | Message | Body | On the site |
 |---|---|---|---|
-| 1 | `connection_status` | BIRTH, with a Last Will registered at connect; a heartbeat every 60 seconds | The gantry is online |
-| 2 | `ready_for_work` | the envelope, `retry`, `carrier_id: null`, an empty `payload` | A ready row: the gateway may send one action |
-| 3 | `process_job_create` to the gantry | `command_id`, `process_job_id`, `process_type: plate_transfer` (an agreed extension), `processing_mode: PROCESS`, `recipe` with `recipe_id: move-plate` and `process_parameters` `{ action: UNLOAD or LOAD, target_machine_id: the printer's serial, printer_position: its position on the line, plate_type }`, and one unit `{ product_id: the unit, work_order_id, carrier_id: the plate expected on the bed, nest_id: gripper }` | The action's handoff is sent; the twin's `working` row watches it |
-| 4 | `process_job_create_ack` | `ACCEPTED`, or `REJECTED` with `reason_code` (`INVALID_PAYLOAD`); `detail`, `process_job_id`, and `responding_to_uuid`: the job's `message_id` | The handoff is claimed, or refused |
-| 5 | `process_start` | `carrier_id`, the plate the gantry read at pick | Kept on the watch |
-| 6 | `processing_event_occurred` | `event_code` `TRAY_PICKED`, `EMPTY_TRAY_PLACED` (with the blank plate in `carrier_id`), `TRAY_ON_OUTFEED`; `event_sequence` 1 to 3 per unit within the job, `event_catalog_version`, `process_step` | Each event is an item on the watch |
-| 7 | `process_end` | `COMPLETED`, `PASS`, `fail_reason_code: 0`, `start_ts`, `stop_ts`, `duration_sec`, and `payload.placed_carrier_id`, the blank plate now on the bed (when it is missing, the site takes the plate `EMPTY_TRAY_PLACED` named) | The printer's `harvesting` need resolves as the gantry; the unit's `printing` need resolves as the printer with the plate read at pick; the printer goes to `idling` on the blank one |
-| 8 | `product_exit` | `NORMAL_TRANSFER`, `destination_station_id: edge-01`, and `payload.placed_carrier_id`, the blank plate seated in its place | The printed plate is on the outfeed, on its way to edging |
-| 9 | `event_receipt` to the gantry | One per `process_start`, `process_end` and `product_exit` | |
-| 10 | `machine_state_change`, `ready_for_work` | PackML `state_previous: EXECUTE`, `state_current: IDLE`, then ready again | The gantry is `waiting`; the next action may go |
+| 1 | `connection_status`, then `gantry_state` | BIRTH, with a Last Will registered at connect; a heartbeat every 60 seconds. After every BIRTH the gantry says what it holds | The gantry is online; the site reconciles its record of the nest |
+| 2 | `schedule_gantry` to the gantry | `action_id`, `process_job_id` (the finished print), `printer_id` (the printer's UUID), `printer_location` (`line-01-P01`, which the gantry routes by), `action_type: unload`, `allow_swap: true`, `plate_type`, `carrier_id`: the plate expected on the bed | The action's handoff is sent; the twin's `working` row watches it |
+| 3 | `schedule_gantry_ack` | `ACCEPTED`, or `REJECTED` with `reason_code`; it echoes `action_id`, `printer_id`, `printer_location` and `carrier_id`, and `responding_to_uuid` is the request's `message_id` | The handoff is claimed, or refused |
+| 4 | `product_unload` | `action_type: swap`, `carrier_id`: the printed plate taken off into the nest | The handoff resolves; the plate joins the site's record of the nest (`gantry-nests`) |
+| 5 | `product_placed` | `action_type: swap`, `carrier_id`: the blank seated and read, `unloaded_carrier_id`: the plate taken off, `scan_status`, `result` (`PASS` or `FAIL`), `reason_code` | Closes the action, and the gantry is free for the next. The harvest is not done: the printer's `harvesting` need stays open, held by the gantry with the plates it read, and the printer stays in `harvesting` |
+| 6 | `product_exit`, later | `NORMAL_TRANSFER`, `destination_station_id`, the printed plate, its `process_job_id` and its unit, when the nest is released | The harvest is done: the plate leaves the record of the nest, the printer's `harvesting` need resolves as the gantry, the printer goes to `idling` on the blank, and the unit's `printing` need resolves with the plate taken off, so its first station's need is parked |
+| 7 | `event_receipt` to the gantry | One per `product_unload`, `product_placed`, `product_exit` and refill report, sent once each is saved | |
 
-The blank plate is seated before the printed one goes to the outfeed, since the gantry carries both. A harvest is `UNLOAD`, which always seats a blank plate in the same visit, and a printer with a bare bed gets `LOAD`. A repeated `process_job_create` gets its stored acknowledgement again and nothing moves twice. An idle gantry repeats `ready_for_work` with its heartbeat, so a site that was down when it first said it still sends it work.
+**The nest.** The gantry carries plates in a small nest: six slots, refilled to five blanks, so one slot is always free for the plate a swap takes off. Printed plates stay in the nest while the gantry works on, and leave together when it is full or has been idle a while: a `product_exit` for each, oldest first, then a refill (`gantry_auto_start`, `gantry_auto_complete`). Five harvests in a row swap; the sixth finds no blank, so its `product_unload` comes back with `action_type: unload`, the bed is left bare and that printer asks for a `load`. A refill finishes before the next action runs. `product_exit` names no action: the site finds the action by its finished print, so the gateway lets the plate go. A harvest ends at its plate's exit, so the printer reads `harvesting` and the unit stays in `printing` the whole time the plate is in the nest; the unit's next station need is parked only once the plate is on the outfeed.
+
+A printer with a bare bed gets `action_type: load` with `carrier_id: null`: the gantry takes a blank from its nest, and `product_placed` (`action_type: load`) ends the action. The site seats blanks ahead of work, so a load's `process_job_id` names the plating need rather than an assigned print. A repeated `schedule_gantry` gets its stored acknowledgement again and nothing moves twice.
+
+**Its state.** The site asks the gantry what it holds with `request_gantry_state`, as a command row the twin parks when it starts and whenever the gantry comes back online. The gantry answers with `gantry_state` naming the request:
+
+| Field | What it says |
+|---|---|
+| `state_known` | False when the gantry came back without its memory of the nest |
+| `mode` | `IDLE`, `WORKING`, `RELEASING` or `REFILLING` |
+| `current_action` | `action_id`, `action_type`, `printer_location` and `stage` of the action under way |
+| `queued_actions` | The `action_id`s it has taken and not started |
+| `gripper_carrier_id` | A plate it still grips, such as one it held when it jammed |
+| `nest_capacity`, `nest` | Each slot: `slot`, `content` (`PRINTED`, `BLANK` or `EMPTY`), `carrier_id`, and for a printed plate its `action_id`, `process_job_id`, `product_id` and `unloaded_at` |
+| `magazine_blanks` | Blanks left in the magazine, when it counts them |
+
+The gantry is the truth for what is physically in its nest: its word replaces the site's record, plates the record held that it no longer has are taken as gone, and plates the record never had are logged. A gantry that says `state_known: false` is sent `restore_gantry_state` with the plates the site recorded, oldest first, and answers with `gantry_state`, so each later `product_exit` names its unit. An action the twin's watch heard nothing of is settled by the gantry's word: its plate in the nest means the unload is done (the bed is taken as bare, so the printer asks for a load); an action still queued is watched once more; one the gantry never took is lost (`gantry-action-lost`), the printer asks again, and the gantry goes back to `waiting`.
+
+Where v0.3.0 leaves a gap, the site holds these positions:
+
+- **Duplicates by `message_id` alone.** A resend keeps its `message_id` and counts itself in `retry`; deduplicating on `message_id + retry` (CR-07) would read a resend as new and could repeat a move.
+- **An alarm names its action.** A gantry alarm that stops an action carries its `action_id` (and the plate it held, if any), so the failure ties to the action. `GANTRY-NO-PART` reads as `no-part-on-bed`.
+- **One report closes an action.** `product_placed` closes a swap or a load and names both plates, so it stands alone if the unload before it is missed; an unload with no blank closes at its `product_unload`.
+- **The plate read is the truth.** A plate taken off that differs from the one expected is recorded as `carrier-mismatch`, and the unit carries on with the plate read.
 
 | What happens | On the site |
 |---|---|
-| The gantry reads a different plate at pick than the site expected | The plate it read is the truth: the unit's `printing` need resolves with it and keeps `expectedCarrierId`, the stations admit the unit by the plate they scan, and the handoff records `carrier-mismatch` |
-| The bed has no part at pick (`process_end` `FAILED`, `fail_reason_code: 2001`, read as `no-part-on-bed`) | The printer's fault: it printed on the plate's underside or not at all. The unit's `printing` need fails with that code and the unit goes to automated reviewing; the printer goes to `print-servicing` with that code, and the gantry goes back to `waiting` |
-| The gantry rejects the action | Nothing moved. The handoff is refused, the need is posted again, and the gantry goes to `gantry-servicing` with the reason code, so the same job waits for a person |
-| The gantry raises an alarm during an action | The action fails with the alarm's code and the gantry goes to `gantry-servicing`. When the gantry had already picked the plate, the bed is bare: the unit's `printing` need is lost, so the unit goes to automated reviewing, and the printer asks for a blank in `plating`. Before a pick, the plate is still aboard and the need is posted again |
+| The gantry reads a different plate than the site expected | The plate it read is the truth: the unit's `printing` need resolves with it and keeps `expectedCarrierId`, the stations admit the unit by the plate they scan, and the handoff records `carrier-mismatch` |
+| No part on the plate (`alarm_occurred` `GANTRY-NO-PART` with the action's `action_id`; nothing moves) | The printer's fault: it printed on the plate's underside or not at all. The unit's `printing` need fails with `no-part-on-bed` and the unit goes to automated reviewing; the printer goes to `print-servicing`, and the gantry goes back to `waiting` |
+| The gantry rejects the action | Nothing moved. The handoff is refused, the need is posted again, and the gantry goes to `gantry-servicing` with the reason code, so the same action waits for a person |
+| The gantry jams (`alarm_occurred` `GANTRY-JAM` with the action's `action_id`) | The action fails and the gantry goes to `gantry-servicing`. When the alarm names a plate it held, the bed is bare: the unit's `printing` need is lost, so the unit goes to automated reviewing, and the printer asks for a blank in `plating`. With no plate held, the need is posted again |
+| A warning about the action (`alarm_occurred` `WARNING` or `INFO` with the action's `action_id`, such as a printer that is not in its cubby) | The gantry did not stop and carries on. The action fails with the alarm's code; on a harvest the print is given up and the unit goes to automated reviewing. The printer goes to `print-servicing` rather than asking the gantry again, and the gantry goes back to `waiting`. A warning that names no action is recorded only |
 
-On the mock floor, a [floor trial](trials.md) has the gantry misread a pickup, find the bed empty, reject the action, or jam under a `CRITICAL` alarm.
+On the mock floor, a [floor trial](trials.md) has the gantry misread a pickup, find no part on the plate, reject the action, jam under a `CRITICAL` alarm, or restart with plates in its nest. The `nest` trial runs six harvests at once through a full nest.
 
 ## The line's route
 
@@ -175,7 +198,7 @@ Each unit's `orderPipeline` reads the route once and pins its edition, so a unit
 
 ## A station works a carrier
 
-The three stations, each in its own fleet (`mounter`, `edger`, `inspector`), speak the line spec: the message definitions the line's stations implement. Topics, envelopes, field names and values follow it exactly; only names that identify a party are generic here. It follows Message Definitions v1.0.0. Every message carries the full envelope (`message_name`, `schema_version` `1.2`, `message_id`, `ts`, `local_ts`, `local_timezone`, `site_id`, `line_id`, `machine_id`, `publisher_id`, `responding_to_uuid`, `payload`, `metadata`, `user_data`), a machine adds `station_id`, `operator_id`, `shift_id` and `recipe_id`, and every message but a receipt counts its resends in `retry` (0 first, the same `message_id` on every attempt). Every event carries `carrier_id`, null when it concerns no carrier. The topic names each station by its UUID (`machine_id`); `station_id` is `edge-01`, `mount-01` or `inspect-01`.
+The three stations, each in its own fleet (`mounter`, `edger`, `inspector`), speak the line spec: the message definitions the line's stations implement. Topics, envelopes, field names and values follow it exactly; only names that identify a party are generic here. It follows Message Definitions v0.3.0. Every message carries the full envelope (`message_name`, `schema_version` `1.2`, `message_id`, `ts`, `local_ts`, `local_timezone`, `site_id`, `line_id`, `machine_id`, `publisher_id`, `responding_to_uuid`, `payload`, `metadata`, `user_data`), a machine adds `station_id`, `operator_id`, `shift_id` and `recipe_id`, and every message but a receipt counts its resends in `retry` (0 first, the same `message_id` on every attempt). Every event carries `carrier_id`, null when it concerns no carrier. The topic names each station by its UUID (`machine_id`); `station_id` is `edge-01`, `mount-01` or `inspect-01`.
 
 | Channel | Topic | Carries |
 |---|---|---|
@@ -189,7 +212,7 @@ The unit parks its need for the station before the carrier gets there: an unclai
 |---|---|---|---|---|
 | 1 | `product_entry_scan` | events | `carrier_id`, `scan_data`, `scan_status: READ` | `plateIn` claims the parked need at that station by `carrierId`, keeps the scan on it, and answers in place; with no need yet, the scan parks and its workflow waits for one |
 | 2 | `event_receipt` | commands | `responding_to_uuid`: the scan's `message_id`, `retry_attempt_no`, `committed_at` | The scan is saved |
-| 3 | `process_job_create` | commands | `retry`, `command_id`, `process_job_id` (`pj-<need key>`), `process_type`, `processing_mode: PROCESS`, `recipe` with `artifacts` (each file's UNC path on the share, `sha256`, `size_bytes`) and `process_parameters`, `units` with `product_id` (the order), `work_order_id`, `carrier_id`, `nest_id` | The job is kept on the need |
+| 3 | `process_job_create` | commands | `retry`, `action_id` (a UUID from the command, the same on every resend), `process_job_id` (`pj-<need key>`), `process_type`, `processing_mode: PROCESS`, `recipe` with `artifacts` (each file's UNC path on the share, `sha256`, `size_bytes`) and `process_parameters`, `units` with `product_id` (the order), `work_order_id`, `carrier_id`, `nest_id` | The job is kept on the need |
 | 4 | `process_job_create_ack` | events | `result: ACCEPTED`, `responding_to_uuid`: the job's `message_id`, `process_job_id`, `detail` | Kept on the line; a refused job settles the need through `plateOut`. A station reads and checks every file before it acknowledges |
 | 5 | `process_start` | events | `process_job_id`, `product_id`, `carrier_id`, `recipe_id`, `recipe_version` | Kept on the line and receipted; the end carries the start time |
 | 6 | `event_receipt` | commands | `responding_to_uuid`: the start's `message_id` | |
@@ -198,7 +221,7 @@ The unit parks its need for the station before the carrier gets there: an unclai
 | 9 | `product_exit` | events | `departure_reason: NORMAL_TRANSFER`, `destination_station_id` | `plateOut` keeps it on the need and resolves the need as done; the unit wakes and parks its next need |
 | 10 | `event_receipt` | commands | `responding_to_uuid`: the exit's `message_id` | |
 
-Each receipt confirms one event, as soon as the site has saved it (`MACHINE_RECEIPT_DELAY_MS=0`). The spec receipts the scan, the start, the end, the exit and both alarm events; the ack and `connection_status` go at QoS 1 with no receipt. Messages from a station are found by `process_job_id`, and by `carrier_id` when a message has none.
+Each receipt confirms one event, as soon as the site has saved it (`MACHINE_RECEIPT_DELAY_MS=0`). The spec receipts the scan, the start, the end, the exit, `reject_complete` and both alarm events; the ack and `connection_status` go at QoS 1 with no receipt. Messages from a station are found by `process_job_id`, and by `carrier_id` when a message has none.
 
 A station takes one carrier at a time unless it has more places (`STATION_CAPACITY` on the mock). Each carrier is its own need, claimed at its own scan and resolved at its own exit, all under the station's fleet account with `serialNumber` naming the station. A fatal station alarm ends every need the station holds as lost, so each unit goes to automated reviewing, and the station's twin opens a `station-servicing` row. Until a person signs the station back, the site answers no scan from it and its plates wait on the conveyor. A station that gives a carrier back (an abort, or a carrier taken off by hand) has its need released by the station's fleet account, which holds the claim, and the conveyor brings the plate round again.
 
@@ -206,13 +229,25 @@ A station takes one carrier at a time unless it has more places (`STATION_CAPACI
 
 **A carrier with no need at the station** gets a `BYPASS` job when it rides with an order: `recipe` with null ids, no files and no settings. The station acknowledges and the carrier leaves untouched as `BYPASS_TRANSFER`. A carrier no order knows gets no job, so the station holds the plate for a person.
 
-**Each station's profile.** Edging works as a laser trim: it cuts the frame's outline within `cut_tolerance_mm` and grinds the edge, and reports `trim_offset_mm`. Mounting works as a covering: it heats a cover to `heater_temp_c`, glues it on and rolls it down, reports `cover_temp_c`, and lists the cover and adhesive lots it used in `consumed_lots`. Their alarm codes come from the shared line alarm list, `1xxx` to `8xxx`, with the vendor's own codes in its `10000` range ([`fleets/station/catalog.ts`](../src/fleets/station/catalog.ts)).
+**A scrapped plate.** A plate can ride on down the conveyor after its unit is sent back to printing, when no person takes it off. That plate is scrap: the next station with a reject area (`rejectArea` on its definition; final inspection on the tutorial floor) gets a `REJECT` job (`processing_mode: REJECT`, null recipe), diverts the plate and reports `reject_complete` with `action_id`, `process_job_id`, `carrier_id` and `location_id`, receipted. A station with no reject area is sent `BYPASS`, and the next station decides again (CR-15). A plate whose unit is still under review is bypassed.
+
+**Glue.** A station that glues dispenses only from a liner the site has accepted. The glue prep station registers each liner of mixed glue with its batch, the lots of the parts mixed into it and when it was mixed: a person runs **Register Liner** (`registerLiner`), outside the machine protocol, and the site keeps it in knowledge under `glue-liners/<liner>`. Mixed glue is good for 24 hours from mixing unless the registration names its own expiry.
+
+| # | Message | Channel | Fields | What the site does |
+|---|---|---|---|---|
+| 1 | `input_material_received` | events | `carrier_id` (the liner), `location_id` (the bay), `scan_data`, and `material_id`, `lot_number`, `quantity`, `unit_of_measure`, `material_rejected` all null | Looks the liner up (`materialIn`) |
+| 2 | `input_material_received_ack` | commands | `responding_to_uuid` the load's `message_id`, `carrier_id`, `location_id`, `result`, and the batch: `material_id`, `lot_number`, `quantity`, `unit_of_measure`, `valid_until` | `ACCEPTED` for a registered liner still good, and the site keeps it as loaded in that bay (`glue-bays/<station>`); `REJECTED` with `NOT_REGISTERED` or `EXPIRED` otherwise. This answer stands in for the load's `event_receipt` |
+| 3 | `input_material_removed` | events | `carrier_id`, `location_id` | Clears the bay (`materialOut`), receipted |
+
+At `process_end` the site keeps the batches loaded in the station's bays on the unit's need, as `glue_lots`, so each insole names the glue it was made with. The station can leave glue out of `consumed_lots`. The station itself refuses a job while it has no accepted glue, acknowledging `REJECTED` with `MATERIAL_NOT_APPROVED`, and it stops dispensing at `valid_until`. On the mock floor the site registers each gluing station's liner itself at start, good for 30 days, as no prep station runs there.
+
+**Each station's profile.** Edging works as a laser trim: it cuts the frame's outline within `cut_tolerance_mm` and grinds the edge, and reports `trim_offset_mm`. Mounting works as a covering: it heats a cover to `heater_temp_c`, glues it on and rolls it down, reports `cover_temp_c`, and lists the cover lot it used in `consumed_lots`; its glue is linked by the site, as above. Their alarm codes come from the shared line alarm list, `1xxx` to `8xxx`, with the vendor's own codes in its `10000` range ([`fleets/station/catalog.ts`](../src/fleets/station/catalog.ts)).
 
 **A label the reader cannot read.** The reader tries the plate 3 times, each a `product_entry_scan` `NO_READ` with null `carrier_id` and `scan_data`, then the station holds the plate and raises a `WARNING`. A person cleans or replaces the label; the next read clears the alarm and starts the visit. The site never guesses a carrier from a miss.
 
 **A reviewer steps in.** A failed or lost plate, a packaging rejection, or a reviewer who scans the plate and cancels its need sends the unit to an `automated-reviewing` row. The reviewer chooses the next state and submits, which parks that station's need, then sets the plate on the conveyor. The station's scan claims the need when the plate reaches it. On the mock floor the conveyor broker brings the plate to that station, so a reviewer's choice is all it takes to send a plate anywhere on the line.
 
-**Alarms.** `alarm_occurred` and `alarm_cleared` carry `alarm_uuid`, `alarm_code`, `severity` (`WARNING` pauses, `CRITICAL` faults), `message` and `caused_stop`; the clear adds `triggered_ts` and `cleared_ts`. A fault after the start also ends the product as `FAILED` before the plate is taken off. On the mock floor, a [floor trial](trials.md) has a station fail to read a label (`NO_READ`, which the site keeps on the line and asks no job for), refuse a job, pause, fault, fail a plate, or abort a job, which gives the need back so the plate rides round again.
+**Alarms.** `alarm_occurred` and `alarm_cleared` carry `alarm_uuid`, `alarm_code`, `severity` (`INFO`, `WARNING` or `CRITICAL`), `message` and `caused_stop`; the clear adds `triggered_ts` and `cleared_ts`. Only a `CRITICAL` alarm means the machine has stopped: the twin sends it to servicing for a person. `INFO` and `WARNING` alarms are recorded and change nothing, since a machine keeps working through them and may never clear them (a door opened and closed, a warning left in its log). A fault after the start also ends the product as `FAILED` before the plate is taken off. On the mock floor, a [floor trial](trials.md) has a station fail to read a label (`NO_READ`, which the site keeps on the line and asks no job for), refuse a job, pause, fault, fail a plate, or abort a job, which gives the need back so the plate rides round again.
 
 ## Commands sent by hand
 
@@ -240,13 +275,14 @@ Each fleet offers the commands its machines take, and the form for each one carr
 | `chamber-light` | `mode`: `on` or `off` | `system.ledctrl` for `chamber_light` |
 | `snapshot` | | `pushing.pushall`: a full report |
 
-**The gantry** is sent one action at a time as `process_job_create` (see [The gantry moves a plate](#the-gantry-moves-a-plate)). It takes no commands from the dashboard: its actions come from the gantry broker, one handoff each.
+**The gantry** is sent one action at a time as `schedule_gantry` (see [The gantry moves a plate](#the-gantry-moves-a-plate)); its actions come from the gantry broker, one handoff each. From its row, a person can ask it for its state (`request_gantry_state`) or restore the plates in its nest (`restore_gantry_state`).
 
-**Stations** take the job that answers a scan.
+**Stations** take the job that answers a scan, and the answer to a liner of glue scanned into a bay.
 
 | Command | Args | The station |
 |---|---|---|
-| `process_job_create` | `process_job_id`, `process_type`, `processing_mode`, `recipe`, `units` | Works the carrier the job names, or passes it on under `BYPASS` |
+| `process_job_create` | `action_id`, `process_job_id`, `process_type`, `processing_mode`, `recipe`, `units` | Works the carrier the job names, passes it on under `BYPASS`, or diverts it under `REJECT` |
+| `input_material_received_ack` | `responding_to_uuid`, `carrier_id`, `location_id`, `result`, `reason_code`, `material_id`, `lot_number`, `quantity`, `unit_of_measure`, `valid_until` | Dispenses from the liner until `valid_until` when `ACCEPTED`; leaves it unused when `REJECTED` |
 
 ### Where a fleet's commands are declared
 

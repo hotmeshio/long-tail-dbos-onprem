@@ -28,8 +28,10 @@ describe('nextStationState', () => {
     expect(nextStationState(SERVICING, 'online')).toBe(SERVICING);
   });
 
-  it('runs again when its alarm clears', () => {
+  it('runs again when its alarm clears, or once its minute in servicing is up, since a warning no longer stops it', () => {
     expect(nextStationState(SERVICING, 'cleared')).toBe(RUNNING);
+    expect(nextStationState(SERVICING, 'elapsed')).toBe(RUNNING);
+    expect(nextStationState(RUNNING, 'elapsed')).toBe(RUNNING);
   });
 
   it('stays offline when an alarm clears on a station that is down', () => {

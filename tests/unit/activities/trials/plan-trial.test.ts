@@ -33,7 +33,7 @@ describe('planTrial', () => {
 
   it('picks a seed when none is given, and refuses bad settings', async () => {
     expect(Number.isInteger((await planTrial({ flavor: 'golden' })).program.seed)).toBe(true);
-    await expect(planTrial({ flavor: 'golden', units: 9 })).rejects.toThrow('units must be a whole number from 1 to 4');
+    await expect(planTrial({ flavor: 'golden', units: 9 })).rejects.toThrow('units must be a whole number from 1 to 8');
   });
 });
 

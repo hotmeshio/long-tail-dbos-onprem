@@ -1,8 +1,13 @@
 import { Machines } from '@hotmeshio/long-tail';
 
+import type { ActionStanding } from '../../../activities/gantry/reconcile';
 import type { HandoffRow } from '../../../activities/machines/handoff';
-import { GANTRY_EVENT, GANTRY_FAIL, GANTRY_MOVE, GANTRY_RECIPE, GANTRY_STATE, PROCESS, ROLE, STOP_KIND, WORKFLOW, twinWorkflowId, type GantryMove } from '../../../modules/constants';
-import type { WatchWake } from '../twin-watch';
+import { subtaskName } from '../../../fleets/printer/bambu/protocol';
+import { stableMessageId } from '../../../fleets/spec/envelope';
+import { PLACE_RESULT } from '../../../fleets/spec/protocol';
+import { printerLocation, printerUuid } from '../../../floor/printer-identity';
+import { GANTRY_FAIL, GANTRY_MOVE, GANTRY_RECIPE, GANTRY_STAGE, GANTRY_STATE, PROCESS, ROLE, STOP_KIND, WORKFLOW, twinWorkflowId, type GantryMove } from '../../../modules/constants';
+import { CRITICAL_ALARM, actionAlarm, type WatchWake } from '../twin-watch';
 import type { GantryStopJob } from './gantry-states';
 
 /** Who the gantry is, as its action and its watch name it. */
@@ -21,9 +26,12 @@ export interface MoveOutcome {
   code: string | null;
   /** The plate the gantry read at pick: the printed plate now on the outfeed. */
   picked: string | null;
-  /** The blank plate it seated on the printer. */
+  /** The blank plate it seated on the printer; null when it left the bed bare. */
   placed: string | null;
 }
+
+/** An action's id on the wire (`action_id`): a UUID from the twin's key, the same after a restart. */
+export const gantryActionId = (key: string): string => stableMessageId(key, 'action');
 
 /** A harvest unloads the printed plate and seats a blank one; a bare bed gets a load. */
 export function moveOf(stop: Pick<GantryStopJob, 'kind'>): GantryMove {
@@ -39,12 +47,16 @@ export function moveDescription(serial: string, stop: GantryStopJob): string {
 
 /**
  * The action as a handoff to the gantry: the gateway sends it as
- * `process_job_create` once the gantry has said `ready_for_work`, and the
- * gantry's reports end it. A load moves no unit, so the job stands in for one.
+ * `schedule_gantry`, and the gantry's reports, each naming the action, end it.
+ * Its job id is the action's id, and the action is its one unit, so the
+ * unload, or a load's placed report, closes it. An unload names the finished
+ * print and the unit it carries.
  */
 export function moveHandoff(key: string, gantry: GantryIdent, stop: GantryStopJob): HandoffRow {
   const move = moveOf(stop);
-  const unitId = move === GANTRY_MOVE.LOAD ? key : stop.unitId ?? key;
+  const actionId = gantryActionId(key);
+  const unitId = actionId;
+  const printJobId = move === GANTRY_MOVE.UNLOAD && stop.printJobId && stop.unitId ? subtaskName(stop.printJobId, stop.unitId) : null;
   return {
     role: ROLE.GANTRY,
     type: Machines.ROW_TYPE.HANDOFF,
@@ -63,7 +75,7 @@ export function moveHandoff(key: string, gantry: GantryIdent, stop: GantryStopJo
       position: stop.position,
       ...(stop.unitId ? { unitId: stop.unitId } : {}),
       units: [{ unitId, carrierId: move === GANTRY_MOVE.LOAD ? null : stop.carrierId }],
-      jobId: key,
+      jobId: actionId,
       senderJobId: null,
       orderRef: unitId,
       fromMachine: null,
@@ -71,38 +83,47 @@ export function moveHandoff(key: string, gantry: GantryIdent, stop: GantryStopJo
       recipeId: GANTRY_RECIPE,
       recipeVersion: '1',
       process: PROCESS.MOVE,
-      parameters: { action: move, targetMachineId: stop.serialNumber, printerPosition: stop.position, plateType: gantry.plateType },
+      parameters: {
+        action: move, targetMachineId: stop.serialNumber, printerId: printerUuid(stop.serialNumber),
+        printerLocation: printerLocation(stop.line, stop.position), plateType: gantry.plateType, printJobId,
+      },
     },
     signal_key: Machines.signalKeys.handoff(key, 0, 1),
     accumulate: {},
   };
 }
 
-/** The watch on one action: the plate read at pick, the tray it picked, and how it ended. */
-export const MOVE_WATCH = {
-  take: {
-    started: { key: 'started', keep: ['carrierId'] },
-    stage: { key: 'stage:{stage}', keep: ['stage', 'detail'], when: { stage: GANTRY_EVENT.TRAY_PICKED } },
-    arrived: { key: 'arrived', keep: ['carrierId', 'detail'] },
-    withdrawn: { key: 'withdrawn', keep: ['reason'] },
-  },
-  until: { any: [{ on: 'arrived' }, { on: 'withdrawn' }, { is: { alarm: 'raised' as const } }] },
+const MOVE_TAKE = {
+  started: { key: 'started', keep: ['carrierId'] },
+  stage: { key: 'stage:{stage}', keep: ['stage', 'carrierId', 'detail'] },
+  arrived: { key: 'arrived', keep: ['carrierId', 'detail'] },
+  withdrawn: { key: 'withdrawn', keep: ['reason'] },
 };
+/**
+ * The watch on one action: the plate taken off, the plate seated, and how it
+ * ended. Either kind ends at its closing report, a stage: `product_placed`
+ * for a swap or a load, or the bare `product_unload` of an unload with no
+ * blank to seat. A withdrawal, an alarm naming the action, or a critical
+ * alarm ends it early; any other alarm is only recorded.
+ */
+export const moveWatch = (_move: GantryMove, actionId: string) => ({
+  take: MOVE_TAKE,
+  until: { any: [{ on: 'stage' }, { on: 'withdrawn' }, CRITICAL_ALARM, actionAlarm(actionId)] },
+});
 
 const itemsOf = (wake: WatchWake) =>
   (wake.$accumulated ?? []).map((item) => ({ ...item, ...(item.payload ?? {}) }) as Record<string, any>);
 
 /**
- * The plate the gantry read at pick. The start can come before the watch
- * opens, when the watch's seed holds it as the machine's last job; the
- * `TRAY_PICKED` stage names the same plate.
+ * The plate the gantry took off: from its unload, or the alarm that stopped
+ * it holding one. The report can come before the watch opens, when the
+ * watch's seed holds it as the machine's last job.
  */
 function pickedPlate(items: Array<Record<string, any>>, jobId: string): string | null {
   const started = items.find((item) => item.kind === 'started')?.carrierId;
   const seed = items.find((item) => item.kind === 'seed')?.lastJob;
   const seeded = seed?.jobId === jobId && seed?.event === 'started' ? seed.carrierId : undefined;
-  const tray = items.find((item) => item.kind === 'stage' && item.stage === GANTRY_EVENT.TRAY_PICKED)?.detail?.carrierId;
-  return (started ?? seeded ?? tray ?? null) as string | null;
+  return (started ?? seeded ?? null) as string | null;
 }
 
 /** The plate the gantry read at pick, from any watch that saw it; null when it picked nothing. */
@@ -110,20 +131,38 @@ export const pickedOf = (wake: WatchWake | null | false, jobId: string): string 
   wake ? pickedPlate(itemsOf(wake), jobId) : null;
 
 /**
- * How the action ended. An arrived action (the gantry's `process_end` PASS) seated the blank plate it names; the
- * plate it read at pick is the printed one, whatever the site expected. A
+ * How the action ended. Its closing report names the plate seated and, on a
+ * swap, the plate taken off, which is the printed one whatever the site
+ * expected; a placed report that failed its read fails the action. An unload
+ * that left the bed bare is done too: the printer then asks for a load. A
  * withdrawn action carries the gantry's reason.
  */
 export function readMove(wake: WatchWake | null | false, move: GantryMove, jobId: string): MoveOutcome {
   if (!wake) return { ok: false, code: GANTRY_FAIL.MOVE_FAILED, picked: null, placed: null };
   const items = itemsOf(wake);
-  const arrived = items.find((item) => item.kind === 'arrived');
+  const stage = (name: string) => items.find((item) => item.kind === 'stage' && item.stage === name);
+  const placedItem = stage(GANTRY_STAGE.PLACED);
+  const bare = Boolean(stage(GANTRY_STAGE.BARE)) || items.find((item) => item.kind === 'arrived')?.detail?.swap === false;
   const withdrawn = items.find((item) => item.kind === 'withdrawn');
-  const picked = pickedPlate(items, jobId);
-  // The seated plate from the end, else from the gantry's EMPTY_TRAY_PLACED event
-  const tray = items.find((item) => item.kind === 'stage' && item.stage === GANTRY_EVENT.EMPTY_TRAY_PLACED)?.detail?.carrierId;
-  const placed = ((arrived?.detail?.placedCarrierId ?? tray) as string | undefined) ?? null;
-  if (!arrived) return { ok: false, code: (withdrawn?.reason as string | undefined) || GANTRY_FAIL.MOVE_FAILED, picked, placed: null };
-  const seated = Boolean(placed);
-  return { ok: seated, code: seated ? null : GANTRY_FAIL.MOVE_FAILED, picked, placed };
+  const failed = (withdrawn?.reason as string | undefined) || GANTRY_FAIL.MOVE_FAILED;
+  const picked = move === GANTRY_MOVE.LOAD ? null : pickedPlate(items, jobId) ?? ((placedItem?.detail?.unloadedCarrierId ?? null) as string | null);
+  if (move === GANTRY_MOVE.UNLOAD && bare) return { ok: true, code: null, picked, placed: null };
+  if (!placedItem) return { ok: false, code: failed, picked, placed: null };
+  const seated = (placedItem.carrierId ?? null) as string | null;
+  if (placedItem.detail?.result === PLACE_RESULT.FAIL || !seated) {
+    return { ok: false, code: (placedItem.detail?.reasonCode as string | undefined) || GANTRY_FAIL.MOVE_FAILED, picked, placed: null };
+  }
+  return { ok: true, code: null, picked, placed: seated };
+}
+
+/**
+ * How an action the watch lost track of ended, by the gantry's own state:
+ * its plate in the nest means the unload is done, though the plate seated is
+ * not known, so the printer is asked to load one; an action the gantry never
+ * took is lost, and the printer asks again.
+ */
+export function readStanding(standing: ActionStanding): MoveOutcome | null {
+  if (standing.kind === 'unloaded') return { ok: true, code: null, picked: standing.picked, placed: null };
+  if (standing.kind === 'lost') return { ok: false, code: GANTRY_FAIL.ACTION_LOST, picked: null, placed: null };
+  return null;
 }

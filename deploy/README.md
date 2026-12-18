@@ -124,6 +124,7 @@ Set these repository variables:
 | `SITE_OAUTH_ISSUER` | optional; the dashboard address, e.g. `http://192.168.1.50:3000`, for MCP sign-in |
 | `SITE_ALARM_EMAIL` | optional |
 | `SITE_MOCK_FLOOR` | optional; `true` runs the mock floor beside the app and provisions the tutorial floor's machines at start |
+| `SITE_MOCK_PRINTERS_PER_LINE` | optional; how many printers the mock floor puts on each line, `4` by default and at most `99` |
 
 Pushing a tag such as `v0.1.0` runs `.github/workflows/deploy.yml`: tests, one image built for `linux/arm64` and `linux/amd64` and pushed as `:v0.1.0` and `:latest`, then `cdk deploy --all` with that tag. ECS stops the running task and starts the new image on the machine; a release that fails to start rolls back to the previous one.
 

@@ -16,19 +16,44 @@ const commandsTopic = (root: string, ident: MachineIdent) =>
 /** How many times a command was sent before this attempt. */
 const resends = (command: SpecCommand) => (command.attempt && command.attempt > 1 ? command.attempt - 1 : command.retry ? 1 : 0);
 
+/** The `action_id` a command carries: a UUID from its command id, the same on every resend. */
+export const actionIdOf = (cmdId: string) => stableMessageId(cmdId, 'action');
+
 /**
- * A `process_job_create` for one command. Its message id comes from the command
- * id, so a resend keeps it and counts itself in `retry`.
+ * A command message to a machine. Its message id comes from the command id, so
+ * a resend keeps it and counts itself in `retry`; `action_id` links the ack and
+ * every report to it.
  */
-export function jobMessage(root: string, timezone: string, ident: MachineIdent, command: SpecCommand, fields: Record<string, unknown>): WireMessage {
+export function commandMessage(root: string, timezone: string, ident: MachineIdent, name: string, command: SpecCommand, fields: Record<string, unknown>): WireMessage {
   const at = command.issuedAt ? new Date(command.issuedAt) : new Date();
-  const stamp = { messageId: stableMessageId(command.cmdId, MESSAGE.PROCESS_JOB_CREATE), at, retry: resends(command) };
-  const message = siteMessage(MESSAGE.PROCESS_JOB_CREATE, scopeOf(ident, timezone), stamp, { command_id: command.cmdId, ...fields });
+  const stamp = { messageId: stableMessageId(command.cmdId, name), at, retry: resends(command) };
+  const message = siteMessage(name, scopeOf(ident, timezone), stamp, { action_id: actionIdOf(command.cmdId), ...fields });
   return { topic: commandsTopic(root, ident), payload: JSON.stringify(message) };
 }
 
-/** The job that answers a carrier's entry scan: the row op's args, as `process_job_create`. */
+/** A `process_job_create` for one command. */
+export const jobMessage = (root: string, timezone: string, ident: MachineIdent, command: SpecCommand, fields: Record<string, unknown>): WireMessage =>
+  commandMessage(root, timezone, ident, MESSAGE.PROCESS_JOB_CREATE, command, fields);
+
+/** The answer to a liner scanned into a bay, as `input_material_received_ack`: it names the load it answers and carries no action. */
+export function materialAckMessage(root: string, timezone: string, ident: MachineIdent, command: SpecCommand): WireMessage {
+  const { responding_to_uuid: respondingTo, ...fields } = command.args ?? {};
+  const at = command.issuedAt ? new Date(command.issuedAt) : new Date();
+  const name = MESSAGE.INPUT_MATERIAL_RECEIVED_ACK;
+  const stamp = { messageId: stableMessageId(command.cmdId, name), at, retry: resends(command), respondingTo: typeof respondingTo === 'string' ? respondingTo : null };
+  return { topic: commandsTopic(root, ident), payload: JSON.stringify(siteMessage(name, scopeOf(ident, timezone), stamp, fields)) };
+}
+
+/** A request to a machine that is about no action, such as asking the gantry for its state: no `action_id`, answered by `responding_to_uuid`. */
+export function requestMessage(root: string, timezone: string, ident: MachineIdent, name: string, command: SpecCommand, fields: Record<string, unknown>): WireMessage {
+  const at = command.issuedAt ? new Date(command.issuedAt) : new Date();
+  const stamp = { messageId: stableMessageId(command.cmdId, name), at, retry: resends(command) };
+  return { topic: commandsTopic(root, ident), payload: JSON.stringify(siteMessage(name, scopeOf(ident, timezone), stamp, fields)) };
+}
+
+/** A station's row op on the wire: the job that answers a carrier's entry scan, or the answer to a material load. */
 export function encodeCommand(root: string, timezone: string, ident: MachineIdent, command: SpecCommand): WireMessage[] {
+  if (command.op === MESSAGE.INPUT_MATERIAL_RECEIVED_ACK) return [materialAckMessage(root, timezone, ident, command)];
   if (command.op !== MESSAGE.PROCESS_JOB_CREATE) return [];
   return [jobMessage(root, timezone, ident, command, command.args ?? {})];
 }

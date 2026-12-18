@@ -6,6 +6,7 @@ import * as needActivities from '../../../activities/escalations/needs';
 import * as knowledgeActivities from '../../../activities/knowledge';
 import * as printFileActivities from '../../../activities/machines/printer-files';
 import * as handoffActivities from '../../../activities/machines/handoff';
+import * as readyActivities from '../../../activities/machines/printer-ready';
 import { PRINTER_LOOKUPS, PRINT_FAILS, lookupId, refsOf, type Lookup, type LookupRef } from '../../../knowledge';
 import { STEP_ONCE, proxySteps } from '../../../lib/durable';
 import {
@@ -25,6 +26,7 @@ const { cancelNeedOf, resolveNeedAs, stamp } = proxySteps(needActivities);
 const { stageOnPrinter, clearFromPrinter } = proxySteps(printFileActivities, STEP_ONCE);
 const { openHandoff } = proxySteps(handoffActivities);
 const { pinLookups } = proxySteps(knowledgeActivities);
+const { announcePrinterReady } = proxySteps({ announcePrinterReady: readyActivities.announcePrinterReady });
 
 const STATES_PER_RUN = Number(process.env.TWIN_STATES_PER_RUN ?? 50);
 const IDLE_WATCH = '2d';
@@ -60,6 +62,7 @@ async function awaitPlate(key: string, input: PrinterTwinInput, _twin: PrinterTw
   const answer = interceptOf(plated);
   if (answer) return sentHome(answer);
   if (plated && plated.outcome === OUTCOME.DONE && plated.carrierId) return { kind: 'plated', carrierId: plated.carrierId };
+  if (plated && plated.atPrinter) return { kind: 'trouble', code: plated.code ?? GANTRY_FAIL.MOVE_FAILED };
   return { kind: 'again' };
 }
 
@@ -267,6 +270,7 @@ async function awaitHarvest(key: string, input: PrinterTwinInput, twin: PrinterT
       ...facetsOf(input),
       ...(twin.unitId ? { unitId: twin.unitId } : {}),
       carrierId: twin.carrierId,
+      ...(twin.job?.jobId ? { printJobId: twin.job.jobId } : {}),
       completedAt,
       move: GANTRY_MOVE.UNLOAD,
       kind: STOP_KIND.HARVEST,
@@ -297,14 +301,15 @@ async function awaitHarvest(key: string, input: PrinterTwinInput, twin: PrinterT
 
 /**
  * A harvest the gantry could not finish. No part on the bed means the printer
- * printed on the plate's underside or not at all: the print is scrap and the
- * printer needs a person. A plate the gantry picked before it failed is off
+ * printed on the plate's underside or not at all, and a warning about the
+ * printer means the gantry could not reach it: either way the print is given
+ * up and the printer needs a person. A plate the gantry picked before it failed is off
  * the bed, so the print is lost and the bare printer asks for a blank. Any
  * other failure leaves the plate aboard, and the printer asks again.
  */
 async function missedHarvest(input: PrinterTwinInput, twin: PrinterTwinState, harvested: NeedResolution): Promise<PrinterWake> {
   const code = harvested.code ?? GANTRY_FAIL.MOVE_FAILED;
-  if (isFaultAtPrinter(code)) {
+  if (isFaultAtPrinter(code) || harvested.atPrinter) {
     if (twin.job) await failPrint(input, twin.job, code);
     return { kind: 'trouble', code };
   }
@@ -401,6 +406,8 @@ export async function printerTwin(input: PrinterTwinInput): Promise<{ machineId:
     const wake = await waitOf(input, twin.state)(`${id}-${n}-${twin.state}`, input, twin, lookups);
     const next = nextPrinterState(twin, wake, input.plateless);
     if (!next) return { machineId: input.machineId, stopped: true };
+    // Back to idle: Long Tail logs the printer's readiness on the line (CR-16), once per return
+    if (next.state === PRINTER_STATE.IDLING && twin.state !== PRINTER_STATE.IDLING) await announcePrinterReady(input.serialNumber, input.machineId);
     twin = next;
   }
   const carried: PrinterTwinInput = { ...input, ...twin, generation: generation + 1 };
