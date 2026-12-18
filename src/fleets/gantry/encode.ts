@@ -1,7 +1,7 @@
 import { Machines, type MachineIdent } from '@hotmeshio/long-tail';
 
 import { GANTRY_MOVE } from '../../modules/constants';
-import { MESSAGE, commandMessage, stableMessageId, type SpecCommand, type WireMessage } from '../spec';
+import { MESSAGE, commandMessage, requestMessage, stableMessageId, type SpecCommand, type WireMessage } from '../spec';
 
 /** The action types `schedule_gantry` takes, lower case as the spec writes them. */
 export const ACTION_TYPE = { LOAD: 'load', UNLOAD: 'unload', SWAP: 'swap' } as const;
@@ -19,34 +19,62 @@ export interface MoveFields {
   plate_type: string | null;
   /** The plate expected on the bed for an unload; null for a load, so the gantry picks the blank. */
   carrier_id: string | null;
-  /** Unload only: the gantry seats a blank in the same visit. Always true; the site never asks for a bare bed. */
+  /** Unload only: the gantry seats a blank in the same visit when it has one. */
   allow_swap?: boolean;
 }
 
-/** The commands sent to the gantry, by `action_id` and by message id, so its acknowledgement finds the gateway's command. */
+/** A plate the site knows is in the gantry's nest, as `restore_gantry_state` carries it. */
+export interface NestPlate {
+  carrier_id: string;
+  action_id: string | null;
+  process_job_id: string | null;
+  product_id: string | null;
+}
+
+/** Drops a map's oldest entry once it holds more than `limit`. */
+function bound<K, V>(map: Map<K, V>, limit: number): void {
+  if (map.size > limit) map.delete(map.keys().next().value as K);
+}
+
+/**
+ * The commands sent to the gantry, by `action_id` and by message id, so its
+ * answer finds the gateway's command; and each unload's finished print, so its
+ * `product_exit`, which names no action, finds the action that took it.
+ */
 export class SentMoves {
   private readonly byKey = new Map<string, string>();
-  private readonly loads = new Set<string>();
+  private readonly loads = new Map<string, true>();
+  private readonly actions = new Map<string, string>();
 
   constructor(private readonly limit = 1000) {}
 
   note(key: string, cmdId: string): void {
     this.byKey.set(key, cmdId);
-    if (this.byKey.size > this.limit) this.byKey.delete(this.byKey.keys().next().value as string);
+    bound(this.byKey, this.limit);
   }
 
   cmdOf(key: unknown): string | undefined {
     return typeof key === 'string' ? this.byKey.get(key) : undefined;
   }
 
-  /** An action that seats a plate on a bare bed: its placement scan is its only report. */
+  /** An action that seats a plate on a bare bed: its placed report is its only report. */
   noteLoad(actionId: string): void {
-    this.loads.add(actionId);
-    if (this.loads.size > this.limit) this.loads.delete(this.loads.values().next().value as string);
+    this.loads.set(actionId, true);
+    bound(this.loads, this.limit);
   }
 
   isLoad(actionId: unknown): boolean {
     return typeof actionId === 'string' && this.loads.has(actionId);
+  }
+
+  /** The finished print an unload clears, by the action that clears it. */
+  noteJob(processJobId: string, actionId: string): void {
+    this.actions.set(processJobId, actionId);
+    bound(this.actions, this.limit);
+  }
+
+  actionOf(processJobId: unknown): string | undefined {
+    return typeof processJobId === 'string' ? this.actions.get(processJobId) : undefined;
   }
 }
 
@@ -74,13 +102,35 @@ export function moveFields(command: SpecCommand): MoveFields | null {
   };
 }
 
-/** A gantry handoff's dispatch, as one `schedule_gantry`; the gantry is sent nothing else. */
+/** The plates a restore names, each with its ids or null. */
+export const nestPlates = (nest: unknown): NestPlate[] => (Array.isArray(nest) ? nest : [])
+  .filter((plate) => text(plate?.carrier_id))
+  .map((plate) => ({
+    carrier_id: String(plate.carrier_id),
+    action_id: text(plate.action_id),
+    process_job_id: text(plate.process_job_id),
+    product_id: text(plate.product_id),
+  }));
+
+/** A question to the gantry about itself, answered by a `gantry_state` naming this message. */
+function stateRequest(root: string, timezone: string, ident: MachineIdent, command: SpecCommand, sent: SentMoves): WireMessage[] {
+  const fields = command.op === MESSAGE.RESTORE_GANTRY_STATE ? { nest: nestPlates(command.args?.nest) } : {};
+  sent.note(stableMessageId(command.cmdId, command.op), command.cmdId);
+  return [requestMessage(root, timezone, ident, command.op, command, fields)];
+}
+
+/**
+ * The gantry's commands on the wire: a handoff's dispatch as one
+ * `schedule_gantry`, and a state request or restore as itself.
+ */
 export function encodeMove(root: string, timezone: string, ident: MachineIdent, command: SpecCommand, sent: SentMoves): WireMessage[] {
+  if (command.op === MESSAGE.REQUEST_GANTRY_STATE || command.op === MESSAGE.RESTORE_GANTRY_STATE) return stateRequest(root, timezone, ident, command, sent);
   if (command.op !== Machines.OP.DISPATCH) return [];
   const fields = moveFields(command);
   if (!fields) return [];
   sent.note(fields.action_id, command.cmdId);
   if (fields.action_type === ACTION_TYPE.LOAD) sent.noteLoad(fields.action_id);
+  else sent.noteJob(fields.process_job_id, fields.action_id);
   sent.note(stableMessageId(command.cmdId, MESSAGE.SCHEDULE_GANTRY), command.cmdId);
   return [commandMessage(root, timezone, ident, MESSAGE.SCHEDULE_GANTRY, command, { ...fields })];
 }

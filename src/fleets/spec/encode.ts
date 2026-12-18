@@ -44,6 +44,13 @@ export function materialAckMessage(root: string, timezone: string, ident: Machin
   return { topic: commandsTopic(root, ident), payload: JSON.stringify(siteMessage(name, scopeOf(ident, timezone), stamp, fields)) };
 }
 
+/** A request to a machine that is about no action, such as asking the gantry for its state: no `action_id`, answered by `responding_to_uuid`. */
+export function requestMessage(root: string, timezone: string, ident: MachineIdent, name: string, command: SpecCommand, fields: Record<string, unknown>): WireMessage {
+  const at = command.issuedAt ? new Date(command.issuedAt) : new Date();
+  const stamp = { messageId: stableMessageId(command.cmdId, name), at, retry: resends(command) };
+  return { topic: commandsTopic(root, ident), payload: JSON.stringify(siteMessage(name, scopeOf(ident, timezone), stamp, fields)) };
+}
+
 /** A station's row op on the wire: the job that answers a carrier's entry scan, or the answer to a material load. */
 export function encodeCommand(root: string, timezone: string, ident: MachineIdent, command: SpecCommand): WireMessage[] {
   if (command.op === MESSAGE.INPUT_MATERIAL_RECEIVED_ACK) return [materialAckMessage(root, timezone, ident, command)];

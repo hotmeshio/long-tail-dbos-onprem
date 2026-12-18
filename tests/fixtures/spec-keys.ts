@@ -17,8 +17,18 @@ export const SPEC_KEYS: Record<string, string[]> = {
   schedule_gantry: [...SITE, 'action_id', 'process_job_id', 'printer_id', 'printer_location', 'action_type', 'plate_type', 'carrier_id', 'allow_swap'],
   schedule_gantry_load: [...SITE, 'action_id', 'process_job_id', 'printer_id', 'printer_location', 'action_type', 'plate_type', 'carrier_id'],
   schedule_gantry_ack: [...EVENT, 'action_id', 'printer_id', 'printer_location', 'result', 'reason_code', 'detail'],
-  product_unload: [...EVENT, 'action_id', 'printer_id', 'printer_location', 'process_job_id', 'action_type', 'placed_carrier_id'],
-  product_entry_scan_placement: [...EVENT, 'scan_data', 'scan_status', 'action_id', 'printer_id', 'printer_location'],
+  product_unload: [...EVENT, 'action_id', 'printer_id', 'printer_location', 'process_job_id', 'action_type'],
+  /** Our placeholders, pending the final definitions: the placed report that closes a swap or a load, and the gantry's state. */
+  product_placed: [
+    ...EVENT, 'action_id', 'printer_id', 'printer_location', 'process_job_id', 'action_type', 'unloaded_carrier_id', 'scan_data', 'scan_status', 'result', 'reason_code',
+  ],
+  request_gantry_state: [...SITE],
+  restore_gantry_state: [...SITE, 'nest'],
+  gantry_state: [
+    ...EVENT, 'state_known', 'mode', 'current_action', 'queued_actions', 'gripper_carrier_id', 'nest_capacity', 'nest', 'magazine_blanks',
+  ],
+  gantry_auto_start: [...EVENT, 'action_type', 'refill_reason', 'location_id', 'destination_id'],
+  gantry_auto_complete: [...EVENT, 'action_type', 'refill_reason', 'location_id', 'destination_id', 'quantity'],
   reject_complete: [...EVENT, 'action_id', 'process_job_id', 'location_id'],
   process_start: [...EVENT, 'process_job_id', 'product_id', 'recipe_version'],
   processing_event_occurred: [

@@ -60,6 +60,7 @@ describe('constant groups', () => {
       SALES_ORDER_PIPELINE: 'salesOrderPipeline', ORDER_PIPELINE: 'orderPipeline', MANUAL_ORDER: 'manualOrder', MANUAL_PRINT: 'manualPrint', PROVISION_MACHINE: 'provisionMachine', PRINTER_TWIN: 'printerTwin',
       GANTRY_TWIN: 'gantryTwin', STATION_TWIN: 'stationTwin', PLATE_IN: 'plateIn', PLATE_OUT: 'plateOut', PLATE_NOTE: 'plateNote',
       FLOOR_TRIAL: 'floorTrial', FLOOR_TRIAL_SUITE: 'floorTrialSuite', MATERIAL_IN: 'materialIn', MATERIAL_OUT: 'materialOut', REGISTER_LINER: 'registerLiner',
+      GANTRY_UNLOAD: 'gantryUnload', GANTRY_EXIT: 'gantryExit', GANTRY_STATE: 'gantryState',
     });
   });
 

@@ -31,6 +31,8 @@ Trials need a site that plays the mock floor (`SITE_FLOOR`), locally in compose 
 | `station-return` | Back from edging to mounting | Edging fails every plate on its first visit. The reviewer sends it back to mounting, and it rides mounting, edging and inspecting again. |
 | `printers` | Printer trouble | Printers pause, run out of filament, or fail. The crew services them; lost prints are printed again. |
 | `gantry` | Gantry trouble | The gantry refuses moves, finds empty beds, reads the wrong plate, or jams. A bare bed sends the printer to servicing and the unit to print again; anything else the gantry caused sends the gantry to servicing until the crew signs it back. |
+| `nest` | Gantry nest | Six prints finish together. The gantry swaps the first five onto its nest's blanks and leaves the sixth bed bare, so that printer asks for a load. The full nest is released onto the outfeed, the gantry refills and loads the bare printer, and each plate reaches mounting only after it leaves the nest. |
+| `gantry-restart` | Gantry restart | Six prints finish together, and the gantry restarts after some unloads with plates in its nest, forgetting which they are. The site asks for its state, tells it the plates it recorded, and every exit names its unit again. |
 | `stations` | Station trouble | Stations miss scans, refuse jobs, pause, fault, fail plates, or abort. The reviewer routes each stopped unit. |
 | `packaging` | Packer rejects | The packer turns units back with a reason and a suggested step. The reviewer follows the suggestion. |
 | `custom` | Custom | Every area opens at 0%. Set the rates you want, for example printers at 50% and the packer at 25%. |
@@ -48,7 +50,7 @@ Flavors live in [`src/trials/flavors.ts`](../src/trials/flavors.ts). A flavor na
 |---|---|---|
 | `flavor` | `golden` | The starting point |
 | `line` | the flavor's | `line-01` (automated) or `line-02` (manual). The manual flavors run on `line-02`, every other flavor on `line-01` |
-| `units` | 3 | Units in the sales order, 1 to 4; each needs a printer |
+| `units` | 3 | Units in the sales order, 1 to 8; each needs a printer, so the `nest` flavors want `PRINTERS_PER_LINE` of 6 or more |
 | `crew` | `auto` | `auto`: the crew brokers pack, review and service. `people`: the rows wait for people at the dashboard |
 | `pace` | `fast` | `fast`: a print takes 10 s, a plate rides 3 s to each station, a station works 3 s, and the crew answers after 3 s. `floor`: the mock floor's own timings, the conveyor's `CONVEYOR_MIN_AGE_SECONDS` and a 30 s crew |
 | `faultAttempts` | 1 | How many of a unit's tries at an area a fault may strike, 1 to 3 |
@@ -124,6 +126,7 @@ The catalog lives in [`src/trials/faults/`](../src/trials/faults/), one file per
 | Finds no plate | `empty-bed` | `alarm_occurred` WARNING GANTRY-NO-PART with the action's `action_id`; nothing moves | The printer's fault: it printed on the plate's underside or not at all, so the print is scrap. The gantry did its part | The print fails: the unit goes to automated reviewing and the printer to print servicing. The gantry goes back to waiting | The crew clears the bed and signs the printer back with its plate; the reviewer prints the unit again |
 | Reads another plate | `wrong-tray` | `product_unload` naming, in `carrier_id`, a plate the site did not expect | The plate on the outfeed is the printed one; only its label differs from the site's record | The harvest completes; the unit carries on with the plate the gantry read | Nothing to do: the stations find the unit by the plate read at pick |
 | Jams mid-move | `gantry-alarm` | `alarm_occurred` CRITICAL GANTRY-JAM with the action's `action_id` and the plate it held, then `alarm_cleared` | The gantry's fault: it stopped holding the printed plate, so the bed is bare and the print's state is unknown until a person sees it | The print is lost: the unit goes to automated reviewing, the gantry to gantry servicing, and the bare printer asks for a blank plate | The crew clears the gantry and signs it back, then loads the printer; the reviewer sends a sound plate on or prints the unit again |
+| Restarts with plates in its nest | `gantry-restart` | The unload and placement as usual, then a Last Will, a BIRTH, and a `gantry_state` with `state_known` false | The printed plates are still in the nest, but the gantry no longer knows which they are, so it cannot name them as they leave | The site asks for its state and sends `restore_gantry_state` with the plates it recorded in the nest; the gantry carries on | Nothing to do: each `product_exit` names its unit again |
 
 ### Stations (line spec)
 

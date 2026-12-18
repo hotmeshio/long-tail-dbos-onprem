@@ -38,6 +38,11 @@ export const MESSAGE = {
   GANTRY_AUTO_COMPLETE: 'gantry_auto_complete',
   REQUEST_INVENTORY_ACK: 'request_inventory_ack',
   REJECT_COMPLETE: 'reject_complete',
+  // Placeholders pending the final definitions: the gantry's closing report and its state summary
+  PRODUCT_PLACED: 'product_placed',
+  GANTRY_STATE: 'gantry_state',
+  REQUEST_GANTRY_STATE: 'request_gantry_state',
+  RESTORE_GANTRY_STATE: 'restore_gantry_state',
 } as const;
 export type MessageName = typeof MESSAGE[keyof typeof MESSAGE];
 
@@ -57,9 +62,16 @@ export const RECEIPTED: readonly string[] = [
   MESSAGE.GANTRY_AUTO_START,
   MESSAGE.GANTRY_AUTO_COMPLETE,
   MESSAGE.REJECT_COMPLETE,
+  MESSAGE.PRODUCT_PLACED,
 ];
 
 export const SCAN_STATUS = { READ: 'READ', NO_READ: 'NO_READ' } as const;
+/** Whether the plate the gantry placed read and seated as it should. */
+export const PLACE_RESULT = { PASS: 'PASS', FAIL: 'FAIL' } as const;
+/** What a slot of the gantry's nest holds. */
+export const NEST_CONTENT = { PRINTED: 'PRINTED', BLANK: 'BLANK', EMPTY: 'EMPTY' } as const;
+/** What the gantry is doing, as its state summary says it. */
+export const GANTRY_MODE = { IDLE: 'IDLE', WORKING: 'WORKING', RELEASING: 'RELEASING', REFILLING: 'REFILLING' } as const;
 export const ACK_RESULT = { ACCEPTED: 'ACCEPTED', REJECTED: 'REJECTED' } as const;
 export const PROCESSING_MODE = { PROCESS: 'PROCESS', BYPASS: 'BYPASS', REJECT: 'REJECT' } as const;
 export const EXECUTION_STATUS = { COMPLETED: 'COMPLETED', FAILED: 'FAILED', ABORTED: 'ABORTED' } as const;

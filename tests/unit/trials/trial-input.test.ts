@@ -25,7 +25,7 @@ describe('trialSettings', () => {
   });
 
   it('refuses counts out of range', () => {
-    expect(() => trialSettings({ flavor: 'golden', units: 5 })).toThrow('units must be a whole number from 1 to 4, got "5"');
+    expect(() => trialSettings({ flavor: 'golden', units: 9 })).toThrow('units must be a whole number from 1 to 8, got "9"');
     expect(() => trialSettings({ flavor: 'custom', printerRate: 101 })).toThrow('printerRate must be a whole number from 0 to 100');
     expect(() => trialSettings({ flavor: 'golden', faultAttempts: 0 })).toThrow('faultAttempts must be a whole number from 1 to 3');
     expect(() => trialSettings({ flavor: 'golden', seed: -1 })).toThrow('seed must be a whole number');

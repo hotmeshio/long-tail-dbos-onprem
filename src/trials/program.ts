@@ -43,8 +43,8 @@ export const STATION_PROCESSES: readonly StationProcess[] = LINE_STATIONS;
 /** How often an area's faults strike (percent of tries) and which kind strikes, or `any`. */
 export interface Trouble { rate: number; kind: string }
 
-/** Seconds a trial's machines, conveyor and crew take. */
-export interface Pace { printSeconds: number; gantrySeconds: number; stationSeconds: number; conveyorSeconds: number; crewSeconds: number }
+/** Seconds a trial's machines, conveyor and crew take; `nestIdleSeconds` is how long the gantry holds a part-full nest before it releases it. */
+export interface Pace { printSeconds: number; gantrySeconds: number; stationSeconds: number; conveyorSeconds: number; crewSeconds: number; nestIdleSeconds?: number }
 
 /**
  * One trial's settings, as the mock machines and the crew brokers read them.
@@ -70,10 +70,10 @@ export interface TrialProgram {
   manual?: Trouble;
 }
 
-export const TRIAL_LIMITS = { MAX_UNITS: 4, MAX_FAULT_ATTEMPTS: 3 } as const;
+export const TRIAL_LIMITS = { MAX_UNITS: 8, MAX_FAULT_ATTEMPTS: 3 } as const;
 
-/** Trial timings: a print in 10 s, a 3 s ride to each station, and the crew answers in 3 s. */
-export const FAST_PACE: Pace = { printSeconds: 10, gantrySeconds: 2, stationSeconds: 3, conveyorSeconds: 3, crewSeconds: 3 };
+/** Trial timings: a print in 10 s, a 3 s ride to each station, the crew answers in 3 s, and a part-full nest is released after 5 s. */
+export const FAST_PACE: Pace = { printSeconds: 10, gantrySeconds: 2, stationSeconds: 3, conveyorSeconds: 3, crewSeconds: 3, nestIdleSeconds: 5 };
 /** How long the crew waits on the mock floor's own pace. */
 export const FLOOR_CREW_SECONDS = 30;
 

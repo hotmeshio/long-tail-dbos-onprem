@@ -3,6 +3,8 @@ import { Machines } from '@hotmeshio/long-tail';
 import { conditional } from '@hotmeshio/long-tail-dbos';
 
 import * as needActivities from '../../../activities/escalations/needs';
+import * as gantryActivities from '../../../activities/gantry';
+import { actionStanding, type GantryStateView } from '../../../activities/gantry/reconcile';
 import * as knowledgeActivities from '../../../activities/knowledge';
 import * as handoffActivities from '../../../activities/machines/handoff';
 import * as fleetActivities from '../../../activities/machines/fleet';
@@ -15,16 +17,19 @@ import { signBack } from '../sign-back';
 import { ALARM_ITEM, CRITICAL_ALARM, OFFLINE, PRESENCE_ITEM, RECONNECT, latestAlarm, wakeKind, type WatchWake } from '../twin-watch';
 import { GANTRY_FORM, gantryInterceptNote, gantryInterceptOf } from './gantry-form';
 import { alarmReason } from '../../../fleets/gantry/catalog';
-import { gantryActionId, moveDescription, moveHandoff, moveOf, moveWatch, pickedOf, readMove, type MoveOutcome } from './gantry-move';
+import { MESSAGE } from '../../../fleets/spec/protocol';
+import { gantryActionId, moveDescription, moveHandoff, moveOf, moveWatch, pickedOf, readMove, readStanding, type MoveOutcome } from './gantry-move';
 
 const { resolveNeedAs } = proxySteps(needActivities);
 const { openHandoff, withdrawHandoff } = proxySteps(handoffActivities);
 const { readMachine } = proxySteps(fleetActivities);
 const { pinLookups } = proxySteps(knowledgeActivities);
+const { settleNest } = proxySteps(gantryActivities);
 
 const STATES_PER_RUN = Number(process.env.TWIN_STATES_PER_RUN ?? 50);
 const WAIT_WATCH = '2d';
 const SERVICE_TIMEOUT = '7d';
+const COMMAND_TIMEOUT = '2m';
 
 export interface GantryTwinInput {
   siteId: string;
@@ -36,6 +41,12 @@ export interface GantryTwinInput {
   /** The one plate type this gantry handles. */
   plateType: string;
   generation?: number;
+  /**
+   * Ask the gantry what it holds before the first wait. Set on every run this
+   * code starts; a run replayed from before it lacks it, so its steps replay
+   * in the order they were recorded.
+   */
+  sync?: boolean;
   state?: GantryState;
   stop?: GantryStopJob | null;
   code?: string | null;
@@ -87,6 +98,29 @@ async function awaitStop(key: string, input: GantryTwinInput, twin: GantryTwinSt
   };
 }
 
+/** The gantry's own word on what it holds, as the answer to a command row; null when it gave none. */
+async function askState(key: string, input: GantryTwinInput): Promise<GantryStateView | null> {
+  const answer = await conditional<{ accepted?: boolean; data?: GantryStateView }>(key, {
+    ...Machines.commandRow(targetOf(input), MESSAGE.REQUEST_GANTRY_STATE, {}),
+    description: `${input.serialNumber}: what does it hold?`,
+    signalKey: key,
+    timeout: COMMAND_TIMEOUT,
+  });
+  return answer && answer.accepted && answer.data ? answer.data : null;
+}
+
+/**
+ * Ask the gantry what it holds and reconcile the site's record of its nest
+ * with it, telling a gantry that forgot its nest what is in it. Done when the
+ * twin starts and when the gantry comes back, so a restart on either side
+ * resumes from what is really there.
+ */
+async function syncGantry(key: string, input: GantryTwinInput): Promise<GantryStateView | null> {
+  const state = await askState(key, input);
+  if (state) await settleNest({ siteId: input.siteId, fleetId: input.fleetId, machineId: input.machineId }, state);
+  return state;
+}
+
 /** A gantry that went offline waits to be seen again, for as long as the grace period. */
 async function awaitReconnect(key: string, input: GantryTwinInput, twin: GantryTwinState): Promise<GantryWake> {
   const row = Machines.machineWatch(targetOf(input), { take: { presence: PRESENCE_ITEM }, until: RECONNECT }, `${input.serialNumber} is offline`);
@@ -100,23 +134,51 @@ async function awaitReconnect(key: string, input: GantryTwinInput, twin: GantryT
   });
   const kind = wakeKind(wake);
   if (kind === 'cancelled') return { kind: 'stop' };
-  if (kind === 'online') return { kind: 'online' };
+  if (kind === 'online') {
+    await syncGantry(`${key}-sync`, input);
+    return { kind: 'online' };
+  }
   if (kind === 'elapsed') return { kind: 'trouble', code: OFFLINE_CODE };
   return { kind: 'again' };
 }
 
 /** The action's watch, until it finishes, is withdrawn, or an alarm names it or stops the gantry. Null when it was cancelled. */
-async function watchMove(key: string, input: GantryTwinInput, stop: GantryStopJob): Promise<WatchWake | false | null> {
+async function watchMove(key: string, watchKey: string, input: GantryTwinInput, stop: GantryStopJob): Promise<WatchWake | false | null> {
   const watch = moveWatch(moveOf(stop), gantryActionId(key));
   const row = Machines.machineWatch(targetOf(input), { ...watch, take: { ...watch.take, alarm: ALARM_ITEM }, jobId: gantryActionId(key) }, moveDescription(input.serialNumber, stop));
-  return conditional<WatchWake>(`${key}-watch`, {
+  return conditional<WatchWake>(watchKey, {
     ...row,
     subtype: GANTRY_STATE.WORKING,
     metadata: { ...row.metadata, serialNumber: input.serialNumber, printer: stop.serialNumber, position: stop.position, ...(stop.unitId ? { unitId: stop.unitId } : {}) },
-    signalKey: `${key}-watch`,
+    signalKey: watchKey,
     accumulate: {},
     timeout: input.moveTimeout,
   });
+}
+
+/** How an action ended, and the level of the alarm that ended it, if one did. */
+interface MoveEnd { outcome: MoveOutcome; alarmLevel: string | null }
+
+/**
+ * How the action ended. A watch that heard nothing in time asks the gantry:
+ * its plate in the nest means it is done, an action still queued is watched
+ * once more, and one the gantry never took is lost. Null when it was cancelled.
+ */
+async function endOf(key: string, input: GantryTwinInput, stop: GantryStopJob): Promise<MoveEnd | null> {
+  const actionId = gantryActionId(key);
+  for (const watchKey of [`${key}-watch`, `${key}-rewatch`]) {
+    const wake = await watchMove(key, watchKey, input, stop);
+    if (wake === null) return null;
+    if (wake) {
+      const raised = wakeKind(wake) === 'alarm' ? latestAlarm(wake) : null;
+      if (!raised) return { outcome: readMove(wake, moveOf(stop), actionId), alarmLevel: null };
+      return { outcome: { ok: false, code: alarmReason(raised.code), picked: pickedOf(wake, actionId), placed: null }, alarmLevel: raised.level ?? null };
+    }
+    const state = await syncGantry(`${watchKey}-sync`, input);
+    const settled = state ? readStanding(actionStanding(state, actionId)) : null;
+    if (settled) return { outcome: settled, alarmLevel: null };
+  }
+  return { outcome: readMove(false, moveOf(stop), actionId), alarmLevel: null };
 }
 
 /**
@@ -139,18 +201,15 @@ function needResolution(input: GantryTwinInput, outcome: MoveOutcome, atPrinter:
 async function awaitMoves(key: string, input: GantryTwinInput, twin: GantryTwinState): Promise<GantryWake> {
   const stop = twin.stop;
   if (!stop) return { kind: 'moved', ok: false };
-  const move = moveOf(stop);
 
   // 1. The action
   const handoff = await openHandoff(moveHandoff(key, { ...input, plateType: twin.plateType ?? input.plateType, generation: input.generation ?? 0 }, stop));
 
-  // 2. Its reports, until it ends
-  const wake = await watchMove(key, input, stop);
-  if (wake === null) return { kind: 'stop' };
-  const actionId = gantryActionId(key);
-  const raised = wake && wakeKind(wake) === 'alarm' ? latestAlarm(wake) : null;
-  const outcome: MoveOutcome = raised ? { ok: false, code: alarmReason(raised.code), picked: pickedOf(wake, actionId), placed: null } : readMove(wake, move, actionId);
-  const carryOn = raised !== null && raised.level !== ALARM_LEVEL.FATAL;
+  // 2. Its reports, until it ends, or the gantry's word on it
+  const ended = await endOf(key, input, stop);
+  if (ended === null) return { kind: 'stop' };
+  const { outcome } = ended;
+  const carryOn = ended.alarmLevel !== null && ended.alarmLevel !== ALARM_LEVEL.FATAL;
 
   // 3. An action that did not finish is withdrawn, whether or not the gantry ended it
   if (!outcome.ok) await withdrawHandoff(handoff.id);
@@ -208,13 +267,15 @@ export async function gantryTwin(input: GantryTwinInput): Promise<{ machineId: s
     state: input.state ?? GANTRY_STATE.WAITING, position: input.position, stop: input.stop ?? null, code: input.code ?? null, note: input.note ?? null,
     plateType: String(stored?.attributes?.plateType ?? input.plateType),
   };
+  // A free gantry starts from what it really holds, so a restart on either side resumes from the nest as it is
+  if (input.sync && twin.state === GANTRY_STATE.WAITING && !twin.stop) await syncGantry(`${id}-0-sync`, input);
   for (let n = 1; n <= STATES_PER_RUN; n++) {
     const wake = await WAITS[twin.state](`${id}-${n}-${twin.state}`, input, twin, lookups);
     const next = nextGantryState(twin, wake);
     if (!next) return { machineId: input.machineId, stopped: true };
     twin = next;
   }
-  const carried: GantryTwinInput = { ...input, ...twin, generation: generation + 1 };
+  const carried: GantryTwinInput = { ...input, ...twin, generation: generation + 1, sync: true };
   await DBOS.startWorkflow(gantryTwinWorkflow, { workflowID: twinWorkflowId(input.machineId, generation + 1) })(carried);
   return { machineId: input.machineId, stopped: false };
 }

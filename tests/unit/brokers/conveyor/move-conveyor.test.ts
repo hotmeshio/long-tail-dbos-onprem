@@ -14,11 +14,11 @@ const NOW = Date.parse('2026-12-10T12:01:00Z');
 const need = (id: string, role: string, createdAt: string): BrokerRow =>
   ({ id, role, created_at: createdAt, metadata: { carrierId: `PL-${id}`, unitId: `A-1-${id}` } });
 
-function rig(rows: BrokerRow[], minAgeSeconds = 30) {
+function rig(rows: BrokerRow[], minAgeSeconds = 30, nested: string[] = []) {
   const publish = vi.fn(async (_topic: string, _payload: string) => undefined);
   const { ctx, escalations, controller } = fakeBrokerContext();
   escalations.searchByFacets.mockImplementation(async (query: { role: string }) => page(rows.filter((row) => row.role === query.role)));
-  const run = moveConveyor({ siteId: 'site-1', minAgeSeconds, publish, now: () => NOW });
+  const run = moveConveyor({ siteId: 'site-1', minAgeSeconds, publish, now: () => NOW, inNests: async () => new Set(nested) });
   return { run, ctx, escalations, publish, controller };
 }
 
@@ -41,7 +41,7 @@ describe('moveConveyor', () => {
 
   it('tells each station a plate is at its entry once the need is old enough', async () => {
     const { run, ctx, publish } = rig([need('1', ROLE.MOUNTING, '2026-12-10T12:00:00Z'), need('2', ROLE.EDGING, '2026-12-10T12:00:50Z')]);
-    expect(await run(ctx)).toEqual({ counts: { riding: 1, arrived: 1 } });
+    expect(await run(ctx)).toEqual({ counts: { riding: 1, arrived: 1, nested: 0 } });
     expect(publish).toHaveBeenCalledTimes(1);
     expect(publish).toHaveBeenCalledWith(conveyorTopic('site-1', ROLE.MOUNTING), JSON.stringify({ carrierId: 'PL-1', needId: '1', unitId: 'A-1-1' }));
   });
@@ -54,20 +54,28 @@ describe('moveConveyor', () => {
       trial,
     ];
     const { run, ctx, publish } = rig(rows);
-    expect(await run(ctx)).toEqual({ counts: { riding: 1, arrived: 1 } });
+    expect(await run(ctx)).toEqual({ counts: { riding: 1, arrived: 1, nested: 0 } });
     expect(publish).toHaveBeenCalledWith(conveyorTopic('site-1', ROLE.EDGING), expect.stringContaining('PL-1'));
   });
 
   it('takes its minimum age from its settings', async () => {
     const { run, ctx, publish } = rig([need('2', ROLE.EDGING, '2026-12-10T12:00:50Z')], 5);
-    expect(await run(ctx)).toEqual({ counts: { riding: 0, arrived: 1 } });
+    expect(await run(ctx)).toEqual({ counts: { riding: 0, arrived: 1, nested: 0 } });
     expect(publish).toHaveBeenCalledWith(conveyorTopic('site-1', ROLE.EDGING), expect.any(String));
+  });
+
+  it("holds back a plate still in the gantry's nest until its product_exit", async () => {
+    const rows = [need('1', ROLE.MOUNTING, '2026-12-10T12:00:00Z'), need('2', ROLE.MOUNTING, '2026-12-10T12:00:00Z')];
+    const { run, ctx, publish } = rig(rows, 30, ['PL-1']);
+    expect(await run(ctx)).toEqual({ counts: { riding: 0, arrived: 1, nested: 1 } });
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(publish).toHaveBeenCalledWith(conveyorTopic('site-1', ROLE.MOUNTING), expect.stringContaining('PL-2'));
   });
 
   it('stops sending once the pass is aborted', async () => {
     const { run, ctx, publish, controller } = rig([need('1', ROLE.MOUNTING, '2026-12-10T12:00:00Z')]);
     controller.abort();
-    expect(await run(ctx)).toEqual({ counts: { riding: 0, arrived: 0 } });
+    expect(await run(ctx)).toEqual({ counts: { riding: 0, arrived: 0, nested: 0 } });
     expect(publish).not.toHaveBeenCalled();
   });
 

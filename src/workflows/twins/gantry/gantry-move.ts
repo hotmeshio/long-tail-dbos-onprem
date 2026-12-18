@@ -1,8 +1,10 @@
 import { Machines } from '@hotmeshio/long-tail';
 
+import type { ActionStanding } from '../../../activities/gantry/reconcile';
 import type { HandoffRow } from '../../../activities/machines/handoff';
 import { subtaskName } from '../../../fleets/printer/bambu/protocol';
 import { stableMessageId } from '../../../fleets/spec/envelope';
+import { PLACE_RESULT } from '../../../fleets/spec/protocol';
 import { printerLocation, printerUuid } from '../../../floor/printer-identity';
 import { GANTRY_FAIL, GANTRY_MOVE, GANTRY_RECIPE, GANTRY_STAGE, GANTRY_STATE, PROCESS, ROLE, STOP_KIND, WORKFLOW, twinWorkflowId, type GantryMove } from '../../../modules/constants';
 import { CRITICAL_ALARM, actionAlarm, type WatchWake } from '../twin-watch';
@@ -47,7 +49,7 @@ export function moveDescription(serial: string, stop: GantryStopJob): string {
  * The action as a handoff to the gantry: the gateway sends it as
  * `schedule_gantry`, and the gantry's reports, each naming the action, end it.
  * Its job id is the action's id, and the action is its one unit, so the
- * unload, or a load's placement scan, closes it. An unload names the finished
+ * unload, or a load's placed report, closes it. An unload names the finished
  * print and the unit it carries.
  */
 export function moveHandoff(key: string, gantry: GantryIdent, stop: GantryStopJob): HandoffRow {
@@ -93,19 +95,20 @@ export function moveHandoff(key: string, gantry: GantryIdent, stop: GantryStopJo
 
 const MOVE_TAKE = {
   started: { key: 'started', keep: ['carrierId'] },
-  stage: { key: 'stage:{stage}', keep: ['stage', 'carrierId', 'detail'], when: { stage: GANTRY_STAGE.PLACED } },
+  stage: { key: 'stage:{stage}', keep: ['stage', 'carrierId', 'detail'] },
   arrived: { key: 'arrived', keep: ['carrierId', 'detail'] },
   withdrawn: { key: 'withdrawn', keep: ['reason'] },
 };
 /**
  * The watch on one action: the plate taken off, the plate seated, and how it
- * ended. An unload ends at the gantry's `product_unload`; a load at its
- * placement scan. A withdrawal, an alarm naming the action, or a critical
+ * ended. Either kind ends at its closing report, a stage: `product_placed`
+ * for a swap or a load, or the bare `product_unload` of an unload with no
+ * blank to seat. A withdrawal, an alarm naming the action, or a critical
  * alarm ends it early; any other alarm is only recorded.
  */
-export const moveWatch = (move: GantryMove, actionId: string) => ({
+export const moveWatch = (_move: GantryMove, actionId: string) => ({
   take: MOVE_TAKE,
-  until: { any: [{ on: move === GANTRY_MOVE.LOAD ? 'stage' : 'arrived' }, { on: 'withdrawn' }, CRITICAL_ALARM, actionAlarm(actionId)] },
+  until: { any: [{ on: 'stage' }, { on: 'withdrawn' }, CRITICAL_ALARM, actionAlarm(actionId)] },
 });
 
 const itemsOf = (wake: WatchWake) =>
@@ -128,25 +131,38 @@ export const pickedOf = (wake: WatchWake | null | false, jobId: string): string 
   wake ? pickedPlate(itemsOf(wake), jobId) : null;
 
 /**
- * How the action ended. An unload's `product_unload` names the plate taken
- * off, which is the printed one whatever the site expected, and the blank it
- * seated, which the placement scan confirms. An unload that left the bed bare
- * is done too: the printer then asks for a load. A load ends at its placement
- * scan. A withdrawn action carries the gantry's reason.
+ * How the action ended. Its closing report names the plate seated and, on a
+ * swap, the plate taken off, which is the printed one whatever the site
+ * expected; a placed report that failed its read fails the action. An unload
+ * that left the bed bare is done too: the printer then asks for a load. A
+ * withdrawn action carries the gantry's reason.
  */
 export function readMove(wake: WatchWake | null | false, move: GantryMove, jobId: string): MoveOutcome {
   if (!wake) return { ok: false, code: GANTRY_FAIL.MOVE_FAILED, picked: null, placed: null };
   const items = itemsOf(wake);
-  const arrived = items.find((item) => item.kind === 'arrived');
+  const stage = (name: string) => items.find((item) => item.kind === 'stage' && item.stage === name);
+  const placedItem = stage(GANTRY_STAGE.PLACED);
+  const bare = Boolean(stage(GANTRY_STAGE.BARE)) || items.find((item) => item.kind === 'arrived')?.detail?.swap === false;
   const withdrawn = items.find((item) => item.kind === 'withdrawn');
-  const scanned = (items.find((item) => item.kind === 'stage' && item.stage === GANTRY_STAGE.PLACED)?.carrierId ?? null) as string | null;
-  const picked = pickedPlate(items, jobId);
-  if (move === GANTRY_MOVE.LOAD) {
-    return scanned ? { ok: true, code: null, picked: null, placed: scanned } : { ok: false, code: (withdrawn?.reason as string | undefined) || GANTRY_FAIL.MOVE_FAILED, picked: null, placed: null };
+  const failed = (withdrawn?.reason as string | undefined) || GANTRY_FAIL.MOVE_FAILED;
+  const picked = move === GANTRY_MOVE.LOAD ? null : pickedPlate(items, jobId) ?? ((placedItem?.detail?.unloadedCarrierId ?? null) as string | null);
+  if (move === GANTRY_MOVE.UNLOAD && bare) return { ok: true, code: null, picked, placed: null };
+  if (!placedItem) return { ok: false, code: failed, picked, placed: null };
+  const seated = (placedItem.carrierId ?? null) as string | null;
+  if (placedItem.detail?.result === PLACE_RESULT.FAIL || !seated) {
+    return { ok: false, code: (placedItem.detail?.reasonCode as string | undefined) || GANTRY_FAIL.MOVE_FAILED, picked, placed: null };
   }
-  if (!arrived) return { ok: false, code: (withdrawn?.reason as string | undefined) || GANTRY_FAIL.MOVE_FAILED, picked, placed: null };
-  const placed = ((arrived.detail?.placedCarrierId ?? scanned) as string | null) ?? null;
-  const bare = arrived.detail?.swap === false;
-  const ok = bare || Boolean(placed);
-  return { ok, code: ok ? null : GANTRY_FAIL.MOVE_FAILED, picked, placed: bare ? null : placed };
+  return { ok: true, code: null, picked, placed: seated };
+}
+
+/**
+ * How an action the watch lost track of ended, by the gantry's own state:
+ * its plate in the nest means the unload is done, though the plate seated is
+ * not known, so the printer is asked to load one; an action the gantry never
+ * took is lost, and the printer asks again.
+ */
+export function readStanding(standing: ActionStanding): MoveOutcome | null {
+  if (standing.kind === 'unloaded') return { ok: true, code: null, picked: standing.picked, placed: null };
+  if (standing.kind === 'lost') return { ok: false, code: GANTRY_FAIL.ACTION_LOST, picked: null, placed: null };
+  return null;
 }

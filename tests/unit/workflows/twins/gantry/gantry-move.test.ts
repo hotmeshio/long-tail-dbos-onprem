@@ -1,9 +1,10 @@
 import { Machines } from '@hotmeshio/long-tail';
 import { describe, expect, it } from 'vitest';
 
+import { PLACE_RESULT } from '../../../../../src/fleets/spec/protocol';
 import { printerUuid } from '../../../../../src/floor/printer-identity';
 import { GANTRY_FAIL, GANTRY_MOVE, GANTRY_RECIPE, GANTRY_STAGE, GANTRY_STATE, ROLE, STOP_KIND } from '../../../../../src/modules/constants';
-import { gantryActionId, moveDescription, moveHandoff, moveOf, moveWatch, readMove } from '../../../../../src/workflows/twins/gantry/gantry-move';
+import { gantryActionId, moveDescription, moveHandoff, moveOf, moveWatch, readMove, readStanding } from '../../../../../src/workflows/twins/gantry/gantry-move';
 import type { GantryStopJob } from '../../../../../src/workflows/twins/gantry/gantry-states';
 
 const KEY = 'twin-gantry-01-2-working';
@@ -16,8 +17,10 @@ const HARVEST: GantryStopJob = {
 const PLATE: GantryStopJob = { ...HARVEST, kind: STOP_KIND.PLATE, move: GANTRY_MOVE.LOAD, carrierId: null, unitId: null, printJobId: null };
 
 const item = (kind: string, fields: Record<string, unknown>) => ({ itemKey: kind, payload: { kind, ...fields } });
-const arrived = (placed: string | null, swap = true) => item('arrived', { carrierId: 'PL-1', detail: { placedCarrierId: placed, swap } });
-const placedScan = (carrierId: string | null) => item('stage', { stage: GANTRY_STAGE.PLACED, carrierId });
+const arrived = (swap = true) => item('arrived', { carrierId: 'PL-1', detail: { swap } });
+const placed = (carrierId: string | null, unloaded: string | null = null, result: string | null = PLACE_RESULT.PASS, reasonCode: string | null = null) =>
+  item('stage', { stage: GANTRY_STAGE.PLACED, carrierId, detail: { unloadedCarrierId: unloaded, result, reasonCode } });
+const bare = item('stage', { stage: GANTRY_STAGE.BARE, carrierId: null });
 
 describe('moveOf and moveDescription', () => {
   it('unloads on a harvest and loads a bare bed, each read as a short sentence', () => {
@@ -49,9 +52,10 @@ describe('moveHandoff', () => {
 });
 
 describe('moveWatch', () => {
-  it('ends an unload at its product_unload and a load at its placement scan, or either at a withdrawal or an alarm', () => {
-    expect(moveWatch(GANTRY_MOVE.UNLOAD, ACTION).until.any[0]).toEqual({ on: 'arrived' });
+  it('ends either action at its closing report, a stage: placed for a swap or a load, bare for an unload with no blank', () => {
+    expect(moveWatch(GANTRY_MOVE.UNLOAD, ACTION).until.any[0]).toEqual({ on: 'stage' });
     expect(moveWatch(GANTRY_MOVE.LOAD, ACTION).until.any[0]).toEqual({ on: 'stage' });
+    expect(moveWatch(GANTRY_MOVE.UNLOAD, ACTION).take.stage).not.toHaveProperty('when');
   });
 
   it('ends early on a critical alarm or an alarm naming the action, never on a warning about something else', () => {
@@ -66,33 +70,43 @@ describe('moveWatch', () => {
 
 describe('readMove', () => {
   it('reads a swap: the plate taken off, and the blank seated', () => {
-    const wake = { matched: 'on:arrived', $accumulated: [item('started', { carrierId: 'PL-READ' }), arrived('PL-NEW')] };
+    const wake = { matched: 'on:stage', $accumulated: [item('started', { carrierId: 'PL-READ' }), arrived(), placed('PL-NEW', 'PL-READ')] };
     expect(readMove(wake, GANTRY_MOVE.UNLOAD, ACTION)).toEqual({ ok: true, code: null, picked: 'PL-READ', placed: 'PL-NEW' });
   });
 
-  it("reads the plate taken off from the watch's seed when the unload came before the watch opened", () => {
+  it('reads both plates from the placed report alone, when the watch opened after the unload', () => {
+    expect(readMove({ $accumulated: [placed('PL-NEW', 'PL-READ')] }, GANTRY_MOVE.UNLOAD, ACTION)).toEqual({ ok: true, code: null, picked: 'PL-READ', placed: 'PL-NEW' });
     const seed = item('seed', { lastJob: { jobId: ACTION, event: 'started', carrierId: 'PL-SEED' } });
-    expect(readMove({ $accumulated: [seed, arrived('PL-NEW')] }, GANTRY_MOVE.UNLOAD, ACTION).picked).toBe('PL-SEED');
+    expect(readMove({ $accumulated: [seed, placed('PL-NEW')] }, GANTRY_MOVE.UNLOAD, ACTION).picked).toBe('PL-SEED');
     const other = item('seed', { lastJob: { jobId: 'other', event: 'started', carrierId: 'PL-OLD' } });
-    expect(readMove({ $accumulated: [other, arrived('PL-NEW')] }, GANTRY_MOVE.UNLOAD, ACTION).picked).toBeNull();
-  });
-
-  it('takes the seated plate from the placement scan when the unload does not name it, and fails a swap with neither', () => {
-    expect(readMove({ $accumulated: [placedScan('PL-SCAN'), arrived(null)] }, GANTRY_MOVE.UNLOAD, ACTION)).toMatchObject({ ok: true, placed: 'PL-SCAN' });
-    expect(readMove({ $accumulated: [arrived(null)] }, GANTRY_MOVE.UNLOAD, ACTION)).toMatchObject({ ok: false, code: GANTRY_FAIL.MOVE_FAILED });
+    expect(readMove({ $accumulated: [other, placed('PL-NEW')] }, GANTRY_MOVE.UNLOAD, ACTION).picked).toBeNull();
   });
 
   it('reads an unload that left the bed bare as done with no plate, so the printer asks for a load', () => {
-    expect(readMove({ $accumulated: [arrived(null, false)] }, GANTRY_MOVE.UNLOAD, ACTION)).toMatchObject({ ok: true, code: null, placed: null });
+    expect(readMove({ $accumulated: [item('started', { carrierId: 'PL-6' }), arrived(false), bare] }, GANTRY_MOVE.UNLOAD, ACTION))
+      .toEqual({ ok: true, code: null, picked: 'PL-6', placed: null });
   });
 
-  it('reads a load by its placement scan, and fails one that read no plate', () => {
-    expect(readMove({ $accumulated: [placedScan('PL-NEW')] }, GANTRY_MOVE.LOAD, ACTION)).toEqual({ ok: true, code: null, picked: null, placed: 'PL-NEW' });
-    expect(readMove({ $accumulated: [placedScan(null)] }, GANTRY_MOVE.LOAD, ACTION)).toMatchObject({ ok: false, code: GANTRY_FAIL.MOVE_FAILED });
+  it('fails a placed report that read no plate or failed, with its reason', () => {
+    expect(readMove({ $accumulated: [placed(null)] }, GANTRY_MOVE.LOAD, ACTION)).toMatchObject({ ok: false, code: GANTRY_FAIL.MOVE_FAILED });
+    expect(readMove({ $accumulated: [placed('PL-X', null, PLACE_RESULT.FAIL, 'SEAT_FAILED')] }, GANTRY_MOVE.LOAD, ACTION)).toMatchObject({ ok: false, code: 'SEAT_FAILED' });
+  });
+
+  it('reads a load by its placed report, and an unload that never closed as failed with the plate it took', () => {
+    expect(readMove({ $accumulated: [placed('PL-NEW')] }, GANTRY_MOVE.LOAD, ACTION)).toEqual({ ok: true, code: null, picked: null, placed: 'PL-NEW' });
+    expect(readMove({ $accumulated: [item('started', { carrierId: 'PL-7' }), arrived()] }, GANTRY_MOVE.UNLOAD, ACTION)).toMatchObject({ ok: false, picked: 'PL-7' });
   });
 
   it("fails a withdrawn action with the gantry's reason, and one the watch timed out on", () => {
     expect(readMove({ $accumulated: [item('withdrawn', { reason: 'PRINTER_UNAVAILABLE' })] }, GANTRY_MOVE.UNLOAD, ACTION)).toMatchObject({ ok: false, code: 'PRINTER_UNAVAILABLE' });
     expect(readMove(false, GANTRY_MOVE.UNLOAD, ACTION)).toEqual({ ok: false, code: GANTRY_FAIL.MOVE_FAILED, picked: null, placed: null });
+  });
+});
+
+describe('readStanding', () => {
+  it("reads the gantry's word on an action the watch lost: in the nest is done and bare, never taken is lost, queued is not yet known", () => {
+    expect(readStanding({ kind: 'unloaded', picked: 'PL-7' })).toEqual({ ok: true, code: null, picked: 'PL-7', placed: null });
+    expect(readStanding({ kind: 'lost' })).toEqual({ ok: false, code: GANTRY_FAIL.ACTION_LOST, picked: null, placed: null });
+    expect(readStanding({ kind: 'pending' })).toBeNull();
   });
 });

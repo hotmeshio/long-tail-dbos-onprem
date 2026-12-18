@@ -38,8 +38,9 @@ export async function makeGantryHarness(settings: Partial<GantrySettings> = {}) 
     enter(carrierId);
   };
   const def = fleet.machines[0];
+  let blanks = 0;
   const gantry = new MockGantry(def, fleet, new Machines.MemoryMachineLink(broker), {
-    topicRoot: GANTRY_TOPIC_ROOT, timezone: TIMEZONE, cycleMs: 3, heartbeats: false, mintPlate: () => 'PL-NEW', ...settings,
+    topicRoot: GANTRY_TOPIC_ROOT, timezone: TIMEZONE, cycleMs: 3, heartbeats: false, releaseIdleMs: 60_000, mintPlate: () => `PL-B${++blanks}`, ...settings,
   }, floor);
   const heard: Array<{ channel: string; body: Record<string, any>; retained: boolean }> = [];
   broker.connect(OBSERVER);
@@ -71,6 +72,12 @@ export async function makeGantryHarness(settings: Partial<GantrySettings> = {}) 
     broker.publish(wire.topic, wire.payload);
     return JSON.parse(wire.payload);
   };
+  /** Ask the gantry for its state, or restore its nest, as the site's codec writes it; returns its message. */
+  const request = (op: string, args: Record<string, unknown> = {}, cmdId: string = randomUUID()): Record<string, any> => {
+    const [wire] = encodeMove(GANTRY_TOPIC_ROOT, TIMEZONE, ident, { cmdId, op, args }, sent);
+    broker.publish(wire.topic, wire.payload);
+    return JSON.parse(wire.payload);
+  };
   const settle = async (): Promise<void> => {
     for (let pass = 0; pass < 4; pass++) {
       await new Promise<void>((done) => setTimeout(done, 5));
@@ -82,8 +89,10 @@ export async function makeGantryHarness(settings: Partial<GantrySettings> = {}) 
     .map((msg) => msg.body);
 
   return {
-    broker, fleet, floor, gantry, heard, entered, logged, ident, sendMove, settle, events,
-    names: () => events().map((body) => body.message_name),
+    broker, fleet, floor, gantry, heard, entered, logged, ident, sendMove, request, settle, events,
+    /** The events of its actions and its nest, in order; its state reports are read with `states`. */
+    names: () => events().map((body) => body.message_name).filter((name) => name !== MESSAGE.GANTRY_STATE),
+    states: () => events(MESSAGE.GANTRY_STATE),
     telemetry: () => heard.filter((msg) => msg.channel === SPEC_CHANNEL.TELEMETRY).map((msg) => msg.body),
     acks: () => events(MESSAGE.SCHEDULE_GANTRY_ACK),
     clientId: `${fleet.siteId}-${fleet.fleetId}-${def.address ?? def.machineId}`,

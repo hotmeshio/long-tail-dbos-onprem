@@ -3,7 +3,7 @@ import { AREA } from '../program';
 import type { Fault } from './fault';
 
 /** What the gantry can do wrong in a trial, as the line spec reports it. */
-export const GANTRY_FAULT = { REFUSED: 'move-refused', EMPTY_BED: 'empty-bed', WRONG_TRAY: 'wrong-tray', ALARM: 'gantry-alarm' } as const;
+export const GANTRY_FAULT = { REFUSED: 'move-refused', EMPTY_BED: 'empty-bed', WRONG_TRAY: 'wrong-tray', ALARM: 'gantry-alarm', RESTART: 'gantry-restart' } as const;
 
 /** The alarm the mock gantry raises mid-move. */
 export const GANTRY_ALARM_CODE = GANTRY_ALARM.JAM;
@@ -44,5 +44,14 @@ export const GANTRY_FAULTS: Fault[] = [
     impact: "The gantry's fault: it stopped holding the printed plate, so the bed is bare and the print's state is unknown until a person sees it",
     route: 'The print is lost: the unit goes to automated reviewing, the gantry to gantry servicing, and the bare printer asks for a blank plate',
     recovery: 'The crew clears the gantry and signs it back, then loads the printer; the reviewer sends a sound plate on or prints the unit again',
+  },
+  {
+    id: GANTRY_FAULT.RESTART,
+    area: AREA.GANTRY,
+    label: 'Restarts with plates in its nest',
+    emits: 'The unload and placement as usual, then a Last Will, a BIRTH, and a `gantry_state` with `state_known` false',
+    impact: 'The printed plates are still in the nest, but the gantry no longer knows which they are, so it cannot name them as they leave',
+    route: 'The site asks for its state and sends `restore_gantry_state` with the plates it recorded in the nest; the gantry carries on',
+    recovery: 'Nothing to do: each `product_exit` names its unit again',
   },
 ];

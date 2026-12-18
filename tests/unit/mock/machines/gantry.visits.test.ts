@@ -79,13 +79,13 @@ describe('MockGantry trouble', () => {
     expect(events(MESSAGE.PRODUCT_UNLOAD)).toHaveLength(2);
   });
 
-  it('reads a different plate at pick when the trial says, and reports and sends on that plate', async () => {
-    const plates = ['PL-READ', 'PL-NEW'];
-    const { sendMove, settle, events, entered } = await rig({ programs: programmed(GANTRY_FAULT.WRONG_TRAY), mintPlate: () => plates.shift() ?? 'PL-X' });
+  it('reads a different plate at pick when the trial says, and reports and keeps that plate', async () => {
+    const { sendMove, settle, events, gantry } = await rig({ programs: programmed(GANTRY_FAULT.WRONG_TRAY) });
     sendMove({ carrierId: 'PL-7' });
     await settle();
-    expect(events(MESSAGE.PRODUCT_UNLOAD)[0]).toMatchObject({ carrier_id: 'PL-READ', placed_carrier_id: 'PL-NEW' });
-    expect(entered).toEqual(['PL-READ']);
+    expect(events(MESSAGE.PRODUCT_UNLOAD)[0]).toMatchObject({ carrier_id: 'PL-7-MISREAD' });
+    expect(events(MESSAGE.PRODUCT_PLACED)[0]).toMatchObject({ carrier_id: 'PL-B1', unloaded_carrier_id: 'PL-7-MISREAD' });
+    await gantry.stop();
   });
 
   it('works actions sent back to back one after the other', async () => {

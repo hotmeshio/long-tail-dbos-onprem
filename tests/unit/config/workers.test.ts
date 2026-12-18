@@ -8,11 +8,12 @@ import { WORKER_QUEUES, workers } from '../../../src/config/workers';
 import { TASK_QUEUE, WORKFLOW } from '../../../src/modules/constants';
 
 describe('workers', () => {
-  it('registers the sales order, unit, twin, plate and trial workflows on the site task queue', () => {
+  it('registers the sales order, unit, twin, plate, material, gantry nest and trial workflows on the site task queue', () => {
     expect(workers.map((worker) => worker.workflow)).toEqual([
       WORKFLOW.SALES_ORDER_PIPELINE, WORKFLOW.ORDER_PIPELINE, WORKFLOW.MANUAL_ORDER, WORKFLOW.MANUAL_PRINT, WORKFLOW.PROVISION_MACHINE, WORKFLOW.PRINTER_TWIN,
       WORKFLOW.GANTRY_TWIN, WORKFLOW.STATION_TWIN, WORKFLOW.PLATE_IN, WORKFLOW.PLATE_OUT, WORKFLOW.PLATE_NOTE,
-      WORKFLOW.MATERIAL_IN, WORKFLOW.MATERIAL_OUT, WORKFLOW.REGISTER_LINER, WORKFLOW.FLOOR_TRIAL, WORKFLOW.FLOOR_TRIAL_SUITE,
+      WORKFLOW.MATERIAL_IN, WORKFLOW.MATERIAL_OUT, WORKFLOW.GANTRY_UNLOAD, WORKFLOW.GANTRY_EXIT, WORKFLOW.GANTRY_STATE, WORKFLOW.REGISTER_LINER,
+      WORKFLOW.FLOOR_TRIAL, WORKFLOW.FLOOR_TRIAL_SUITE,
     ]);
     for (const worker of workers) expect(worker.taskQueue).toBe(TASK_QUEUE);
   });

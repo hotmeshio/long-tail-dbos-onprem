@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { gantryCodec } from '../../../../src/fleets/gantry/codec';
 import { ACTION_TYPE, SentMoves } from '../../../../src/fleets/gantry/encode';
 import { gantryEvents } from '../../../../src/fleets/gantry/events';
-import { ACK_RESULT, MESSAGE, SCAN_STATUS, specCodec, stationMessage, type StationScope } from '../../../../src/fleets/spec';
+import { ACK_RESULT, MESSAGE, PLACE_RESULT, SCAN_STATUS, specCodec, stationMessage, type StationScope } from '../../../../src/fleets/spec';
 import { GANTRY_COMMANDS } from '../../../../src/fleets/gantry/commands';
-import { GANTRY_ALARM, GANTRY_STAGE } from '../../../../src/modules/constants';
+import { GANTRY_ALARM, GANTRY_STAGE, HANDLER, WORKFLOW } from '../../../../src/modules/constants';
 import { floorFleet } from '../../../helpers/station-harness';
 
 const { JOB_EVENT, JOB_RESULT, REPLY_STATUS } = Machines;
@@ -54,44 +54,53 @@ describe('gantryEvents', () => {
     expect(out[0].body?.id).not.toBe(out[1].body?.id);
   });
 
-  it('reads a swap as the plate taken off, then the action arrived with the blank seated, receipted once', () => {
-    const unload = fromGantry(MESSAGE.PRODUCT_UNLOAD, { process_job_id: 'twin-p1s-02-3-printing~A-1042-1', carrier_id: 'PL-7', action_type: ACTION_TYPE.SWAP, placed_carrier_id: 'PL-NEW' });
+  it('reads an unload as the plate taken off into the nest, the action arrived, and the nest record told, receipted once', () => {
+    const unload = fromGantry(MESSAGE.PRODUCT_UNLOAD, { process_job_id: 'twin-p1s-02-3-printing~A-1042-1', carrier_id: 'PL-7', action_type: ACTION_TYPE.SWAP });
     const out = decode(unload);
     expect(bodies(out)).toEqual([
       { channel: 'job', body: expect.objectContaining({ event: JOB_EVENT.STARTED, jobId: ACTION, carrierId: 'PL-7' }) },
-      { channel: 'job', body: expect.objectContaining({ event: JOB_EVENT.ARRIVED, jobId: ACTION, carrierId: 'PL-7', result: JOB_RESULT.OK, detail: { placedCarrierId: 'PL-NEW', swap: true } }) },
+      { channel: 'job', body: expect.objectContaining({ event: JOB_EVENT.ARRIVED, jobId: ACTION, carrierId: 'PL-7', result: JOB_RESULT.OK, detail: { swap: true } }) },
+      { channel: 'report', body: expect.objectContaining({ message_name: MESSAGE.PRODUCT_UNLOAD, carrier_id: 'PL-7' }) },
     ]);
+    expect(out[2].notice).toMatchObject({ workflow: { type: WORKFLOW.GANTRY_UNLOAD }, handle: HANDLER.GANTRY_UNLOAD });
     expect(out.map((seen) => seen.receiptId).filter(Boolean)).toEqual([unload.message_id]);
   });
 
-  it('reads an unload that left the bed bare as arrived with no plate seated', () => {
-    const [, arrived] = decode(fromGantry(MESSAGE.PRODUCT_UNLOAD, { carrier_id: 'PL-7', action_type: ACTION_TYPE.UNLOAD, placed_carrier_id: null }));
-    expect(arrived.body?.body).toMatchObject({ event: JOB_EVENT.ARRIVED, detail: { placedCarrierId: null, swap: false } });
+  it('ends an unload that left the bed bare at its product_unload, with the stage bare', () => {
+    const out = decode(fromGantry(MESSAGE.PRODUCT_UNLOAD, { carrier_id: 'PL-7', action_type: ACTION_TYPE.UNLOAD }));
+    expect(out[1].body?.body).toMatchObject({ event: JOB_EVENT.ARRIVED, detail: { swap: false } });
+    expect(out[3].body?.body).toMatchObject({ event: JOB_EVENT.PROGRESS, jobId: ACTION, stage: GANTRY_STAGE.BARE, carrierId: null });
   });
 
-  it('reads a placement scan as the stage placed, naming the plate read, and a NO_READ as no plate', () => {
-    const [placed] = decode(fromGantry(MESSAGE.PRODUCT_ENTRY_SCAN, { carrier_id: 'PL-NEW', scan_data: 'PL-NEW', scan_status: SCAN_STATUS.READ }));
-    expect(placed.body?.body).toMatchObject({ event: JOB_EVENT.PROGRESS, jobId: ACTION, stage: GANTRY_STAGE.PLACED, carrierId: 'PL-NEW' });
-    expect(placed.receiptId).toEqual(expect.any(String));
-    const [missed] = decode(fromGantry(MESSAGE.PRODUCT_ENTRY_SCAN, { carrier_id: null, scan_data: null, scan_status: SCAN_STATUS.NO_READ }));
-    expect(missed.body?.body).toMatchObject({ stage: GANTRY_STAGE.PLACED, carrierId: null, detail: { scanStatus: SCAN_STATUS.NO_READ } });
+  it('ends a swap at its product_placed: the plate seated and read, and the plate it took off, receipted', () => {
+    const placed = fromGantry(MESSAGE.PRODUCT_PLACED, {
+      action_type: ACTION_TYPE.SWAP, carrier_id: 'PL-NEW', unloaded_carrier_id: 'PL-7', scan_data: 'PL-NEW', scan_status: SCAN_STATUS.READ, result: PLACE_RESULT.PASS, reason_code: null,
+    });
+    const [stage] = decode(placed);
+    expect(stage.body?.body).toMatchObject({
+      event: JOB_EVENT.PROGRESS, jobId: ACTION, stage: GANTRY_STAGE.PLACED, carrierId: 'PL-NEW',
+      detail: { unloadedCarrierId: 'PL-7', result: PLACE_RESULT.PASS, reasonCode: null, scanStatus: SCAN_STATUS.READ },
+    });
+    expect(stage.receiptId).toBe(placed.message_id);
+    const [missed] = decode(fromGantry(MESSAGE.PRODUCT_PLACED, { carrier_id: 'PL-X', scan_status: SCAN_STATUS.NO_READ, result: PLACE_RESULT.FAIL, reason_code: 'NO_READ' }));
+    expect(missed.body?.body).toMatchObject({ stage: GANTRY_STAGE.PLACED, carrierId: null, detail: { result: PLACE_RESULT.FAIL, reasonCode: 'NO_READ' } });
   });
 
-  it('closes a load at its placement scan, naming no plate on the arrival, and never a swap\'s scan', () => {
+  it("closes a load at its product_placed, naming no plate on the arrival, and never a swap's", () => {
     const sent = new SentMoves();
     sent.noteLoad(ACTION);
     const loads = specCodec({ root: 'line/v1', fleet: floorFleet('gantry'), timezone: 'UTC', commands: GANTRY_COMMANDS, events: gantryEvents(sent) });
-    const scan = fromGantry(MESSAGE.PRODUCT_ENTRY_SCAN, { carrier_id: 'PL-NEW', scan_data: 'PL-NEW', scan_status: SCAN_STATUS.READ });
-    expect(bodies(decode(scan, loads))).toEqual([
+    const placed = fromGantry(MESSAGE.PRODUCT_PLACED, { action_type: ACTION_TYPE.LOAD, carrier_id: 'PL-NEW', scan_status: SCAN_STATUS.READ, result: PLACE_RESULT.PASS });
+    expect(bodies(decode(placed, loads))).toEqual([
       { channel: 'job', body: expect.objectContaining({ event: JOB_EVENT.PROGRESS, stage: GANTRY_STAGE.PLACED, carrierId: 'PL-NEW' }) },
       { channel: 'job', body: expect.objectContaining({ event: JOB_EVENT.ARRIVED, jobId: ACTION, unitId: ACTION, carrierId: null, result: JOB_RESULT.OK }) },
     ]);
-    expect(decode(scan)).toHaveLength(1);
+    expect(decode(placed)).toHaveLength(1);
   });
 
-  it('reads the exit as released, by the finished job, since it names no action', () => {
-    const [released] = decode(fromGantry(MESSAGE.PRODUCT_EXIT, { action_id: undefined, process_job_id: 'job-1', carrier_id: 'PL-7', departure_reason: 'NORMAL_TRANSFER' }));
-    expect(released.body?.body).toMatchObject({ event: JOB_EVENT.RELEASED, jobId: 'job-1', carrierId: 'PL-7' });
+  it('keeps a placement product_entry_scan from an older gantry as a report only', () => {
+    const [seen] = decode(fromGantry(MESSAGE.PRODUCT_ENTRY_SCAN, { carrier_id: 'PL-NEW', scan_status: SCAN_STATUS.READ }));
+    expect(seen.parsed).toMatchObject({ kind: 'report', key: MESSAGE.PRODUCT_ENTRY_SCAN });
   });
 
   it('tells the action which plate it held before the alarm that stops it, so the watch the alarm ends has read the plate', () => {

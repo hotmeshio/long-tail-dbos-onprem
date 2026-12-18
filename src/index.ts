@@ -15,6 +15,7 @@ import {
 } from './config';
 import { SITE_DOMAIN } from './config/domain';
 import { siteFleets } from './fleets';
+import { gantryHandlers } from './handlers/gantry';
 import { materialHandlers } from './handlers/materials';
 import { plateHandlers } from './handlers/plates';
 import { HttpCloudClient, configureCloud } from './lib/cloud-client';
@@ -76,7 +77,7 @@ async function main(): Promise<void> {
     search,
     workers,
     brokers,
-    machines: { fleets, handlers: { ...plateHandlers, ...materialHandlers } },
+    machines: { fleets, handlers: { ...plateHandlers, ...materialHandlers, ...gantryHandlers } },
     mcp: { domainDictionary: SITE_DOMAIN },
     branding: { themes: [midnightTheme] },
   });

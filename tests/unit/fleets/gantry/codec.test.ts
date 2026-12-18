@@ -17,8 +17,8 @@ describe('gantryCodec', () => {
     expect(codec.topicFor?.(scope, 'commands')).toBe('line/v1/site-1/gantry/host-eqp/gantry-01/commands');
   });
 
-  it('is sent handoffs only, receipts what the spec receipts, and names each alarm occurrence once', () => {
-    expect(rowOpNames(codec)).toEqual([]);
+  it('is sent handoffs and its state request and restore, receipts what the spec receipts, and names each alarm occurrence once', () => {
+    expect(rowOpNames(codec)).toEqual(['request_gantry_state', 'restore_gantry_state']);
     expect(codec.controlOps).toEqual([]);
     expect(typeof codec.receipt).toBe('function');
     expect(codec.alarmIds).toBe('occurrence');

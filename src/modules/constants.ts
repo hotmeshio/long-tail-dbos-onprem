@@ -111,6 +111,9 @@ export const WORKFLOW = {
   MATERIAL_IN: 'materialIn',
   MATERIAL_OUT: 'materialOut',
   REGISTER_LINER: 'registerLiner',
+  GANTRY_UNLOAD: 'gantryUnload',
+  GANTRY_EXIT: 'gantryExit',
+  GANTRY_STATE: 'gantryState',
 } as const;
 
 /** Handlers the station codec names on a scan or a closing report: taken in place, parked as a workflow when they cannot be. */
@@ -119,7 +122,13 @@ export const HANDLER = {
   PLATE_OUT: 'plateOut',
   MATERIAL_IN: 'materialIn',
   MATERIAL_OUT: 'materialOut',
+  GANTRY_UNLOAD: 'gantryUnload',
+  GANTRY_EXIT: 'gantryExit',
+  GANTRY_STATE: 'gantryState',
 } as const;
+
+/** The printed plates each gantry holds in its nest until it sets them on the outfeed, one entry per gantry. */
+export const GANTRY_NESTS = 'gantry-nests';
 
 /**
  * Glue: the prep station registers each liner with its batch in `glue-liners`
@@ -137,15 +146,16 @@ export const GLUE_POT_LIFE_HOURS = 24;
  */
 export const GANTRY_MOVE = { UNLOAD: 'UNLOAD', LOAD: 'LOAD' } as const;
 export type GantryMove = typeof GANTRY_MOVE[keyof typeof GANTRY_MOVE];
-/** What the gantry reports during an action, in order: the blank plate is seated before the printed one leaves. */
-/** The stage a gantry's placement scan writes on its action: the plate it seated, read. */
-export const GANTRY_STAGE = { PLACED: 'placed' } as const;
+/** The stage that ends a gantry action: a plate placed and read, or an unload that left the bed bare. */
+export const GANTRY_STAGE = { PLACED: 'placed', BARE: 'bare' } as const;
 /** The alarms a gantry raises against an action, carrying its `action_id`: a jam, and a bed with no part (CR-17). */
 export const GANTRY_ALARM = { JAM: 'GANTRY-JAM', NO_PART: 'GANTRY-NO-PART' } as const;
-/** Why an action failed: no plate where one was to be picked, or the gantry gave no code. */
-export const GANTRY_FAIL = { NO_PART_ON_BED: 'no-part-on-bed', MOVE_FAILED: 'gantry-move-failed' } as const;
+/** Why an action failed: no plate where one was to be picked, the gantry gave no code, or the gantry never took the action. */
+export const GANTRY_FAIL = { NO_PART_ON_BED: 'no-part-on-bed', MOVE_FAILED: 'gantry-move-failed', ACTION_LOST: 'gantry-action-lost' } as const;
 /** A failure the gantry found at the printer: the printer needs a person and the gantry carries on. */
 export const isFaultAtPrinter = (code: string | null | undefined): boolean => code === GANTRY_FAIL.NO_PART_ON_BED;
+/** A failure that leaves the gantry sound: the printer asks again and the gantry waits for the next stop. */
+export const isGantrySound = (code: string | null | undefined): boolean => isFaultAtPrinter(code) || code === GANTRY_FAIL.ACTION_LOST;
 /** The plate type a gantry handles when its definition names none: one plate type per gantry. */
 export const PLATE_TYPE_DEFAULT = 'textured-pei';
 /** The recipe a gantry action is sent under. */
@@ -319,6 +329,11 @@ export const LOG_EVENTS = {
   GANTRY_MOVE_STARTED: 'gantry.move.started',
   GANTRY_MOVE_DONE: 'gantry.move.done',
   GANTRY_MOVE_FAILED: 'gantry.move.failed',
+  GANTRY_NEST_RELEASED: 'gantry.nest.released',
+  GANTRY_NEST_REFILLED: 'gantry.nest.refilled',
+  GANTRY_RESTARTED: 'gantry.restarted',
+  GANTRY_NEST_SYNCED: 'gantry.nest.synced',
+  GANTRY_NEST_STRANGER: 'gantry.nest.stranger',
   MACHINE_PROVISIONED: 'site.machine.provisioned',
   MACHINE_UPGRADED: 'site.machine.upgraded',
   MACHINE_CHANGED: 'site.machine.changed',

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ACTION_TYPE } from '../../../../src/fleets/gantry/encode';
-import { ACK_RESULT, COMMUNICATION, DEPARTURE, MESSAGE, SCAN_STATUS, STATUS_REASON } from '../../../../src/fleets/spec';
+import { ACK_RESULT, COMMUNICATION, DEPARTURE, MESSAGE, PLACE_RESULT, SCAN_STATUS, STATUS_REASON } from '../../../../src/fleets/spec';
 import { keysOf, specKeysOf } from '../../../fixtures/spec-keys';
 import { GANTRY_MOVE, LOG_EVENTS } from '../../../../src/modules/constants';
 import { makeGantryHarness as rig } from '../../../helpers/gantry-harness';
@@ -9,10 +9,11 @@ import { makeGantryHarness as rig } from '../../../helpers/gantry-harness';
 afterEach(() => vi.restoreAllMocks());
 
 describe('MockGantry', () => {
-  it('says BIRTH on its telemetry and sends no ready signal: the site sends one action at a time', async () => {
-    const { telemetry, names, gantry, logged } = await rig();
+  it('says BIRTH on its telemetry, then what it holds, and sends no ready signal', async () => {
+    const { telemetry, names, states, gantry, logged } = await rig();
     expect(telemetry()[0]).toMatchObject({ message_name: MESSAGE.CONNECTION_STATUS, status_reason: STATUS_REASON.BIRTH, communication_state: COMMUNICATION.ONLINE });
     expect(names()).toEqual([]);
+    expect(states()).toEqual([expect.objectContaining({ state_known: true, responding_to_uuid: null, nest_capacity: 6 })]);
     expect(logged.contexts(LOG_EVENTS.GANTRY_ONLINE)).toEqual([expect.objectContaining({ machineId: 'gantry-01' })]);
     await gantry.stop();
   });
@@ -29,36 +30,51 @@ describe('MockGantry', () => {
     });
   });
 
-  it('unloads as a swap: product_unload names the plate taken off and the blank seated, the blank is scanned, the printed plate exits', async () => {
+  it('unloads as a swap: the printed plate into the nest, a blank from it seated and read, and nothing on the outfeed yet', async () => {
     const { sendMove, settle, names, events, entered, gantry } = await rig();
     const sent = sendMove({ printer: 'PRN-002', carrierId: 'PL-7' });
     await settle();
-    expect(names()).toEqual([MESSAGE.SCHEDULE_GANTRY_ACK, MESSAGE.PRODUCT_UNLOAD, MESSAGE.PRODUCT_ENTRY_SCAN, MESSAGE.PRODUCT_EXIT]);
+    expect(names()).toEqual([MESSAGE.SCHEDULE_GANTRY_ACK, MESSAGE.PRODUCT_UNLOAD, MESSAGE.PRODUCT_PLACED]);
     const [unload] = events(MESSAGE.PRODUCT_UNLOAD);
     expect(keysOf(unload)).toEqual(specKeysOf(MESSAGE.PRODUCT_UNLOAD));
     expect(unload).toMatchObject({
       action_id: sent.action_id, printer_id: sent.printer_id, printer_location: 'line-01-P02', process_job_id: sent.process_job_id,
-      carrier_id: 'PL-7', action_type: ACTION_TYPE.SWAP, placed_carrier_id: 'PL-NEW', responding_to_uuid: null,
+      carrier_id: 'PL-7', action_type: ACTION_TYPE.SWAP, responding_to_uuid: null,
     });
-    const [scan] = events(MESSAGE.PRODUCT_ENTRY_SCAN);
-    expect(keysOf(scan)).toEqual(specKeysOf('product_entry_scan_placement'));
-    expect(scan).toMatchObject({ action_id: sent.action_id, carrier_id: 'PL-NEW', scan_data: 'PL-NEW', scan_status: SCAN_STATUS.READ });
-    const [exit] = events(MESSAGE.PRODUCT_EXIT);
-    expect(keysOf(exit)).toEqual(specKeysOf(MESSAGE.PRODUCT_EXIT));
-    expect(exit).toMatchObject({ carrier_id: 'PL-7', product_id: 'A-1042-1', process_job_id: sent.process_job_id, departure_reason: DEPARTURE.NORMAL_TRANSFER, destination_station_id: 'mount-01' });
-    expect(entered).toEqual(['PL-7']);
+    const [placed] = events(MESSAGE.PRODUCT_PLACED);
+    expect(keysOf(placed)).toEqual(specKeysOf(MESSAGE.PRODUCT_PLACED));
+    expect(placed).toMatchObject({
+      action_id: sent.action_id, action_type: ACTION_TYPE.SWAP, carrier_id: 'PL-B1', unloaded_carrier_id: 'PL-7',
+      scan_data: 'PL-B1', scan_status: SCAN_STATUS.READ, result: PLACE_RESULT.PASS, reason_code: null,
+    });
+    expect(entered).toEqual([]);
     expect(gantry.position).toBe('line-01-P02');
   });
 
-  it('loads a bare bed: one blank seated and scanned, nothing picked, no exit', async () => {
+  it('loads a bare bed: a blank from the nest seated and read, nothing picked, no exit', async () => {
     const { sendMove, settle, names, events, entered } = await rig();
     const sent = sendMove({ move: GANTRY_MOVE.LOAD, carrierId: null });
     await settle();
     expect(sent).toMatchObject({ action_type: ACTION_TYPE.LOAD, carrier_id: null });
     expect(sent).not.toHaveProperty('allow_swap');
-    expect(names()).toEqual([MESSAGE.SCHEDULE_GANTRY_ACK, MESSAGE.PRODUCT_ENTRY_SCAN]);
-    expect(events(MESSAGE.PRODUCT_ENTRY_SCAN)[0]).toMatchObject({ action_id: sent.action_id, carrier_id: 'PL-NEW', scan_status: SCAN_STATUS.READ });
+    expect(names()).toEqual([MESSAGE.SCHEDULE_GANTRY_ACK, MESSAGE.PRODUCT_PLACED]);
+    expect(events(MESSAGE.PRODUCT_PLACED)[0]).toMatchObject({ action_id: sent.action_id, action_type: ACTION_TYPE.LOAD, carrier_id: 'PL-B1', unloaded_carrier_id: null });
     expect(entered).toEqual([]);
+  });
+
+  it('sets the nest on the outfeed once it has sat idle: an exit per plate, then a refill', async () => {
+    const { sendMove, settle, names, events, entered } = await rig({ releaseIdleMs: 10 });
+    const sent = sendMove({ carrierId: 'PL-7' });
+    await settle();
+    await new Promise((done) => setTimeout(done, 30));
+    await settle();
+    expect(names().slice(3)).toEqual([MESSAGE.PRODUCT_EXIT, MESSAGE.GANTRY_AUTO_START, MESSAGE.GANTRY_AUTO_COMPLETE]);
+    const [exit] = events(MESSAGE.PRODUCT_EXIT);
+    expect(keysOf(exit)).toEqual(specKeysOf(MESSAGE.PRODUCT_EXIT));
+    expect(exit).toMatchObject({ carrier_id: 'PL-7', product_id: 'A-1042-1', process_job_id: sent.process_job_id, departure_reason: DEPARTURE.NORMAL_TRANSFER, destination_station_id: 'mount-01' });
+    expect(events(MESSAGE.GANTRY_AUTO_COMPLETE)[0]).toMatchObject({ action_type: 'refill', refill_reason: 'idle', quantity: 1 });
+    expect(keysOf(events(MESSAGE.GANTRY_AUTO_COMPLETE)[0])).toEqual(specKeysOf(MESSAGE.GANTRY_AUTO_COMPLETE));
+    expect(entered).toEqual(['PL-7']);
   });
 
   it('says graceful shutdown on stop, and leaves a Last Will that reads offline', async () => {

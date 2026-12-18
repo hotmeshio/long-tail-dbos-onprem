@@ -137,25 +137,41 @@ An `offline` printer takes no orders, because the printing broker reads `idling`
 
 ## The gantry moves a plate
 
-The gantry (the print orchestrator) speaks Message Definitions v0.3.0 and takes one action at a time. The site keeps the whole schedule: the gantry broker picks the printer, and the gantry's twin sends one action and waits for its reports before the next. Each action is a handoff to the gantry, and its job id is the action's `action_id`, a UUID every report echoes, so a report finds its action after any restart.
+The gantry (the print orchestrator) speaks Message Definitions v0.3.0. The site keeps the whole schedule: the gantry broker picks the printer, and the gantry's twin sends one action and waits for the report that closes it before the next. Each action is a handoff to the gantry, and its job id is the action's `action_id`, a UUID every report of the action echoes, so a report finds its action after any restart. `product_placed`, `request_gantry_state`, `restore_gantry_state` and `gantry_state` are our placeholders until the final definitions; their names and fields may change.
 
 | # | Message | Body | On the site |
 |---|---|---|---|
-| 1 | `connection_status` | BIRTH, with a Last Will registered at connect; a heartbeat every 60 seconds | The gantry is online |
+| 1 | `connection_status`, then `gantry_state` | BIRTH, with a Last Will registered at connect; a heartbeat every 60 seconds. After every BIRTH the gantry says what it holds | The gantry is online; the site reconciles its record of the nest |
 | 2 | `schedule_gantry` to the gantry | `action_id`, `process_job_id` (the finished print), `printer_id` (the printer's UUID), `printer_location` (`line-01-P01`, which the gantry routes by), `action_type: unload`, `allow_swap: true`, `plate_type`, `carrier_id`: the plate expected on the bed | The action's handoff is sent; the twin's `working` row watches it |
 | 3 | `schedule_gantry_ack` | `ACCEPTED`, or `REJECTED` with `reason_code`; it echoes `action_id`, `printer_id`, `printer_location` and `carrier_id`, and `responding_to_uuid` is the request's `message_id` | The handoff is claimed, or refused |
-| 4 | `product_unload` | `action_type: swap`, `carrier_id`: the printed plate taken off, `placed_carrier_id`: the blank seated in its place | The printer's `harvesting` need resolves as the gantry; the unit's `printing` need resolves with the plate taken off; the printer goes to `idling` on the blank one |
-| 5 | `product_entry_scan` (placement) | `action_id`, `printer_id`, `printer_location`, the blank's `carrier_id`, `scan_status: READ` | Confirms the blank on the watch, in either order with the unload |
-| 6 | `product_exit` | `NORMAL_TRANSFER`, `destination_station_id`, the printed plate and its unit | The printed plate is on the outfeed, on its way to the first station |
-| 7 | `event_receipt` to the gantry | One per `product_unload`, placement scan and `product_exit`, sent once each is saved | |
+| 4 | `product_unload` | `action_type: swap`, `carrier_id`: the printed plate taken off into the nest | The handoff resolves; the plate joins the site's record of the nest (`gantry-nests`) |
+| 5 | `product_placed` | `action_type: swap`, `carrier_id`: the blank seated and read, `unloaded_carrier_id`: the plate taken off, `scan_status`, `result` (`PASS` or `FAIL`), `reason_code` | Closes the action, and the gantry is free for the next. The printer's `harvesting` need resolves as the gantry; the unit's `printing` need resolves with the plate taken off; the printer goes to `idling` on the blank |
+| 6 | `product_exit`, later | `NORMAL_TRANSFER`, `destination_station_id`, the printed plate, its `process_job_id` and its unit, when the nest is released | The plate leaves the record of the nest and the conveyor carries it on |
+| 7 | `event_receipt` to the gantry | One per `product_unload`, `product_placed`, `product_exit` and refill report, sent once each is saved | |
 
-A harvest is `unload` with `allow_swap: true`, so the gantry seats a blank in the same visit and names it. An unload that comes back without a swap (`placed_carrier_id: null`) leaves the bed bare, and the printer asks for a `load`. A printer with a bare bed gets `action_type: load` with `carrier_id: null`: the gantry picks the blank, and its placement scan ends the action. The site seats blanks ahead of work, so a load's `process_job_id` names the plating need rather than an assigned print. A repeated `schedule_gantry` gets its stored acknowledgement again and nothing moves twice. `gantry_auto_start` and `gantry_auto_complete` are receipted and kept in the event stream.
+**The nest.** The gantry carries plates in a small nest: six slots, refilled to five blanks, so one slot is always free for the plate a swap takes off. Printed plates stay in the nest while the gantry works on, and leave together when it is full or has been idle a while: a `product_exit` for each, oldest first, then a refill (`gantry_auto_start`, `gantry_auto_complete`). Five harvests in a row swap; the sixth finds no blank, so its `product_unload` comes back with `action_type: unload`, the bed is left bare and that printer asks for a `load`. A refill finishes before the next action runs. `product_exit` names no action: the site finds the action by its finished print, so the gateway lets the plate go. A plate still in the nest is not on the conveyor, so the mock floor's conveyor carries it to its first station only after its exit.
+
+A printer with a bare bed gets `action_type: load` with `carrier_id: null`: the gantry takes a blank from its nest, and `product_placed` (`action_type: load`) ends the action. The site seats blanks ahead of work, so a load's `process_job_id` names the plating need rather than an assigned print. A repeated `schedule_gantry` gets its stored acknowledgement again and nothing moves twice.
+
+**Its state.** The site asks the gantry what it holds with `request_gantry_state`, as a command row the twin parks when it starts and whenever the gantry comes back online. The gantry answers with `gantry_state` naming the request:
+
+| Field | What it says |
+|---|---|
+| `state_known` | False when the gantry came back without its memory of the nest |
+| `mode` | `IDLE`, `WORKING`, `RELEASING` or `REFILLING` |
+| `current_action` | `action_id`, `action_type`, `printer_location` and `stage` of the action under way |
+| `queued_actions` | The `action_id`s it has taken and not started |
+| `gripper_carrier_id` | A plate it still grips, such as one it held when it jammed |
+| `nest_capacity`, `nest` | Each slot: `slot`, `content` (`PRINTED`, `BLANK` or `EMPTY`), `carrier_id`, and for a printed plate its `action_id`, `process_job_id`, `product_id` and `unloaded_at` |
+| `magazine_blanks` | Blanks left in the magazine, when it counts them |
+
+The gantry is the truth for what is physically in its nest: its word replaces the site's record, plates the record held that it no longer has are taken as gone, and plates the record never had are logged. A gantry that says `state_known: false` is sent `restore_gantry_state` with the plates the site recorded, oldest first, and answers with `gantry_state`, so each later `product_exit` names its unit. An action the twin's watch heard nothing of is settled by the gantry's word: its plate in the nest means the unload is done (the bed is taken as bare, so the printer asks for a load); an action still queued is watched once more; one the gantry never took is lost (`gantry-action-lost`), the printer asks again, and the gantry goes back to `waiting`.
 
 Where v0.3.0 leaves a gap, the site holds these positions:
 
 - **Duplicates by `message_id` alone.** A resend keeps its `message_id` and counts itself in `retry`; deduplicating on `message_id + retry` (CR-07) would read a resend as new and could repeat a move.
 - **An alarm names its action.** A gantry alarm that stops an action carries its `action_id` (and the plate it held, if any), so the failure ties to the action. `GANTRY-NO-PART` reads as `no-part-on-bed`.
-- **`placed_carrier_id` is the new plate.** The placement scan confirms it; when the unload does not name it, the scan's plate is taken.
+- **One report closes an action.** `product_placed` closes a swap or a load and names both plates, so it stands alone if the unload before it is missed; an unload with no blank closes at its `product_unload`.
 - **The plate read is the truth.** A plate taken off that differs from the one expected is recorded as `carrier-mismatch`, and the unit carries on with the plate read.
 
 | What happens | On the site |
@@ -166,7 +182,7 @@ Where v0.3.0 leaves a gap, the site holds these positions:
 | The gantry jams (`alarm_occurred` `GANTRY-JAM` with the action's `action_id`) | The action fails and the gantry goes to `gantry-servicing`. When the alarm names a plate it held, the bed is bare: the unit's `printing` need is lost, so the unit goes to automated reviewing, and the printer asks for a blank in `plating`. With no plate held, the need is posted again |
 | A warning about the action (`alarm_occurred` `WARNING` or `INFO` with the action's `action_id`, such as a printer that is not in its cubby) | The gantry did not stop and carries on. The action fails with the alarm's code; on a harvest the print is given up and the unit goes to automated reviewing. The printer goes to `print-servicing` rather than asking the gantry again, and the gantry goes back to `waiting`. A warning that names no action is recorded only |
 
-On the mock floor, a [floor trial](trials.md) has the gantry misread a pickup, find no part on the plate, reject the action, or jam under a `CRITICAL` alarm.
+On the mock floor, a [floor trial](trials.md) has the gantry misread a pickup, find no part on the plate, reject the action, jam under a `CRITICAL` alarm, or restart with plates in its nest. The `nest` trial runs six harvests at once through a full nest.
 
 ## The line's route
 
@@ -259,7 +275,7 @@ Each fleet offers the commands its machines take, and the form for each one carr
 | `chamber-light` | `mode`: `on` or `off` | `system.ledctrl` for `chamber_light` |
 | `snapshot` | | `pushing.pushall`: a full report |
 
-**The gantry** is sent one action at a time as `process_job_create` (see [The gantry moves a plate](#the-gantry-moves-a-plate)). It takes no commands from the dashboard: its actions come from the gantry broker, one handoff each.
+**The gantry** is sent one action at a time as `schedule_gantry` (see [The gantry moves a plate](#the-gantry-moves-a-plate)); its actions come from the gantry broker, one handoff each. From its row, a person can ask it for its state (`request_gantry_state`) or restore the plates in its nest (`restore_gantry_state`).
 
 **Stations** take the job that answers a scan, and the answer to a liner of glue scanned into a bay.
 
