@@ -19,6 +19,14 @@ export const manualStorySalesOrder: StorySalesOrder = { salesOrderId: 'S-1002', 
 /** Both stories, one per line. */
 export const storySalesOrders: StorySalesOrder[] = [storySalesOrder, manualStorySalesOrder];
 
+/** A one-item story sales order: `S-2001` makes its units of `A-2001`. */
+export function storySalesOrderOf(salesOrderId: string, units: number): StorySalesOrder {
+  const number = /^S-(\d+)$/.exec(salesOrderId)?.[1];
+  if (!number) throw new Error(`a story sales order id is S- and a number, got "${salesOrderId}"`);
+  if (!Number.isInteger(units) || units < 1) throw new Error(`a story sales order makes 1 unit or more, got "${units}"`);
+  return { salesOrderId, items: [{ orderId: `A-${number}`, quantity: units }] };
+}
+
 const ORDER = { FRAME_STYLE: 'round-48', LENS_MATERIAL: 'polycarbonate', COATING: 'anti-glare', LOT_NUMBER: 'LOT-4417', PD: 63 } as const;
 const PROFILE: ManufacturingProfile = { printerModel: 'P1S', filament: 'PLA', nozzle: NOZZLE_DEFAULT };
 const RIGHT: Eye = { sphere: -1.25, cylinder: -0.5, axis: 90, add: 0 };

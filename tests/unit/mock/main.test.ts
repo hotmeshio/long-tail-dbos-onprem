@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { floorFleets, nestSettings, oneMachine, parseCount } from '../../../mock/main';
+import { floorFleets, nestSettings, oneMachine, parseCount, playsFloor } from '../../../mock/main';
 import { FLEET } from '../../../src/modules/constants';
 
 const fleets = floorFleets('site-9');
@@ -14,6 +14,18 @@ describe('parseCount', () => {
   it('throws on a negative or fractional count', () => {
     expect(() => parseCount('STATION_CAPACITY', '-1')).toThrow('STATION_CAPACITY must be a whole number of 0 or more, got "-1"');
     expect(() => parseCount('STATION_CAPACITY', '1.5')).toThrow('got "1.5"');
+  });
+});
+
+describe('playsFloor', () => {
+  it('plays the tutorial floor, named or by default, and never a file floor', () => {
+    expect(playsFloor({})).toBe(true);
+    expect(playsFloor({ SITE_FLOOR: 'tutorial' })).toBe(true);
+    expect(playsFloor({ SITE_FLOOR: 'file' })).toBe(false);
+  });
+
+  it('throws on a floor it does not know', () => {
+    expect(() => playsFloor({ SITE_FLOOR: 'lab' })).toThrow('SITE_FLOOR must be one of tutorial, file, got "lab"');
   });
 });
 

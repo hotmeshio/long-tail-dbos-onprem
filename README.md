@@ -294,6 +294,7 @@ Sales orders come from one of two places.
 
 ```bash
 docker compose exec app npm run seed:story
+docker compose exec app npm run seed:story -- S-2001 2   # one more sales order: two units of A-2001
 ```
 
 Each sales order starts as a `salesOrderPipeline` run with the workflow id `story-<salesOrderId>`, and the brokers, machines and twins take it from there. Every unit of `S-1001` ends in `packaging` with the bag open in `collating`, waiting for Pat. `S-1002` waits in `batch-harvesting` for Hana once its three frames have printed, each frame on its own row in `print-harvesting`. A sales order that already has a run keeps it, so the script is safe to run again. It runs where the app runs, because the app serves the staged files from `WORK_DIR`.

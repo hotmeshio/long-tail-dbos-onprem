@@ -4,9 +4,17 @@ import { log } from '../src/lib/logger';
 import { dbosSystemDatabaseUrl, loadConfig } from '../src/modules/config';
 import { LOG_EVENTS, TASK_QUEUE, WORKFLOW } from '../src/modules/constants';
 import type { ManufacturingRuns } from '../src/brokers/cloud-intake';
-import { seedStory, storySalesOrders } from '../src/services/story';
+import { seedStory, storySalesOrderOf, storySalesOrders } from '../src/services/story';
 
 try { require('dotenv/config'); } catch { /* env comes from the platform */ }
+
+/**
+ * Start the story sales orders, or one sales order of a number of units.
+ *
+ *   npm run seed:story                 S-1001 and S-1002
+ *   npm run seed:story -- S-2001 2     S-2001: two units of A-2001
+ */
+const [salesOrderId, units = '1'] = process.argv.slice(2);
 
 /** Runs started through the DBOS client: the running site picks them up from its queue. */
 function clientRuns(client: DBOSClient, appVersion: string): ManufacturingRuns {
@@ -25,7 +33,8 @@ async function main(): Promise<void> {
   const client = await DBOSClient.create({ systemDatabaseUrl: dbosSystemDatabaseUrl(config) });
   try {
     const deps = { runs: clientRuns(client, config.dbos.appVersion), workDir: config.assets.workDir };
-    for (const order of storySalesOrders) log(LOG_EVENTS.STORY_DONE, { ...await seedStory(deps, order) });
+    const orders = salesOrderId ? [storySalesOrderOf(salesOrderId, Number(units))] : storySalesOrders;
+    for (const order of orders) log(LOG_EVENTS.STORY_DONE, { ...await seedStory(deps, order) });
   } finally {
     await client.destroy();
   }

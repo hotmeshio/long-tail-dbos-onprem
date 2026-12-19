@@ -309,6 +309,7 @@ export const LOG_EVENTS = {
   LOOKUPS_PUBLISHED: 'site.lookups.published',
   SHUTDOWN_ERROR: 'site.shutdown.error',
   FATAL: 'site.fatal',
+  MOCK_FLOOR_SKIPPED: 'mock.floor.skipped',
   PRINTER_ONLINE: 'printer.online',
   PRINTER_UNREACHABLE: 'printer.unreachable',
   PRINTER_READY_UNSENT: 'printer.ready_unsent',

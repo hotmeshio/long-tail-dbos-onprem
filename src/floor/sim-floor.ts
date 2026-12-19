@@ -25,6 +25,8 @@ export interface SimPrinter { name: string; port: number; cubby: Cubby }
 export interface SimFloor { siteId: string; machines: MachineRequest[]; env: Record<string, string> }
 
 const CUBBY = /^(.+)-(\d+)-([LR])-(\d+)-(\d+)$/;
+/** The simulator's access code for a printer is this base plus the printer's position. */
+export const SIM_ACCESS_CODE_BASE = 10_000_000;
 
 /** A cubby name read as its site and rack place; null for any other name. */
 export function readCubby(name: string): { siteId: string; cubby: Cubby } | null {
@@ -70,6 +72,7 @@ export function simFloor(compose: string, options: SimFloorOptions): SimFloor {
     SITE_FLOOR: 'file',
     BAMBU_HOSTS: `*:${options.host}`,
     BAMBU_MQTT_PORTS: printers.map(({ name, port }) => `${name}:${port}`).join(','),
+    BAMBU_ACCESS_CODES: printers.map(({ name, cubby }) => `${name}:${SIM_ACCESS_CODE_BASE + positionOf(cubby)}`).join(','),
     ...(ftpsBase
       ? { BAMBU_FTPS: 'on', BAMBU_FTPS_PORTS: printers.map(({ name, cubby }) => `${name}:${ftpsBase + positionOf(cubby) - 1}`).join(',') }
       : { BAMBU_FTPS: 'off' }),

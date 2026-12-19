@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ASSET, LOG_EVENTS, manufacturingKey, storyRunId } from '../../../src/modules/constants';
 import { LINE, lineOfSalesOrder } from '../../../src/modules/manual-line';
-import { manualStorySalesOrder, seedStory, stageStorySalesOrder, storySalesOrder, storySalesOrders, type StoryDeps } from '../../../src/services/story';
+import { manualStorySalesOrder, seedStory, stageStorySalesOrder, storySalesOrder, storySalesOrderOf, storySalesOrders, type StoryDeps } from '../../../src/services/story';
 import { spyOnLog } from '../../helpers/log-spy';
 import { sha256Of } from '../../helpers/order-fixtures';
 import { makeWorkDir, type TempWorkDir } from '../../helpers/temp-work-dir';
@@ -60,6 +60,18 @@ describe('stageStorySalesOrder', () => {
   it('stages the same files for the same sales order every time', async () => {
     const first = await stageStorySalesOrder(work.path, SALES_ORDER_ID, ITEMS);
     expect(await stageStorySalesOrder(work.path, SALES_ORDER_ID, ITEMS)).toEqual(first);
+  });
+});
+
+describe('storySalesOrderOf', () => {
+  it('makes the units of the order that shares the sales order number', () => {
+    expect(storySalesOrderOf('S-2001', 2)).toEqual({ salesOrderId: 'S-2001', items: [{ orderId: 'A-2001', quantity: 2 }] });
+  });
+
+  it('throws on an id with no number, or on no units', () => {
+    expect(() => storySalesOrderOf('2001', 1)).toThrow('a story sales order id is S- and a number, got "2001"');
+    expect(() => storySalesOrderOf('S-2001', 0)).toThrow('a story sales order makes 1 unit or more, got "0"');
+    expect(() => storySalesOrderOf('S-2001', Number('two'))).toThrow('got "NaN"');
   });
 });
 

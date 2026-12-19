@@ -48,10 +48,11 @@ describe('simFloor', () => {
     });
   });
 
-  it('points the site at the simulator, with no FTPS', () => {
+  it('points the site at the simulator with each printer\'s access code, and no FTPS', () => {
     expect(simFloor(COMPOSE, OPTIONS).env).toEqual({
       SITE_ID: 'acme', LINES: 'cell-0', SITE_FLOOR: 'file', BAMBU_HOSTS: '*:10.0.0.9',
-      BAMBU_MQTT_PORTS: 'acme-0-L-0-0:9100,acme-0-R-0-0:9101,acme-0-L-0-1:9106', BAMBU_FTPS: 'off',
+      BAMBU_MQTT_PORTS: 'acme-0-L-0-0:9100,acme-0-R-0-0:9101,acme-0-L-0-1:9106',
+      BAMBU_ACCESS_CODES: 'acme-0-L-0-0:10000001,acme-0-R-0-0:10000002,acme-0-L-0-1:10000007', BAMBU_FTPS: 'off',
     });
   });
 });

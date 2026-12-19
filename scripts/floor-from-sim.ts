@@ -5,11 +5,9 @@ import { simFloor } from '../src/floor/sim-floor';
 
 /**
  * Write a floor file from a simulator's compose file, and print the settings
- * that point the site at it.
+ * that point the site at it, the printers' access codes among them.
  *
- *   npx tsx scripts/floor-from-sim.ts <compose.yml> <host> [ftps base port|off] [line] [gantry] [covering] [trimming]
- *
- * The access codes come from the simulator's bambu_env.txt, added to .env beside these.
+ *   npx tsx scripts/floor-from-sim.ts <compose.yml> <host> [ftps base port|off] [line] [gantry] [covering] [trimming] > .env
  */
 const [composePath, host, ftps = 'off', line = 'cell-0', gantry = 'gantry-01', covering = 'gluer-01', trimming = 'trimmer-01'] = process.argv.slice(2);
 if (!composePath || !host) throw new Error('usage: floor-from-sim.ts <compose.yml> <host> [ftps base port|off] [line] [gantry] [covering] [trimming]');

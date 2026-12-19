@@ -24,8 +24,9 @@ services:
       NATS_WS_TARGET: ws://nats:9222
       DBOS__APPVERSION: ${DBOS__APPVERSION:-onprem-v1}
       CLOUD_URL: ${CLOUD_URL:-http://host.docker.internal:3600}
-      CLOUD_API_KEY: ${CLOUD_API_KEY:-}
-      CLOUD_BOT_ID: ${CLOUD_BOT_ID:-}
+      # Placeholders until a cloud is connected: the intake broker logs each pass it cannot make.
+      CLOUD_API_KEY: ${CLOUD_API_KEY:-no-cloud}
+      CLOUD_BOT_ID: ${CLOUD_BOT_ID:-no-cloud}
       REPORT_RETRY_BASE_SECONDS: ${REPORT_RETRY_BASE_SECONDS:-2}
       REPORT_RETRY_CAP_SECONDS: ${REPORT_RETRY_CAP_SECONDS:-10}
       WORK_DIR: /work
@@ -98,6 +99,8 @@ services:
     command: ["npx", "tsx", "mock/main.ts"]
     environment:
       SITE_ID: ${SITE_ID:-site-1}
+      # A file floor's machines are real or simulated, so the mocks stay off.
+      SITE_FLOOR: ${SITE_FLOOR:-tutorial}
       MACHINE_MQTT_URL: mqtt://nats:1883
       MACHINE_MQTT_PROTOCOL: "4"
       MACHINE_MQTT_USERNAME: "{clientId}"

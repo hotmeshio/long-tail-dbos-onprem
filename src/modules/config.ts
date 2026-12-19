@@ -49,7 +49,7 @@ export function topicRoots(env: Env = process.env): TopicRoots {
   return { spec: envStr(env, 'MACHINE_TOPIC_ROOT', TOPIC_ROOT_DEFAULT), printer: envStr(env, 'PRINTER_TOPIC_ROOT', TOPIC_ROOT_DEFAULT) };
 }
 
-function envFloor(env: Env): FloorName | undefined {
+export function envFloor(env: Env): FloorName | undefined {
   const raw = env.SITE_FLOOR;
   if (!raw) return undefined;
   const floors: string[] = Object.values(FLOOR);

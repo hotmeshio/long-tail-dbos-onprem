@@ -2,8 +2,8 @@ import { Machines, type FleetDef, type MachineDef } from '@hotmeshio/long-tail';
 
 import { tutorialFloor } from '../src/floor/tutorial-floor';
 import { log } from '../src/lib/logger';
-import { loadMachineMqtt, topicRoots, type MachineMqttConfig } from '../src/modules/config';
-import { LOG_EVENTS, PROCESS } from '../src/modules/constants';
+import { envFloor, loadMachineMqtt, topicRoots, type MachineMqttConfig } from '../src/modules/config';
+import { FLOOR, LOG_EVENTS, PROCESS } from '../src/modules/constants';
 import { Floor } from './floor';
 import { printerLogin, printerMqttPort } from '../src/floor/printer-access';
 import { MockGantry, MockPrinter, MockStation, printerTls, type GantrySettings, type MachineSettings } from './machines';
@@ -33,6 +33,9 @@ export function parseCount(name: string, raw: string | undefined): number {
   if (!Number.isInteger(count) || count < 0) throw new Error(`${name} must be a whole number of 0 or more, got "${raw}"`);
   return count;
 }
+
+/** The mocks play the tutorial floor only: a file floor's machines are real or simulated. */
+export const playsFloor = (env: NodeJS.ProcessEnv): boolean => envFloor(env) !== FLOOR.FILE;
 
 /** The tutorial floor's machines, one fleet per fleet id. */
 export function floorFleets(siteId: string): FleetDef[] {
@@ -106,6 +109,10 @@ function machinesOf(fleet: FleetDef, mqtt: MachineMqttConfig, floor: Floor, prog
 }
 
 async function main(): Promise<void> {
+  if (!playsFloor(process.env)) {
+    log(LOG_EVENTS.MOCK_FLOOR_SKIPPED, { floor: process.env.SITE_FLOOR });
+    return;
+  }
   const mqtt = loadMachineMqtt();
   const siteId = process.env.SITE_ID || DEFAULTS.SITE_ID;
   const programs = new Programs(siteId);
