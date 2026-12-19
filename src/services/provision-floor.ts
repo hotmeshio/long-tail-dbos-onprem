@@ -6,10 +6,10 @@ import { FLOOR, type FloorName } from '../modules/constants';
 /** Runs the provisioning of one machine and names it. */
 export type ProvisionRun = (machine: MachineRequest) => Promise<{ machineId: string }>;
 
-/** The machines of a named floor: the tutorial's, or those a file declares. */
-export function floorMachines(floor: FloorName, file?: string): MachineRequest[] {
+/** The machines of a named floor: the tutorial's, or those a file declares for this site. */
+export function floorMachines(floor: FloorName, siteId: string, file?: string): MachineRequest[] {
   if (floor === FLOOR.TUTORIAL) return tutorialMachines;
-  if (floor === FLOOR.FILE && file) return readFloorFile(file);
+  if (floor === FLOOR.FILE && file) return readFloorFile(file, siteId);
   throw new Error(floor === FLOOR.FILE ? 'SITE_FLOOR=file needs SITE_FLOOR_FILE' : `no floor is named "${floor}"`);
 }
 

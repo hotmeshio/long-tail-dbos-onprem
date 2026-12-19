@@ -1,4 +1,5 @@
 import { FLEET, PROCESS } from '../modules/constants';
+import { SITE_TOKEN } from './floor-file';
 import type { MachineRequest } from './machine-request';
 import { PRINTER_SIDE, positionOf, type Cubby } from './printer-identity';
 
@@ -53,14 +54,16 @@ export function simPrinters(compose: string): SimPrinter[] {
   return printers;
 }
 
-/** The floor file's machines and the settings the site needs to reach them. */
+/** The floor file's machines, printers named under `{site}`, and the settings the site needs to reach them. */
 export function simFloor(compose: string, options: SimFloorOptions): SimFloor {
   const printers = simPrinters(compose);
   if (!printers.length) throw new Error('the compose file names no printers');
   const siteId = readCubby(printers[0].name)!.siteId;
   const { line } = options;
+  // The file names each printer after whichever site runs it
+  const named = (name: string) => `${SITE_TOKEN}${name.slice(siteId.length)}`;
   const machines: MachineRequest[] = [
-    ...printers.map(({ name, cubby }) => ({ fleetId: FLEET.PRINTER, machineId: name, serialNumber: name, position: positionOf(cubby), line })),
+    ...printers.map(({ name, cubby }) => ({ fleetId: FLEET.PRINTER, machineId: named(name), serialNumber: named(name), position: positionOf(cubby), line })),
     { fleetId: FLEET.GANTRY, machineId: options.gantry, serialNumber: options.gantry, line },
     { fleetId: FLEET.COVERER, machineId: options.covering, serialNumber: options.covering, process: PROCESS.COVERING, recipe: 'REC-COVER-STD', line },
     { fleetId: FLEET.TRIMMER, machineId: options.trimming, serialNumber: options.trimming, process: PROCESS.TRIMMING, recipe: 'REC-TRIM-STD', line },
@@ -71,11 +74,15 @@ export function simFloor(compose: string, options: SimFloorOptions): SimFloor {
     LINES: line,
     SITE_FLOOR: 'file',
     BAMBU_HOSTS: `*:${options.host}`,
-    BAMBU_MQTT_PORTS: printers.map(({ name, port }) => `${name}:${port}`).join(','),
-    BAMBU_ACCESS_CODES: printers.map(({ name, cubby }) => `${name}:${SIM_ACCESS_CODE_BASE + positionOf(cubby)}`).join(','),
-    ...(ftpsBase
-      ? { BAMBU_FTPS: 'on', BAMBU_FTPS_PORTS: printers.map(({ name, cubby }) => `${name}:${ftpsBase + positionOf(cubby) - 1}`).join(',') }
-      : { BAMBU_FTPS: 'off' }),
+    BAMBU_MQTT_PORTS: mqttPorts(printers),
+    BAMBU_ACCESS_CODES: `*:${SIM_ACCESS_CODE_BASE}+`,
+    ...(ftpsBase ? { BAMBU_FTPS: 'on', BAMBU_FTPS_PORTS: `*:${ftpsBase - 1}+` } : { BAMBU_FTPS: 'off' }),
   };
   return { siteId, machines, env };
+}
+
+/** One base for every printer's broker port when each is its rack position past it, else each printer's own. */
+function mqttPorts(printers: SimPrinter[]): string {
+  const bases = new Set(printers.map(({ port, cubby }) => port - positionOf(cubby)));
+  return bases.size === 1 ? `*:${[...bases][0]}+` : printers.map(({ name, port }) => `${name}:${port}`).join(',');
 }

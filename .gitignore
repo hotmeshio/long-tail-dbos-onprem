@@ -10,4 +10,5 @@ CLAUDE.md
 cdk.out
 work
 floors/*.json
+!floors/sim.json
 deploy/cdk/cdk.context.json

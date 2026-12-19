@@ -123,7 +123,7 @@ async function main(): Promise<void> {
     const declared = { siteId: config.siteId, fleets: Object.values(FLEET), roles: declaredRoles, people: people.map((person) => person.externalId) };
     log(LOG_EVENTS.ACCOUNTS_RETIRED, { ...await retireStaleAccounts(declared, accountRegistry) });
     log(LOG_EVENTS.ROLES_RETIRED, { ...await retireStaleRoles(declaredRoles, roleRegistry) });
-    const floor = floorMachines(config.floor, config.floorFile);
+    const floor = floorMachines(config.floor, config.siteId, config.floorFile);
     const machines = await provisionFloor(floor, provisionMachineWorkflow);
     log(LOG_EVENTS.FLOOR_PROVISIONED, { floor: config.floor, machines });
     // The floor has no glue prep station, so the site registers each gluing station's liner itself

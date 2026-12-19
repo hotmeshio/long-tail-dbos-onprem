@@ -262,11 +262,13 @@ The manual line is the same site with a different floor. A sales order with an e
 
 One laptop runs the whole floor: the site, a mock of every machine, and a seeded sales order.
 
-Copy `.env.example` to `.env`, then start the site:
+Start the site; with no `.env`, compose supplies every default:
 
 ```bash
 docker compose up -d --build
 ```
+
+To run the site against a printer-farm simulator instead of the mocks, see [Floor files](floors/README.md#from-a-simulator).
 
 With `SITE_FLOOR=tutorial`, the compose default, the site provisions the tutorial floor at start: it runs the `provisionMachine` workflow once per machine, one at a time, before it takes its first sales order. Each run adds the machine to its fleet and starts its twin; a machine already on the floor keeps its twin. `npm run floor:provision` does the same against a running site.
 
@@ -358,4 +360,4 @@ The tests mirror the source tree: `tests/unit/workflows/twins/printer/printer-st
 
 ## Configuration
 
-`.env.example` lists every variable with its local default. Each node runs as its own DBOS executor, `<SITE_ID>-<NODE_ID>`: the same across its restarts, so it recovers its own runs, and a live node takes over the runs of a node that has stopped ([long-tail-dbos](https://github.com/hotmeshio/long-tail-dbos#run-it-on-more-than-one-node)). `LINES` lists the site's manufacturing lines (`line-01,line-02` in compose). `LABEL_PRINTER` names the label printer by the manual line's printers as `host:port`; unset, bag labels are written to the log.
+`.env.example` lists every variable with its local default, and sets the simulator floor ([Floor files](floors/README.md#from-a-simulator)). Each node runs as its own DBOS executor, `<SITE_ID>-<NODE_ID>`: the same across its restarts, so it recovers its own runs, and a live node takes over the runs of a node that has stopped ([long-tail-dbos](https://github.com/hotmeshio/long-tail-dbos#run-it-on-more-than-one-node)). `LINES` lists the site's manufacturing lines (`line-01,line-02` in compose). `LABEL_PRINTER` names the label printer by the manual line's printers as `host:port`; unset, bag labels are written to the log.

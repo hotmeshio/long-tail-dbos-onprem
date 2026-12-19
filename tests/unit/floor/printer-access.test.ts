@@ -43,6 +43,14 @@ describe('printerBroker', () => {
     expect(() => printerMqttPort('gantry', { BAMBU_MQTT_PORTS: '*:8800+' })).toThrow('BAMBU_MQTT_PORTS has no valid port for printer gantry: "8800+"');
   });
 
+  it('numbers a printer named by its cubby by its rack position, for its ports and its access code', () => {
+    const env = { BAMBU_MQTT_PORTS: '*:9099+', BAMBU_FTPS_PORTS: '*:9399+', BAMBU_ACCESS_CODES: '*:10000000+' };
+    expect(printerMqttPort('acme-0-L-0-0', env)).toBe(9100);
+    expect(printerLogin('acme-0-R-1-16', env)).toEqual({ port: 9499, code: '10000100' });
+    expect(printerLogin('p1s-07', { BAMBU_ACCESS_CODES: '*:100+' }).code).toBe('107');
+    expect(() => printerLogin('gantry', env)).toThrow('BAMBU_ACCESS_CODES names no access code for printer gantry');
+  });
+
   it('checks the printer\'s certificate against Bambu\'s CA, by chain alone, when the site has it', () => {
     expect(printerBroker('p1s-02', { ...env, BAMBU_CA_FILE: '/certs/bambu-ca.pem' })).toMatchObject({ verifyServer: 'chain', caFile: '/certs/bambu-ca.pem' });
   });

@@ -32,27 +32,29 @@ describe('simPrinters', () => {
 });
 
 describe('simFloor', () => {
-  it('names each printer by its cubby, at the position of its rack place, beside the gantry and the two stations', () => {
+  it('names each printer by its cubby under {site}, at the position of its rack place, beside the gantry and the two stations', () => {
     const floor = simFloor(COMPOSE, OPTIONS);
     expect(floor.siteId).toBe('acme');
     expect(floor.machines.map((m) => [m.fleetId, m.machineId, m.position ?? null])).toEqual([
-      [FLEET.PRINTER, 'acme-0-L-0-0', 1], [FLEET.PRINTER, 'acme-0-R-0-0', 2], [FLEET.PRINTER, 'acme-0-L-0-1', 7],
+      [FLEET.PRINTER, '{site}-0-L-0-0', 1], [FLEET.PRINTER, '{site}-0-R-0-0', 2], [FLEET.PRINTER, '{site}-0-L-0-1', 7],
       [FLEET.GANTRY, 'gantry-01', null], [FLEET.COVERER, 'gluer-01', null], [FLEET.TRIMMER, 'trimmer-01', null],
     ]);
     expect(floor.machines.every((m) => m.line === 'cell-0' && m.serialNumber === m.machineId)).toBe(true);
   });
 
-  it('names each printer\'s FTPS port from the first, in rack order, when the simulator serves FTPS', () => {
-    expect(simFloor(COMPOSE, { ...OPTIONS, ftpsBase: 9400 }).env).toMatchObject({
-      BAMBU_FTPS: 'on', BAMBU_FTPS_PORTS: 'acme-0-L-0-0:9400,acme-0-R-0-0:9401,acme-0-L-0-1:9406',
+  it('bases each printer\'s FTPS port on its rack position when the simulator serves FTPS', () => {
+    expect(simFloor(COMPOSE, { ...OPTIONS, ftpsBase: 9400 }).env).toMatchObject({ BAMBU_FTPS: 'on', BAMBU_FTPS_PORTS: '*:9399+' });
+  });
+
+  it('points the site at the simulator by rack position, naming no site, and no FTPS', () => {
+    expect(simFloor(COMPOSE, OPTIONS).env).toEqual({
+      SITE_ID: 'acme', LINES: 'cell-0', SITE_FLOOR: 'file', BAMBU_HOSTS: '*:10.0.0.9',
+      BAMBU_MQTT_PORTS: '*:9099+', BAMBU_ACCESS_CODES: '*:10000000+', BAMBU_FTPS: 'off',
     });
   });
 
-  it('points the site at the simulator with each printer\'s access code, and no FTPS', () => {
-    expect(simFloor(COMPOSE, OPTIONS).env).toEqual({
-      SITE_ID: 'acme', LINES: 'cell-0', SITE_FLOOR: 'file', BAMBU_HOSTS: '*:10.0.0.9',
-      BAMBU_MQTT_PORTS: 'acme-0-L-0-0:9100,acme-0-R-0-0:9101,acme-0-L-0-1:9106',
-      BAMBU_ACCESS_CODES: 'acme-0-L-0-0:10000001,acme-0-R-0-0:10000002,acme-0-L-0-1:10000007', BAMBU_FTPS: 'off',
-    });
+  it('names each printer\'s broker port when they do not follow rack positions', () => {
+    const uneven = `services:\n${service('acme-0-L-0-0', 9100)}${service('acme-0-R-0-0', 9200)}`;
+    expect(simFloor(uneven, OPTIONS).env.BAMBU_MQTT_PORTS).toBe('acme-0-L-0-0:9100,acme-0-R-0-0:9200');
   });
 });

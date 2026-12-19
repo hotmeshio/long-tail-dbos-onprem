@@ -15,11 +15,18 @@ describe('readFloorFile', () => {
   it('reads the machines a file declares', () => {
     const path = join(mkdtempSync(join(tmpdir(), 'floor-')), 'floor.json');
     writeFileSync(path, JSON.stringify({ machines: [GANTRY, GLUER, printer(1)] }));
-    expect(readFloorFile(path).map((machine) => machine.machineId)).toEqual(['gantry-01', 'gluer-01', 'p1s-001']);
+    expect(readFloorFile(path, 'acme').map((machine) => machine.machineId)).toEqual(['gantry-01', 'gluer-01', 'p1s-001']);
+  });
+
+  it('names each machine named under {site} after the site that reads it', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'floor-')), 'floor.json');
+    writeFileSync(path, JSON.stringify({ machines: [{ ...printer(1), machineId: '{site}-0-L-0-0', serialNumber: '{site}-0-L-0-0' }] }));
+    expect(readFloorFile(path, 'acme')[0]).toMatchObject({ machineId: 'acme-0-L-0-0', serialNumber: 'acme-0-L-0-0' });
+    expect(readFloorFile(path, 'beta')[0].machineId).toBe('beta-0-L-0-0');
   });
 
   it('throws on a file it cannot read as JSON, naming it', () => {
-    expect(() => readFloorFile('/nowhere/floor.json')).toThrow('SITE_FLOOR_FILE /nowhere/floor.json is not readable JSON');
+    expect(() => readFloorFile('/nowhere/floor.json', 'acme')).toThrow('SITE_FLOOR_FILE /nowhere/floor.json is not readable JSON');
   });
 });
 

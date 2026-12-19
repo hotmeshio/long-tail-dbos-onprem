@@ -13,18 +13,18 @@ const machine = (machineId: string): MachineRequest => ({ fleetId: FLEET.GANTRY,
 
 describe('floorMachines', () => {
   it('lists the machines of the tutorial floor', () => {
-    expect(floorMachines(FLOOR.TUTORIAL)).toBe(tutorialMachines);
+    expect(floorMachines(FLOOR.TUTORIAL, 'site-1')).toBe(tutorialMachines);
   });
 
-  it('lists the machines a floor file declares', () => {
+  it('lists the machines a floor file declares, named for the site', () => {
     const path = join(mkdtempSync(join(tmpdir(), 'floor-')), 'floor.json');
-    writeFileSync(path, JSON.stringify({ machines: [{ ...machine('gantry-01'), line: 'cell-0' }] }));
-    expect(floorMachines(FLOOR.FILE, path)).toEqual([{ fleetId: FLEET.GANTRY, machineId: 'gantry-01', line: 'cell-0' }]);
+    writeFileSync(path, JSON.stringify({ machines: [{ ...machine('{site}-gantry'), line: 'cell-0' }] }));
+    expect(floorMachines(FLOOR.FILE, 'acme', path)).toEqual([{ fleetId: FLEET.GANTRY, machineId: 'acme-gantry', line: 'cell-0' }]);
   });
 
   it('throws for a floor it does not know, or a file floor with no file', () => {
-    expect(() => floorMachines('attic' as FloorName)).toThrow('no floor is named "attic"');
-    expect(() => floorMachines(FLOOR.FILE)).toThrow('SITE_FLOOR=file needs SITE_FLOOR_FILE');
+    expect(() => floorMachines('attic' as FloorName, 'site-1')).toThrow('no floor is named "attic"');
+    expect(() => floorMachines(FLOOR.FILE, 'site-1')).toThrow('SITE_FLOOR=file needs SITE_FLOOR_FILE');
   });
 });
 

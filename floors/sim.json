@@ -1,0 +1,726 @@
+{
+  "machines": [
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-0-0",
+      "serialNumber": "{site}-0-L-0-0",
+      "position": 1,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-0-0",
+      "serialNumber": "{site}-0-R-0-0",
+      "position": 2,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-1-0",
+      "serialNumber": "{site}-0-L-1-0",
+      "position": 3,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-1-0",
+      "serialNumber": "{site}-0-R-1-0",
+      "position": 4,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-2-0",
+      "serialNumber": "{site}-0-L-2-0",
+      "position": 5,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-2-0",
+      "serialNumber": "{site}-0-R-2-0",
+      "position": 6,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-0-1",
+      "serialNumber": "{site}-0-L-0-1",
+      "position": 7,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-0-1",
+      "serialNumber": "{site}-0-R-0-1",
+      "position": 8,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-1-1",
+      "serialNumber": "{site}-0-L-1-1",
+      "position": 9,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-1-1",
+      "serialNumber": "{site}-0-R-1-1",
+      "position": 10,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-2-1",
+      "serialNumber": "{site}-0-L-2-1",
+      "position": 11,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-2-1",
+      "serialNumber": "{site}-0-R-2-1",
+      "position": 12,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-0-2",
+      "serialNumber": "{site}-0-L-0-2",
+      "position": 13,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-0-2",
+      "serialNumber": "{site}-0-R-0-2",
+      "position": 14,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-1-2",
+      "serialNumber": "{site}-0-L-1-2",
+      "position": 15,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-1-2",
+      "serialNumber": "{site}-0-R-1-2",
+      "position": 16,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-2-2",
+      "serialNumber": "{site}-0-L-2-2",
+      "position": 17,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-2-2",
+      "serialNumber": "{site}-0-R-2-2",
+      "position": 18,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-0-3",
+      "serialNumber": "{site}-0-L-0-3",
+      "position": 19,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-0-3",
+      "serialNumber": "{site}-0-R-0-3",
+      "position": 20,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-1-3",
+      "serialNumber": "{site}-0-L-1-3",
+      "position": 21,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-1-3",
+      "serialNumber": "{site}-0-R-1-3",
+      "position": 22,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-2-3",
+      "serialNumber": "{site}-0-L-2-3",
+      "position": 23,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-2-3",
+      "serialNumber": "{site}-0-R-2-3",
+      "position": 24,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-0-4",
+      "serialNumber": "{site}-0-L-0-4",
+      "position": 25,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-0-4",
+      "serialNumber": "{site}-0-R-0-4",
+      "position": 26,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-1-4",
+      "serialNumber": "{site}-0-L-1-4",
+      "position": 27,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-1-4",
+      "serialNumber": "{site}-0-R-1-4",
+      "position": 28,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-2-4",
+      "serialNumber": "{site}-0-L-2-4",
+      "position": 29,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-2-4",
+      "serialNumber": "{site}-0-R-2-4",
+      "position": 30,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-0-5",
+      "serialNumber": "{site}-0-L-0-5",
+      "position": 31,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-0-5",
+      "serialNumber": "{site}-0-R-0-5",
+      "position": 32,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-1-5",
+      "serialNumber": "{site}-0-L-1-5",
+      "position": 33,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-1-5",
+      "serialNumber": "{site}-0-R-1-5",
+      "position": 34,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-2-5",
+      "serialNumber": "{site}-0-L-2-5",
+      "position": 35,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-2-5",
+      "serialNumber": "{site}-0-R-2-5",
+      "position": 36,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-0-6",
+      "serialNumber": "{site}-0-L-0-6",
+      "position": 37,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-0-6",
+      "serialNumber": "{site}-0-R-0-6",
+      "position": 38,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-1-6",
+      "serialNumber": "{site}-0-L-1-6",
+      "position": 39,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-1-6",
+      "serialNumber": "{site}-0-R-1-6",
+      "position": 40,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-2-6",
+      "serialNumber": "{site}-0-L-2-6",
+      "position": 41,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-2-6",
+      "serialNumber": "{site}-0-R-2-6",
+      "position": 42,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-0-7",
+      "serialNumber": "{site}-0-L-0-7",
+      "position": 43,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-0-7",
+      "serialNumber": "{site}-0-R-0-7",
+      "position": 44,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-1-7",
+      "serialNumber": "{site}-0-L-1-7",
+      "position": 45,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-1-7",
+      "serialNumber": "{site}-0-R-1-7",
+      "position": 46,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-2-7",
+      "serialNumber": "{site}-0-L-2-7",
+      "position": 47,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-2-7",
+      "serialNumber": "{site}-0-R-2-7",
+      "position": 48,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-0-8",
+      "serialNumber": "{site}-0-L-0-8",
+      "position": 49,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-0-8",
+      "serialNumber": "{site}-0-R-0-8",
+      "position": 50,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-1-8",
+      "serialNumber": "{site}-0-L-1-8",
+      "position": 51,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-1-8",
+      "serialNumber": "{site}-0-R-1-8",
+      "position": 52,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-2-8",
+      "serialNumber": "{site}-0-L-2-8",
+      "position": 53,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-2-8",
+      "serialNumber": "{site}-0-R-2-8",
+      "position": 54,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-0-9",
+      "serialNumber": "{site}-0-L-0-9",
+      "position": 55,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-0-9",
+      "serialNumber": "{site}-0-R-0-9",
+      "position": 56,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-1-9",
+      "serialNumber": "{site}-0-L-1-9",
+      "position": 57,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-1-9",
+      "serialNumber": "{site}-0-R-1-9",
+      "position": 58,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-2-9",
+      "serialNumber": "{site}-0-L-2-9",
+      "position": 59,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-2-9",
+      "serialNumber": "{site}-0-R-2-9",
+      "position": 60,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-0-10",
+      "serialNumber": "{site}-0-L-0-10",
+      "position": 61,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-0-10",
+      "serialNumber": "{site}-0-R-0-10",
+      "position": 62,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-1-10",
+      "serialNumber": "{site}-0-L-1-10",
+      "position": 63,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-1-10",
+      "serialNumber": "{site}-0-R-1-10",
+      "position": 64,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-2-10",
+      "serialNumber": "{site}-0-L-2-10",
+      "position": 65,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-2-10",
+      "serialNumber": "{site}-0-R-2-10",
+      "position": 66,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-0-11",
+      "serialNumber": "{site}-0-L-0-11",
+      "position": 67,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-0-11",
+      "serialNumber": "{site}-0-R-0-11",
+      "position": 68,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-1-11",
+      "serialNumber": "{site}-0-L-1-11",
+      "position": 69,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-1-11",
+      "serialNumber": "{site}-0-R-1-11",
+      "position": 70,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-2-11",
+      "serialNumber": "{site}-0-L-2-11",
+      "position": 71,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-2-11",
+      "serialNumber": "{site}-0-R-2-11",
+      "position": 72,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-0-12",
+      "serialNumber": "{site}-0-L-0-12",
+      "position": 73,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-0-12",
+      "serialNumber": "{site}-0-R-0-12",
+      "position": 74,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-1-12",
+      "serialNumber": "{site}-0-L-1-12",
+      "position": 75,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-1-12",
+      "serialNumber": "{site}-0-R-1-12",
+      "position": 76,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-2-12",
+      "serialNumber": "{site}-0-L-2-12",
+      "position": 77,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-2-12",
+      "serialNumber": "{site}-0-R-2-12",
+      "position": 78,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-0-13",
+      "serialNumber": "{site}-0-L-0-13",
+      "position": 79,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-0-13",
+      "serialNumber": "{site}-0-R-0-13",
+      "position": 80,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-1-13",
+      "serialNumber": "{site}-0-L-1-13",
+      "position": 81,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-1-13",
+      "serialNumber": "{site}-0-R-1-13",
+      "position": 82,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-2-13",
+      "serialNumber": "{site}-0-L-2-13",
+      "position": 83,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-2-13",
+      "serialNumber": "{site}-0-R-2-13",
+      "position": 84,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-0-14",
+      "serialNumber": "{site}-0-L-0-14",
+      "position": 85,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-0-14",
+      "serialNumber": "{site}-0-R-0-14",
+      "position": 86,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-1-14",
+      "serialNumber": "{site}-0-L-1-14",
+      "position": 87,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-1-14",
+      "serialNumber": "{site}-0-R-1-14",
+      "position": 88,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-2-14",
+      "serialNumber": "{site}-0-L-2-14",
+      "position": 89,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-2-14",
+      "serialNumber": "{site}-0-R-2-14",
+      "position": 90,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-0-15",
+      "serialNumber": "{site}-0-L-0-15",
+      "position": 91,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-0-15",
+      "serialNumber": "{site}-0-R-0-15",
+      "position": 92,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-1-15",
+      "serialNumber": "{site}-0-L-1-15",
+      "position": 93,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-1-15",
+      "serialNumber": "{site}-0-R-1-15",
+      "position": 94,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-2-15",
+      "serialNumber": "{site}-0-L-2-15",
+      "position": 95,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-2-15",
+      "serialNumber": "{site}-0-R-2-15",
+      "position": 96,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-0-16",
+      "serialNumber": "{site}-0-L-0-16",
+      "position": 97,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-0-16",
+      "serialNumber": "{site}-0-R-0-16",
+      "position": 98,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-L-1-16",
+      "serialNumber": "{site}-0-L-1-16",
+      "position": 99,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "printer",
+      "machineId": "{site}-0-R-1-16",
+      "serialNumber": "{site}-0-R-1-16",
+      "position": 100,
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "gantry",
+      "machineId": "gantry-01",
+      "serialNumber": "gantry-01",
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "coverer",
+      "machineId": "gluer-01",
+      "serialNumber": "gluer-01",
+      "process": "covering",
+      "recipe": "REC-COVER-STD",
+      "line": "cell-0"
+    },
+    {
+      "fleetId": "trimmer",
+      "machineId": "trimmer-01",
+      "serialNumber": "trimmer-01",
+      "process": "trimming",
+      "recipe": "REC-TRIM-STD",
+      "line": "cell-0"
+    }
+  ]
+}

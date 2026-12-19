@@ -9,9 +9,10 @@
  *   BAMBU_MQTT_PORTS=p1s-01:8801         8883 when unset
  *   BAMBU_ACCESS_CODES=*:<code>
  *
- * A port ending in `+` is a base: each printer adds the number its id ends
- * with, so `*:8800+` gives p1s-07 port 8807. The mock floor uses it, since its
- * printers share one host.
+ * A port or code ending in `+` is a base: each printer adds its number, so
+ * `*:8800+` gives p1s-07 port 8807. A printer named by its cubby
+ * (`acme-0-L-1-3`) is numbered by its rack position. The mock floor and a
+ * simulator use it, since their printers share one host.
  *
  * BAMBU_FTPS=off copies no files: each print names a file already in the
  * printer's cache, as a simulator that serves no FTPS expects.
@@ -22,6 +23,9 @@
  */
 
 import type { Machines } from '@hotmeshio/long-tail';
+
+import { positionOf } from './printer-identity';
+import { readCubby } from './sim-floor';
 
 export const PRINTER_LOGIN = { USER: 'bblp', FTPS_PORT: 990, MQTT_PORT: 8883, CACHE_DIR: 'cache', CACHE_URL: 'file:///sdcard/cache' } as const;
 
@@ -51,20 +55,31 @@ export function parseMachineMap(name: string, raw: string | undefined): Record<s
 
 const pick = (map: Record<string, string>, machineId: string) => map[machineId] ?? map[ANY];
 
-/** The number a printer's id ends with: 7 for p1s-07. */
-const numberOf = (machineId: string): number => Number(/(\d+)$/.exec(machineId)?.[1] ?? NaN);
+/** A printer's number: its rack position when named by its cubby, else the number its id ends with (7 for p1s-07). */
+function numberOf(machineId: string): number {
+  const cubby = readCubby(machineId)?.cubby;
+  return cubby ? positionOf(cubby) : Number(/(\d+)$/.exec(machineId)?.[1] ?? NaN);
+}
+
+/** A value as set, or a base ending in `+` plus the printer's number; undefined when either is not a number. */
+function valueOf(raw: string, machineId: string): string | undefined {
+  if (!raw.endsWith('+')) return raw;
+  const value = Number(raw.slice(0, -1)) + numberOf(machineId);
+  return Number.isInteger(value) ? String(value) : undefined;
+}
 
 /** A per-printer port from `name`, or `fallback` when the setting names none. */
 function portOf(name: string, env: Env, machineId: string, fallback: number): number {
   const raw = pick(parseMachineMap(name, env[name]), machineId);
-  const port = !raw ? fallback : raw.endsWith('+') ? Number(raw.slice(0, -1)) + numberOf(machineId) : Number(raw);
+  const port = !raw ? fallback : Number(valueOf(raw, machineId));
   if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error(`${name} has no valid port for printer ${machineId}: "${raw}"`);
   return port;
 }
 
 /** The port and access code a printer's storage takes; throws when the site has no code for it. */
 export function printerLogin(machineId: string, env: Env = process.env): Omit<PrinterAccess, 'host'> {
-  const code = pick(parseMachineMap('BAMBU_ACCESS_CODES', env.BAMBU_ACCESS_CODES), machineId);
+  const raw = pick(parseMachineMap('BAMBU_ACCESS_CODES', env.BAMBU_ACCESS_CODES), machineId);
+  const code = raw && valueOf(raw, machineId);
   if (!code) throw new Error(`BAMBU_ACCESS_CODES names no access code for printer ${machineId}`);
   return { port: portOf('BAMBU_FTPS_PORTS', env, machineId, PRINTER_LOGIN.FTPS_PORT), code };
 }

@@ -8,13 +8,16 @@ import { defineMachine, type MachineRequest } from './machine-request';
  *
  *   { "machines": [{ "fleetId": "gantry", "machineId": "gantry-01", "serialNumber": "gantry-01", "line": "cell-0" }, ...] }
  *
- * Every machine is checked as it would be provisioned, so a bad file fails
- * the site at start, naming the entry.
+ * `{site}` anywhere in the file reads as the site's id, so one file serves any
+ * site whose machines are named after it. Every machine is checked as it would
+ * be provisioned, so a bad file fails the site at start, naming the entry.
  */
-export function readFloorFile(path: string): MachineRequest[] {
+export const SITE_TOKEN = '{site}';
+
+export function readFloorFile(path: string, siteId: string): MachineRequest[] {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readFileSync(path, 'utf8'));
+    parsed = JSON.parse(readFileSync(path, 'utf8').replaceAll(SITE_TOKEN, siteId));
   } catch (err) {
     throw new Error(`SITE_FLOOR_FILE ${path} is not readable JSON`, { cause: err });
   }
