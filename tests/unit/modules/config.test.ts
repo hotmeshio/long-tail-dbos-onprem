@@ -184,6 +184,6 @@ describe('loadMachineMqtt', () => {
 describe('topicRoots', () => {
   it('keeps the line spec and the printers under their own roots, line/v1 when unset', () => {
     expect(topicRoots({})).toEqual({ spec: 'line/v1', printer: 'line/v1' });
-    expect(topicRoots({ MACHINE_TOPIC_ROOT: 'hike/v1', PRINTER_TOPIC_ROOT: 'bambu/v1' })).toEqual({ spec: 'hike/v1', printer: 'bambu/v1' });
+    expect(topicRoots({ MACHINE_TOPIC_ROOT: 'acme/v1', PRINTER_TOPIC_ROOT: 'bambu/v1' })).toEqual({ spec: 'acme/v1', printer: 'bambu/v1' });
   });
 });

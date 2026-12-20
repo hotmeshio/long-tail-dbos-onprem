@@ -11,7 +11,7 @@ import { conveyorTopic } from '../../src/floor/conveyor';
 import { tutorialFloor } from '../../src/floor/tutorial-floor';
 import { STATION_FLEET, type FleetId } from '../../src/modules/constants';
 
-export const STATION_TOPIC_ROOT = 'hike/v1';
+export const STATION_TOPIC_ROOT = 'acme/v1';
 export const SITE_ID = 'site-1';
 export const TIMEZONE = 'America/Chicago';
 const OBSERVER = 'test-observer';

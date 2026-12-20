@@ -1,7 +1,7 @@
 [
   {
     "direction": "from machine",
-    "topic": "hike/v1/site-1/line-01/eqp-host/c709ebb8-f0d3-4313-a781-b455b29d5db0/telemetry",
+    "topic": "acme/v1/site-1/line-01/eqp-host/c709ebb8-f0d3-4313-a781-b455b29d5db0/telemetry",
     "payload": {
       "message_name": "connection_status",
       "schema_version": "1.2",
@@ -30,7 +30,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "hike/v1/site-1/line-01/eqp-host/c709ebb8-f0d3-4313-a781-b455b29d5db0/events",
+    "topic": "acme/v1/site-1/line-01/eqp-host/c709ebb8-f0d3-4313-a781-b455b29d5db0/events",
     "payload": {
       "message_name": "product_entry_scan",
       "schema_version": "1.2",
@@ -58,7 +58,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "hike/v1/site-1/line-01/host-eqp/c709ebb8-f0d3-4313-a781-b455b29d5db0/commands",
+    "topic": "acme/v1/site-1/line-01/host-eqp/c709ebb8-f0d3-4313-a781-b455b29d5db0/commands",
     "payload": {
       "message_name": "event_receipt",
       "schema_version": "1.2",
@@ -80,7 +80,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "hike/v1/site-1/line-01/host-eqp/c709ebb8-f0d3-4313-a781-b455b29d5db0/commands",
+    "topic": "acme/v1/site-1/line-01/host-eqp/c709ebb8-f0d3-4313-a781-b455b29d5db0/commands",
     "payload": {
       "message_name": "process_job_create",
       "schema_version": "1.2",
@@ -132,7 +132,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "hike/v1/site-1/line-01/eqp-host/c709ebb8-f0d3-4313-a781-b455b29d5db0/events",
+    "topic": "acme/v1/site-1/line-01/eqp-host/c709ebb8-f0d3-4313-a781-b455b29d5db0/events",
     "payload": {
       "message_name": "process_job_create_ack",
       "schema_version": "1.2",
@@ -163,7 +163,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "hike/v1/site-1/line-01/eqp-host/c709ebb8-f0d3-4313-a781-b455b29d5db0/events",
+    "topic": "acme/v1/site-1/line-01/eqp-host/c709ebb8-f0d3-4313-a781-b455b29d5db0/events",
     "payload": {
       "message_name": "process_start",
       "schema_version": "1.2",
@@ -192,7 +192,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "hike/v1/site-1/line-01/host-eqp/c709ebb8-f0d3-4313-a781-b455b29d5db0/commands",
+    "topic": "acme/v1/site-1/line-01/host-eqp/c709ebb8-f0d3-4313-a781-b455b29d5db0/commands",
     "payload": {
       "message_name": "event_receipt",
       "schema_version": "1.2",
@@ -214,7 +214,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "hike/v1/site-1/line-01/eqp-host/c709ebb8-f0d3-4313-a781-b455b29d5db0/events",
+    "topic": "acme/v1/site-1/line-01/eqp-host/c709ebb8-f0d3-4313-a781-b455b29d5db0/events",
     "payload": {
       "message_name": "process_end",
       "schema_version": "1.2",
@@ -263,7 +263,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "hike/v1/site-1/line-01/host-eqp/c709ebb8-f0d3-4313-a781-b455b29d5db0/commands",
+    "topic": "acme/v1/site-1/line-01/host-eqp/c709ebb8-f0d3-4313-a781-b455b29d5db0/commands",
     "payload": {
       "message_name": "event_receipt",
       "schema_version": "1.2",
@@ -285,7 +285,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "hike/v1/site-1/line-01/eqp-host/c709ebb8-f0d3-4313-a781-b455b29d5db0/events",
+    "topic": "acme/v1/site-1/line-01/eqp-host/c709ebb8-f0d3-4313-a781-b455b29d5db0/events",
     "payload": {
       "message_name": "product_exit",
       "schema_version": "1.2",
@@ -315,7 +315,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "hike/v1/site-1/line-01/host-eqp/c709ebb8-f0d3-4313-a781-b455b29d5db0/commands",
+    "topic": "acme/v1/site-1/line-01/host-eqp/c709ebb8-f0d3-4313-a781-b455b29d5db0/commands",
     "payload": {
       "message_name": "event_receipt",
       "schema_version": "1.2",
@@ -337,7 +337,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "hike/v1/site-1/line-01/eqp-host/c709ebb8-f0d3-4313-a781-b455b29d5db0/telemetry",
+    "topic": "acme/v1/site-1/line-01/eqp-host/c709ebb8-f0d3-4313-a781-b455b29d5db0/telemetry",
     "payload": {
       "message_name": "connection_status",
       "schema_version": "1.2",

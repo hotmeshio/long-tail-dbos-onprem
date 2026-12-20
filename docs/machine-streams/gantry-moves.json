@@ -1,7 +1,7 @@
 [
   {
     "direction": "from machine",
-    "topic": "hike/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/telemetry",
+    "topic": "acme/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/telemetry",
     "payload": {
       "message_name": "connection_status",
       "schema_version": "1.2",
@@ -30,7 +30,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "hike/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
+    "topic": "acme/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
     "payload": {
       "message_name": "gantry_state",
       "schema_version": "1.2",
@@ -95,7 +95,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "hike/v1/site-1/line-01/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
+    "topic": "acme/v1/site-1/line-01/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
     "payload": {
       "message_name": "schedule_gantry",
       "schema_version": "1.2",
@@ -127,7 +127,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "hike/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
+    "topic": "acme/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
     "payload": {
       "message_name": "schedule_gantry_ack",
       "schema_version": "1.2",
@@ -159,7 +159,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "hike/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
+    "topic": "acme/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
     "payload": {
       "message_name": "product_unload",
       "schema_version": "1.2",
@@ -190,7 +190,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "hike/v1/site-1/line-01/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
+    "topic": "acme/v1/site-1/line-01/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
     "payload": {
       "message_name": "event_receipt",
       "schema_version": "1.2",
@@ -212,7 +212,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "hike/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
+    "topic": "acme/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
     "payload": {
       "message_name": "product_placed",
       "schema_version": "1.2",
@@ -248,7 +248,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "hike/v1/site-1/line-01/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
+    "topic": "acme/v1/site-1/line-01/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
     "payload": {
       "message_name": "event_receipt",
       "schema_version": "1.2",
@@ -270,7 +270,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "hike/v1/site-1/line-01/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
+    "topic": "acme/v1/site-1/line-01/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
     "payload": {
       "message_name": "schedule_gantry",
       "schema_version": "1.2",
@@ -301,7 +301,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "hike/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
+    "topic": "acme/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
     "payload": {
       "message_name": "schedule_gantry_ack",
       "schema_version": "1.2",
@@ -333,7 +333,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "hike/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
+    "topic": "acme/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
     "payload": {
       "message_name": "product_placed",
       "schema_version": "1.2",
@@ -369,7 +369,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "hike/v1/site-1/line-01/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
+    "topic": "acme/v1/site-1/line-01/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
     "payload": {
       "message_name": "event_receipt",
       "schema_version": "1.2",
@@ -391,7 +391,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "hike/v1/site-1/line-01/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
+    "topic": "acme/v1/site-1/line-01/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
     "payload": {
       "message_name": "request_gantry_state",
       "schema_version": "1.2",
@@ -412,7 +412,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "hike/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
+    "topic": "acme/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
     "payload": {
       "message_name": "gantry_state",
       "schema_version": "1.2",
@@ -481,7 +481,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "hike/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
+    "topic": "acme/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
     "payload": {
       "message_name": "product_exit",
       "schema_version": "1.2",
@@ -511,7 +511,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "hike/v1/site-1/line-01/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
+    "topic": "acme/v1/site-1/line-01/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
     "payload": {
       "message_name": "event_receipt",
       "schema_version": "1.2",
@@ -533,7 +533,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "hike/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
+    "topic": "acme/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
     "payload": {
       "message_name": "gantry_auto_start",
       "schema_version": "1.2",
@@ -563,7 +563,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "hike/v1/site-1/line-01/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
+    "topic": "acme/v1/site-1/line-01/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
     "payload": {
       "message_name": "event_receipt",
       "schema_version": "1.2",
@@ -585,7 +585,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "hike/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
+    "topic": "acme/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/events",
     "payload": {
       "message_name": "gantry_auto_complete",
       "schema_version": "1.2",
@@ -616,7 +616,7 @@
   },
   {
     "direction": "to machine",
-    "topic": "hike/v1/site-1/line-01/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
+    "topic": "acme/v1/site-1/line-01/host-eqp/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/commands",
     "payload": {
       "message_name": "event_receipt",
       "schema_version": "1.2",
@@ -638,7 +638,7 @@
   },
   {
     "direction": "from machine",
-    "topic": "hike/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/telemetry",
+    "topic": "acme/v1/site-1/line-01/eqp-host/3b9c1f4e-7a2d-4e55-9c1b-2f6a8d0e4b17/telemetry",
     "payload": {
       "message_name": "connection_status",
       "schema_version": "1.2",

@@ -16,13 +16,13 @@ The serial number joins the three. The definition's serial number is the machine
 
 ## Topics
 
-The gantry and the stations speak the line spec under its root, `MACHINE_TOPIC_ROOT` (`hike/v1` in compose). The topic's line level is the production line the machine works on, so every machine on `line-01` shares it, and the client id is `{site}-{line}-{machine uuid}`. The printers the site bridges keep the site's own layout under `PRINTER_TOPIC_ROOT` (`line/v1`):
+The gantry and the stations speak the line spec under its root, `MACHINE_TOPIC_ROOT` (`acme/v1` in compose). The topic's line level is the production line the machine works on, so every machine on `line-01` shares it, and the client id is `{site}-{line}-{machine uuid}`. The printers the site bridges keep the site's own layout under `PRINTER_TOPIC_ROOT` (`line/v1`):
 
 | Fleet | Topic | Messages |
 |---|---|---|
-| `gantry` | `hike/v1/site-1/line-01/{host-eqp,eqp-host}/<machine uuid>/{commands,events,telemetry}` | The line spec, one action at a time (see [The gantry moves a plate](#the-gantry-moves-a-plate)) |
+| `gantry` | `acme/v1/site-1/line-01/{host-eqp,eqp-host}/<machine uuid>/{commands,events,telemetry}` | The line spec, one action at a time (see [The gantry moves a plate](#the-gantry-moves-a-plate)) |
 | `printer` | `line/v1/site-1/printer/<serial>/{request,report,bridge}` | Bambu's own messages, bridged from each printer (see [A printer prints](#a-printer-prints)) |
-| `coverer`, `trimmer` | `hike/v1/site-1/line-01/{host-eqp,eqp-host}/<machine uuid>/{commands,events,telemetry}` | The line spec, one fleet per kind of station (see [A station works a carrier](#a-station-works-a-carrier)) |
+| `coverer`, `trimmer` | `acme/v1/site-1/line-01/{host-eqp,eqp-host}/<machine uuid>/{commands,events,telemetry}` | The line spec, one fleet per kind of station (see [A station works a carrier](#a-station-works-a-carrier)) |
 
 Each fleet's gateway hears every line and keeps only its own machines, each on its own line.
 
@@ -47,7 +47,7 @@ The files come from the mock machines themselves. `tests/unit/docs/machine-strea
 
 A printer is a Bambu P1S in LAN Only mode with Developer Mode on. It hosts its own MQTT broker (MQTT 3.1.1 over TLS, `device/<serial>/request` and `device/<serial>/report`, port 8883, user `bblp`, its access code) and serves its SD card over implicit FTPS (port 990, the same login). Both serve a certificate issued to the printer's serial and signed by Bambu's CA. NATS, the site's broker, does not dial out, so the site ships a connector ([`connector.ts`](../src/fleets/printer/bambu/connector.ts)). The printer fleet's codec declares each printer as a bridged device, and the fleet's gateway leader carries the printer's two topics to the site's broker under `line/v1/site-1/printer/<serial>/` and keeps `.../bridge` (1 or 0) for whether the printer answers. It logs in with `BAMBU_HOSTS`, `BAMBU_MQTT_PORTS` (8883 by default) and `BAMBU_ACCESS_CODES`; with `BAMBU_CA_FILE` it checks the printer's certificate against Bambu's CA, by chain alone, since the certificate names the serial and not the address. When the leader moves to another node, the printers' sessions move with it. Each mock printer hosts its own broker the same way, over TLS with a certificate issued to its serial by a mock CA ([`printer-tls.ts`](../mock/machines/printer-tls.ts)), so every trial crosses the connector. The messages are the ones Bambu's own software sends; the printers' codec ([`src/fleets/printer/bambu/`](../src/fleets/printer/bambu/)) is ported from [long-tail-mqtt-printer](https://github.com/hotmeshio/long-tail-mqtt-printer), whose sample reports come from a real P1S.
 
-Each time a printer comes back to `idling`, the site logs its readiness on the line as the machine contract asks (CR-16): one `ready_for_work` on `hike/v1/site-1/line-01/eqp-host/<printer UUID>/events` with `publisher_id: longtail`, `station_id` its `printer_location` and `carrier_id: null`. It schedules nothing, and nothing receipts it.
+Each time a printer comes back to `idling`, the site logs its readiness on the line as the machine contract asks (CR-16): one `ready_for_work` on `acme/v1/site-1/line-01/eqp-host/<printer UUID>/events` with `publisher_id: longtail`, `station_id` its `printer_location` and `carrier_id: null`. It schedules nothing, and nothing receipts it.
 
 | # | Step | On the wire | The twin |
 |---|---|---|---|
@@ -204,9 +204,9 @@ The two stations, covering then trimming, each in its own fleet (`coverer`, `tri
 
 | Channel | Topic | Carries |
 |---|---|---|
-| `commands` | `hike/v1/site-1/<line>/host-eqp/<uuid>/commands` | The site to a station: `process_job_create`, `event_receipt` |
-| `events` | `hike/v1/site-1/<line>/eqp-host/<uuid>/events` | A station's events: the scan, the ack, start, end, exit and alarms |
-| `telemetry` | `hike/v1/site-1/<line>/eqp-host/<uuid>/telemetry` | `connection_status`, retained: BIRTH, a HEARTBEAT every 60 s, GRACEFUL_SHUTDOWN, and the Last Will (LWT) |
+| `commands` | `acme/v1/site-1/<line>/host-eqp/<uuid>/commands` | The site to a station: `process_job_create`, `event_receipt` |
+| `events` | `acme/v1/site-1/<line>/eqp-host/<uuid>/events` | A station's events: the scan, the ack, start, end, exit and alarms |
+| `telemetry` | `acme/v1/site-1/<line>/eqp-host/<uuid>/telemetry` | `connection_status`, retained: BIRTH, a HEARTBEAT every 60 s, GRACEFUL_SHUTDOWN, and the Last Will (LWT) |
 
 The unit parks its need for the station before the carrier gets there: an unclaimed need names its carrier and means that carrier is on the conveyor heading into the station. The station starts its visit: its reader scans the carrier at the entry and the station sends `product_entry_scan`. That scan claims the parked need for the station's fleet account, and every message after it is kept on the need, so the need's items read as the whole visit. On the mock floor, the site's `conveyor` broker tells the station's mock when the carrier reaches its entry, once the need has waited `CONVEYOR_MIN_AGE_SECONDS` (30), and the mock station sends the scan ([The mock floor](../mock/README.md#stations)).
 

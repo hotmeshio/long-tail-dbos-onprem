@@ -39,8 +39,8 @@ export function siteLines(env: Env = process.env): string[] {
 }
 
 /**
- * The topic roots: the line spec's (MACHINE_TOPIC_ROOT, `hike/v1` on a real
- * site) and the one the device bridge carries the printers under
+ * The topic roots: the line spec's (MACHINE_TOPIC_ROOT, the root the machines
+ * publish under, such as `acme/v1`) and the one the device bridge carries the printers under
  * (PRINTER_TOPIC_ROOT), which is the site's own layout, not a vendor wire.
  */
 export interface TopicRoots { spec: string; printer: string }

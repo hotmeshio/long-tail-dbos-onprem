@@ -14,7 +14,14 @@ cd long-tail-dbos-onprem
 cp .env.example .env
 ```
 
-Open `.env` and change `SITE_ID=ironforge` to the site your simulator names on the wire: its printers are named `<site>-0-L-0-0` and up.
+Open `.env` and set the two names your simulator uses on the wire. Its topics read `<slug>/v1/<site>/<line>/...`.
+
+| Setting | Change | To |
+|---|---|---|
+| `SITE_ID` | `ironforge` | the simulator's site; its printers are named `<site>-0-L-0-0` and up |
+| `MACHINE_TOPIC_ROOT` | `acme` in `acme/v1` | the simulator's topic slug, which its gantry and stations publish under |
+
+If either name is wrong, the site provisions the floor but never hears the simulator.
 
 **2. Start the site.** The first build takes a few minutes. The dashboard is at http://localhost:3700 (`superadmin` / `l0ngt@1l`).
 
@@ -52,6 +59,7 @@ Quit Claude Code and start it again so `site` appears. Run `/mcp`, choose `site`
 | Stop the site | `docker compose stop` |
 | Start it again | `docker compose up -d` |
 | Change `SITE_ID` after the first start | edit `.env`, then `docker compose down -v` and `docker compose up -d` |
+| Change `MACHINE_TOPIC_ROOT` | edit `.env`, then `docker compose up -d` |
 | Wipe it and start fresh | `docker compose down -v`, then `docker compose up -d`, and restart the simulator |
 
 Changing `SITE_ID` needs the wipe: the printers the site provisioned under the old name stay on the floor otherwise.

@@ -2,13 +2,13 @@
 
 A form translates an escalation for a person. A codec translates the same escalation for a machine. Each fleet's gateway listens on the MQTT broker, and its codec turns what the machine says into the items, answers and notices Long Tail reads, and turns a command escalation into the message the machine takes.
 
-Each fleet speaks its machines' own wire and declares the commands its machines take. The printers are carried under `PRINTER_TOPIC_ROOT`, `line/v1/{site}/printer/`; the gantry and the stations speak the line spec under `MACHINE_TOPIC_ROOT`, `hike/v1/{site}/{line}/`. The gantry and the stations share the line spec in [`spec/`](spec/): its envelope, topics and receipts.
+Each fleet speaks its machines' own wire and declares the commands its machines take. The printers are carried under `PRINTER_TOPIC_ROOT`, `line/v1/{site}/printer/`; the gantry and the stations speak the line spec under `MACHINE_TOPIC_ROOT`, `acme/v1/{site}/{line}/`. The gantry and the stations share the line spec in [`spec/`](spec/): its envelope, topics and receipts.
 
 | Fleet | Commands | Codec |
 |---|---|---|
 | [`printer/`](printer/) | [`commands.ts`](printer/commands.ts): `pause`, `resume`, `cancel`, plus `print-speed` and `chamber-light` | [`codec.ts`](printer/codec.ts): Bambu's own requests and reports ([`bambu/`](printer/bambu/), ported from long-tail-mqtt-printer), bridged from each printer's broker by the fleet's connector ([`bambu/connector.ts`](printer/bambu/connector.ts)) |
 | [`gantry/`](gantry/) | none: the gantry is sent one action at a time, each a handoff | [`codec.ts`](gantry/codec.ts): the line spec; each action goes out as `process_job_create` ([`encode.ts`](gantry/encode.ts)) and its reports come back as job events ([`events.ts`](gantry/events.ts)) |
-| [`station/`](station/) | [`commands.ts`](station/commands.ts): `process_job_create` | [`codec.ts`](station/codec.ts): the line spec ([`events.ts`](station/events.ts) routes its events), on `hike/v1/{site}/{line}/{host-eqp,eqp-host}/{machine uuid}/{commands,events,telemetry}`, the line being the machine's production line |
+| [`station/`](station/) | [`commands.ts`](station/commands.ts): `process_job_create` | [`codec.ts`](station/codec.ts): the line spec ([`events.ts`](station/events.ts) routes its events), on `acme/v1/{site}/{line}/{host-eqp,eqp-host}/{machine uuid}/{commands,events,telemetry}`, the line being the machine's production line |
 
 - [`command-codec.ts`](command-codec.ts) builds a codec from a list of commands: each command becomes a row op with a JSON Schema for its args, and the protocol's control ops the fleet names.
 - [`index.ts`](index.ts) declares the site's fleets for Long Tail (`siteFleets`): one cell per kind of machine, each with its codec, its stage along the line, the queues it takes work from, its governors, and `provision`, the workflow its machines join through.
